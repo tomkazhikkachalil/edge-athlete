@@ -160,6 +160,19 @@ for (const tag of ['', ' @mobile']) {
       await expect(hbh.locator('[data-scorer-footer]')).toBeVisible();
       await expect(hbh.locator('[data-penalty-row]')).toHaveCount(2);
       await expect(hbh.locator('[data-dial-number]')).toHaveText('4'); // a drop never changes the strokes
+      // The hole keys (a phone; a large screen jumps from the card): hole 1's
+      // bogey in its square, hole 2's par bare, hole 3 not played. An edited
+      // score updates its key at once.
+      if ((page.viewportSize()?.width ?? 0) < 900) {
+        await expect(hbh.locator('[data-hole-key="1"] [data-hole-key-score]')).toHaveText('5');
+        await expect(hbh.locator('[data-hole-key="1"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'square');
+        await expect(hbh.locator('[data-hole-key="2"]')).toHaveAttribute('aria-label', 'Hole 2, score 4');
+        await expect(hbh.locator('[data-hole-key="3"]')).toHaveAttribute('aria-label', 'Hole 3');
+        await hbh.locator('[data-strokes-minus]').click();
+        await expect(hbh.locator('[data-hole-key="2"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'circle');
+        await hbh.locator('[data-strokes-plus]').click();
+        await expect(hbh.locator('[data-hole-key="2"] [data-score-mark]')).toHaveCount(0);
+      }
 
       // Back on the Scorecard: hole 2 has both drops; hole 3 is still empty.
       await step.getByRole('button', { name: 'Scorecard', exact: true }).click();
@@ -300,7 +313,7 @@ for (const tag of ['', ' @mobile']) {
       const tabs = card.locator('[data-scorer-players] [data-scorer-player]');
       await expect(tabs).toHaveCount(2);
       await tabs.nth(1).click();
-      await expect(card.locator('[data-hole-key-check]')).toHaveCount(0);
+      await expect(card.locator('[data-hole-key-score]')).toHaveCount(0);
       await card.locator('[data-scorer-next]').click(); // hole 1: par, 2 putts
       await expect(card.locator('[data-scorer-next]')).toContainText('Hole 3');
       await expect(card.locator('[data-hole-group]')).toHaveCount(0); // I have no score on hole 2

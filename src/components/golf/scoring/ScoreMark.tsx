@@ -1,9 +1,10 @@
-import type { ScoreMarkKind } from '@/lib/golf/played-entry';
+import type { ScoreMarkKind } from '@/lib/golf/score-card';
 
 /**
  * The paper card's mark around a score (Tom's played-round spec, Nov 28 2026
  * — C2): a circle under par, a square over, doubled two places from par,
- * nothing for a par. Drawn behind the number, centred in its parent (which
+ * nothing for a par. Shared by the scorecard grid, the quick editor and the
+ * hole keys of every hole by hole view. Drawn behind the number, centred in its parent (which
  * is `relative`), in the score's colour.
  *
  * `size` is the inner shape's width; a double mark's second line sits 2 px

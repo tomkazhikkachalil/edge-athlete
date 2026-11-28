@@ -23,7 +23,7 @@ The data underneath (hole lines, greens, elevation, "plays like", the one positi
 **The rules are pure** (`src/lib/golf/score-card.ts`, `score-dial.ts`, `player-colour.ts`, `penalties.ts`), each pinned by a test.
 
 - **A hole opens on par and 2 putts** (`shownScore`), FIR and GIR off.
-- **Recorded = it has strokes** (the one signal all of golf uses for "played"). A hole becomes recorded when the player changes strokes or putts (both numbers are written at once: `withStrokes`, `withPutts`), taps either number (`confirmedScore`), or taps Next. A hole that was only looked at is not recorded: no check mark, in no total, and it cannot carry a round to `completed` by being paged through. A player tab, Previous, a jump key and the X record nothing new.
+- **Recorded = it has strokes** (the one signal all of golf uses for "played"). A hole becomes recorded when the player changes strokes or putts (both numbers are written at once: `withStrokes`, `withPutts`), taps either number (`confirmedScore`), or taps Next. A hole that was only looked at is not recorded: no score on its key, in no total, and it cannot carry a round to `completed` by being paged through. A player tab, Previous, a jump key and the X record nothing new.
 - **Putts never exceed strokes** (the scores API refuses it): lowering the strokes pulls the putts down.
 - **The dial** (`StrokesDial`): 270°, 0 strokes at −135°, DOUBLE PAR at +135°, so par is at the top; one tick per stroke; above double par the arc stays full and the number counts on to 15. Pointer events with capture on the dial, `touch-action: none`; `role="slider"`; arrows step it, a typed digit sets it, a tap on the number confirms.
 - **Names and tones:** Eagle (−2 or better, great) · Birdie, Par (good) · Bogey (text) · Double (warn) · Triple and "+n" (bad). Putts: 0 or 1 great, 2 good, 3 danger, 4+ bad.
@@ -34,6 +34,13 @@ The data underneath (hole lines, greens, elevation, "plays like", the one positi
 - **Photo and Video** open the phone's own chooser (camera or library): the inputs carry no `capture`. Library is gone.
 - **The map preview** (`HoleMapPreviewInner`): a still Leaflet map of the hole (no drag, zoom, controls or pointer events), loaded lazily; the tile around it is the button (`data-hole-thumb`) and runs `goToMap` (save, close, open the map on the hole). A hole without a line looks at the course; a course without coordinates has no preview.
 - **Layout:** a full screen on a phone; a 430 px dialog from 640 px; 800 px in two columns from 900 px (`.ea-mech-scorecard`, `.ea-mech-scorecard-grid`). The top line, the tabs and the footer stay; the middle scrolls only when it does not fit.
+
+**The hole keys (Nov 28 2026, Tom's hole-keys spec; zero DDL).** `HoleKeys` (`scoring/ScoreControls.tsx`) is the one hole-key row in the app: the live card (outdoor and indoor, live and already played) and the played round's Hole by hole mode both draw it.
+
+- A key is 52 px tall. **Not played:** the hole number, 13 px. **Recorded** (the hole has strokes; the rule above is unchanged): the hole number as a 9 px label, then the score in its colour (`scoreName` / `toneVar`) inside the paper card's mark (`scoreMark`, `scoring/ScoreMark.tsx`: double circle, circle, none, square, double square) over a 14% tint of that colour. The green check is gone.
+- **The current hole** wears the purple selected ring and glow in every view, never a player's colour, and its number is the accent-light colour. `aria-current` stays.
+- The accessible name is "Hole 7", or "Hole 7, score 5" once recorded. Hooks: `data-hole-key`, `data-recorded`, `data-hole-key-number`, `data-hole-key-score`, `data-score-mark`.
+- The caller hands `scores: Map<hole, { strokes, par }>` of its recorded holes; nothing about recording, saving or the other controls changed.
 
 **Hooks:** `data-score-card`, `data-hole-number`, `data-hole-facts` / `data-hole-readout`, `data-hole-tee-toggle`, `data-hole-tees`, `data-hole-plays-like`, `data-hole-thumb`, `data-hole-group`, `data-strokes-dial` (+ `-plus`, `-minus`), `data-dial-confirm`, `data-putts-capsule`, `data-stat-lamp`, `data-scorer-action`, `data-penalty-entry` / `-type` / `-strokes` / `-add` / `-row` / `-badge`, `data-scorer-total`, `data-scorer-to-par`, `data-hole-key` (+ `data-recorded`), `data-scorer-player`, `data-scorer-status`, `data-scorer-next`, `data-scorer-previous`. In e2e use `e2e/helpers/score-card.ts`.
 

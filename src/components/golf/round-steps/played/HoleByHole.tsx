@@ -31,8 +31,8 @@ interface HoleByHoleProps {
   numbers: readonly number[];
   /** The player's holes: which keys wear a check. */
   holes: readonly PlayedHole[];
-  /** The selected player's colour: the current hole key's ring. */
-  colour: string;
+  /** A hole's par, for its key's colour and mark. */
+  parOf: (hole: number) => number;
   teeKey: string | null;
   onPatch: (patch: HolePatch) => void;
   onHole: (hole: number) => void;
@@ -47,7 +47,7 @@ function Stack({ label, value, dot }: { label: string; value: string; dot?: Reac
   );
 }
 
-export default function HoleByHole({ facts, hole, numbers, holes, colour, teeKey, onPatch, onHole }: HoleByHoleProps) {
+export default function HoleByHole({ facts, hole, numbers, holes, parOf, teeKey, onPatch, onHole }: HoleByHoleProps) {
   // Keyed by the hole from the step, so the entry closes when the hole changes.
   const [dropOpen, setDropOpen] = useState(false);
   const card: CardHole = { strokes: typeof hole.strokes === 'number' && hole.strokes > 0 ? hole.strokes : null, putts: typeof hole.putts === 'number' ? hole.putts : null, par: facts.par };
@@ -57,7 +57,8 @@ export default function HoleByHole({ facts, hole, numbers, holes, colour, teeKey
   const index = numbers.indexOf(facts.hole);
   const last = index === numbers.length - 1;
   const par3 = facts.par === 3;
-  const recorded = new Set(holes.filter(h => typeof h.strokes === 'number' && h.strokes > 0).map(h => h.hole_number));
+  const keyScores = new Map<number, { strokes: number; par: number }>();
+  for (const h of holes) if (typeof h.strokes === 'number' && h.strokes > 0) keyScores.set(h.hole_number, { strokes: h.strokes, par: parOf(h.hole_number) });
 
   const next = () => {
     // The green key records what is showing, defaults included.
@@ -147,7 +148,7 @@ export default function HoleByHole({ facts, hole, numbers, holes, colour, teeKey
 
       {/* E4 — the hole keys (a large screen jumps from the card instead) */}
       <div className="ea-mech-played-holekeys">
-        <HoleKeys rows={holeKeyRows(numbers.length, numbers[0] ?? 1)} current={facts.hole} recorded={recorded} colour={colour} onJump={onHole} />
+        <HoleKeys rows={holeKeyRows(numbers.length, numbers[0] ?? 1)} current={facts.hole} scores={keyScores} onJump={onHole} />
       </div>
 
       {/* E5 — this hole's drops */}

@@ -80,6 +80,22 @@ export function scoreName(strokes: number, par: number): { name: string; tone: S
   return { name: `+${diff}`, tone: 'bad' };
 }
 
+// ── The paper card's mark (Nov 28 2026) ──────────────────────────────────────
+// Drawn around a score on the scorecard grid, the quick editor's keys and the
+// hole keys: colour is never the only signal.
+export type ScoreMarkKind = 'double-circle' | 'circle' | 'none' | 'square' | 'double-square';
+
+/** The paper card's mark: double circle for an eagle or better, circle for a
+ *  birdie, nothing for a par, square for a bogey, double square beyond. */
+export function scoreMark(strokes: number, par: number): ScoreMarkKind {
+  const diff = strokes - par;
+  if (diff <= -2) return 'double-circle';
+  if (diff === -1) return 'circle';
+  if (diff === 0) return 'none';
+  if (diff === 1) return 'square';
+  return 'double-square';
+}
+
 /** 0 or 1 putt great · 2 good · 3 danger · 4 or more bad. */
 export function puttTone(putts: number): ScoreTone {
   if (putts <= 1) return 'great';

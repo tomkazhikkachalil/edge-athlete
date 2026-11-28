@@ -717,11 +717,11 @@ export default function ScoreEntryModal({
 
   // ── What the card draws ────────────────────────────────────────────────────
   const totals = cardTotals(holeData);
-  const recorded = new Set(holeData.filter(h => typeof h.strokes === 'number' && h.hole_number != null).map(h => h.hole_number as number));
+  // The hole keys: every RECORDED hole (it has strokes), with its score and par.
+  const keyScores = new Map<number, { strokes: number; par: number }>();
+  for (const h of holeData) if (typeof h.strokes === 'number' && h.hole_number != null) keyScores.set(h.hole_number, { strokes: h.strokes, par: h.par });
   // A colour per player, by their place in the round (player-colour.ts); a
   // card with no tabs wears the first.
-  const activeIndex = players ? Math.max(0, players.findIndex(p => p.participantId === participantId)) : 0;
-  const activeColour = playerColour(activeIndex);
   const showTabs = !!players && players.length > 1 && !!onSwitchPlayer;
   const tabs: PlayerTab[] = showTabs
     ? players.map((p, i) => {
@@ -848,8 +848,7 @@ export default function ScoreEntryModal({
               <HoleKeys
                 rows={holeKeyRows(holesPlayed, startingHoleNumber)}
                 current={headerHoleNumber}
-                recorded={recorded}
-                colour={activeColour}
+                scores={keyScores}
                 onJump={n => { void handleJumpToHole(n - startingHoleNumber + 1); }}
                 disabled={busy}
               />

@@ -63,10 +63,10 @@ async function cardProblems(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (r.height < 43.5 || r.width < 43.5) out.push(`"${name(el)}" is ${Math.round(r.width)} × ${Math.round(r.height)}`);
     }
-    // The hole keys: the one control allowed under 44 wide — never under 40 tall, never under 24 wide.
+    // The hole keys: the one control allowed under 44 wide — never under 52 tall (Nov 28 2026), never under 24 wide.
     for (const el of dialog.querySelectorAll('[data-hole-key]')) {
       const r = el.getBoundingClientRect();
-      if (r.height < 39.5 || r.width < 24) out.push(`hole key ${el.getAttribute('data-hole-key')} is ${Math.round(r.width)} × ${Math.round(r.height)}`);
+      if (r.height < 51.5 || r.width < 24) out.push(`hole key ${el.getAttribute('data-hole-key')} is ${Math.round(r.width)} × ${Math.round(r.height)}`);
     }
     // The plate's big number and the totals are whole.
     for (const el of dialog.querySelectorAll<HTMLElement>('[data-hole-number], [data-scorer-total], [data-putts-number]')) {
