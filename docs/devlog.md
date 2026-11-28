@@ -1,5 +1,15 @@
 # Development Log
 
+## November 28, 2026 (18:48) — Media on a real iPhone: all three parts on production, every gate green; the phone itself is still unmeasured
+
+**Live.** #1658 `c80d7859` (the live card and the round media row), #1659 `d347f6ad` (deadlines, release, first frame, failure reports), #1660 `f61a07cd` (the diagnostics page's pipeline check). `/api/health` ok on `f61a07cd`.
+
+**Production probes (one project at a time).** Part 1: `live-score-card` + `golf-already-played` desktop 7/7, mobile 6/6. Part 2: `capture-attach`, `composer-upload`, `workout-capture`, `media-editor`, `video-poster` desktop 3/3, mobile 9/9. Part 3: `diag-media` + `live-score-card` mobile 5/5 (clip 8,757 KB), webkit-mobile 5/5 (clip 10,064 KB).
+
+**Gates on `f61a07cd`.** verify exit 0 (7,197 tests); `npm audit --omit=dev` 0; guardrails; blocklists; `check:schema` and `check:schema:prod` pass (zero DDL). Staging, paced, on webkit-mobile, android, brave-android and firefox-mobile: golf 6/6, media and diagnostics 9/9, editor, posters, general composer and live fit 7/7, on each of the four. No failure, no flake.
+
+**What this does and does not prove.** Every browser here is an emulator on a Mac: none has an iPhone's camera, its HEVC `.mov`, its memory ceiling or its habit of reloading a page behind the camera. So the fixes are proven not to break anything, and the two code faults (the live card's editor-first video and its invisible result) are proven fixed; whether Tom's phone now attaches a photo and a 10-second video is his to see. If it does not: `/app/diag/media` → Record video → "Run the screens' steps on the last file" → Copy log, with the iOS version. The device copy (`media-stash.ts`) waits for that log.
+
 ## November 28, 2026 (17:28) — Media on a real iPhone, part 3: the diagnostics page runs the screens' own steps, and a test finally pushes a clip past five seconds through them
 
 **Why.** Parts 1 and 2 fix what the code shows is wrong on any iPhone. What Tom's phone itself does is still unmeasured, and the device copy (`media-stash.ts`: the whole file into IndexedDB) was left alone in part 2 for want of a measurement.
