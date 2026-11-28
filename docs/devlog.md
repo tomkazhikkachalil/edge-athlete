@@ -1,5 +1,18 @@
 # Development Log
 
+## November 28, 2026 (17:05) — Media on a real iPhone, part 1: the live card's video skips the editor, each key counts what it added, the round media row takes the library
+
+**Why.** Tom, on his iPhone: after picking or shooting a photo or video nothing appears, on the live scoring card, the already-played Scores step, the Create step, a general post and a workout; a recorded video past about five seconds "freezes and breaks". He notes his phone's own photos and videos are having problems (the same report was closed as the phone on Sep 4). Asked for a thorough test and fix.
+
+**Found (code read; nothing measured on a device).** No commit since Nov 10 touched upload, validation, capture or the CSP, and nothing blocks a pick before its tile or unmounts an input while the camera is up. What a real iPhone can hit and the emulator cannot: (1) every attached file is read whole into memory and copied to IndexedDB (`media-stash.ts`) beside a poster grab, the tile's own `<video>` and the upload; (2) the live card opened the editor on EVERY pick, the path `capture-attach.ts` says froze a 5-second clip; (3) the live card showed nothing when an upload worked (a hidden counter) and its status and error lines sat under the hole keys; (4) media-event waits with no deadline in `poster.ts`, `probe.ts`, `useTimelineThumbs.ts`; (5) a blob `<video preload="metadata">` likely paints no first frame on iOS; (6) the round media row's keys carried `capture`: camera only on a phone. No test attached a file on the live card or the round media row; no test uses a `.mov` or a clip past 5 s.
+
+**This PR (zero DDL): items 2, 3 and the row.**
+- `ScoreEntryModal`: a video uploads as it is (`planPickAttach`, the composer's rule since Oct 4), its poster grabbed after the bytes inside `POSTER_GRAB_DEADLINE_MS`; a photo keeps the editor, whose chunk is warmed when the card opens; the hole is the one on screen at the pick; rejections and failures are toasts.
+- `ActionRow`: the Photo and Video keys wear the count of what this card added to the hole (`data-media-badge`), and the key being added pulses and reads "Adding…".
+- `RoundMediaRow`: its own two inputs without `capture` (`data-round-media-input`); a pick still attaches at once.
+
+**Proof.** Typecheck 0; the new e2e attach a clip and a photo on the live card (badges, no editor for the clip, both rows on hole 1 in `group_post_media`, a refused file is a toast) and a photo and a clip on the round media row (two thumbnails, both stored): staging desktop 7/7, mobile 6/6 for `live-score-card` + `golf-already-played`. NOT proven: anything on a real iPhone. Parts 2 (the shared pipeline: device-copy size limit, deadlines, first frame) and 3 (tests, the diagnostics page) follow; Tom's `/app/diag/media` log decides what the phone itself is doing.
+
 ## November 28, 2026 (12:16) — The hole keys show the score, its colour and its mark, in every hole by hole view
 
 **Why.** Tom's spec (`hole-keys-score-fill-spec.md`, Nov 28 2026): a completed hole's key only had a small green check. It now fills with the hole's score in the score colour, inside the paper card's mark, with the hole number as a small label; keys are 52 px tall (were 40); the current hole wears the purple selected ring in every view. Only the hole keys change.

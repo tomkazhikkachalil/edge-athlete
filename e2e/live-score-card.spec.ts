@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect, type Page } from './helpers/test';
 import { adminClient, apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
 import { cleanup } from './helpers/cleanup';
@@ -332,3 +333,60 @@ test('the scoring card fits a 320 px phone @mobile', async ({ page }) => {
     ]);
   }
 });
+
+// Hole media (Nov 28 2026): a clip goes up as it is, with no editor between
+// the pick and the upload; a photo keeps the editor. Each key wears the count
+// of what it added to the hole, and the round holds the media on that hole.
+for (const tag of ['', ' @mobile']) {
+  test(`the scoring card attaches a video without the editor and a photo through it, and counts both${tag}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const admin = adminClient();
+    const api = await apiAs('state.json');
+    const stamp = Date.now();
+    let roundId = '';
+    try {
+      const made = await api.post('/api/group-posts', {
+        data: { type: 'golf_round', title: `QA Card Media ${stamp}`, date: new Date().toISOString().split('T')[0], visibility: 'private', participant_ids: [], golf_data: { course_name: `QA Card Media Course ${stamp}`, round_type: 'outdoor', holes_played: 9 } },
+      });
+      expect(made.ok(), await readErrorBody(made)).toBe(true);
+      roundId = (await made.json()).group_post.id as string;
+      await page.goto(`/live/${roundId}`);
+      await expectScorerOnHole(page, 1, 30_000);
+      const card = scoreCard(page);
+      const badge = (kind: 'photo' | 'video') => card.locator(`[data-media-badge="${kind}"]`);
+      await expect(badge('photo')).toHaveCount(0);
+      await expect(badge('video')).toHaveCount(0);
+
+      // A video: no editor, the key counts it.
+      await card.locator('[data-scorer-video-input]').setInputFiles(path.join(__dirname, 'fixtures', 'clip-h264.mp4'));
+      await expect(badge('video')).toHaveText('1', { timeout: 90_000 });
+      await expect(page.getByRole('heading', { name: 'Edit media' })).toHaveCount(0);
+      await expect(card.locator('[data-scorer-action="video"]')).toBeEnabled();
+
+      // A photo: the editor, then the key counts it.
+      await card.locator('[data-scorer-photo-input]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
+      await expect(page.getByRole('heading', { name: 'Edit media' })).toBeVisible({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+      await expect(badge('photo')).toHaveText('1', { timeout: 90_000 });
+
+      // A file the app does not take is a toast, wherever the card is scrolled.
+      await card.locator('[data-scorer-photo-input]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') });
+      await expect(page.getByText('File not added')).toBeVisible();
+
+      // The round holds both, on hole 1.
+      const rows = await admin.from('group_post_media').select('media_type, segment_number').eq('group_post_id', roundId);
+      expect(rows.error, rows.error?.message).toBeNull();
+      expect((rows.data ?? []).map(r => `${String(r.media_type).split('/')[0]}@${r.segment_number}`).sort()).toEqual(['image@1', 'video@1']);
+
+      // The counts are the hole's: hole 2 starts clean.
+      await nextHole(page).click();
+      await expectScorerOnHole(page, 2);
+      await expect(badge('video')).toHaveCount(0);
+    } finally {
+      await cleanup('live-score-card-media', [
+        () => roundId && admin.from('group_posts').delete().eq('id', roundId),
+        () => api.dispose(),
+      ]);
+    }
+  });
+}

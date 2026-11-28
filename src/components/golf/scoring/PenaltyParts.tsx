@@ -9,7 +9,7 @@ import { CameraIcon, CloseIcon, UpDownIcon, VideoIcon, WarningIcon } from './ico
 // A penalty is a TYPE and its STROKES (migration 320). Descriptive: nothing
 // here changes the strokes on the dial — the golfer enters total strokes.
 
-function ActionButton({ label, colour, ring, onClick, disabled, badge, hook, children }: {
+function ActionButton({ label, colour, ring, onClick, disabled, badge, badgeName = 'penalty stroke', badgeTone = 'bad', busy = false, hook, children }: {
   label: string;
   colour: string;
   /** The colour at a third, for the ring. */
@@ -17,18 +17,24 @@ function ActionButton({ label, colour, ring, onClick, disabled, badge, hook, chi
   onClick: () => void;
   disabled?: boolean;
   badge?: number;
+  /** What the badge counts, singular: "penalty stroke", "photo", "video". */
+  badgeName?: string;
+  /** A lit badge's colour: the penalty's red, or the media key's own. */
+  badgeTone?: 'bad' | 'own';
+  /** A file of this kind is uploading: the key pulses and says so. */
+  busy?: boolean;
   hook: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex flex-col items-center gap-1.5" {...(busy ? { 'data-busy': '' } : {})}>
       <button
         type="button"
         onClick={onClick}
         disabled={disabled}
-        aria-label={badge !== undefined ? `${label}, ${badge} penalty stroke${badge === 1 ? '' : 's'} on this hole` : label}
+        aria-label={badge !== undefined ? `${label}, ${badge} ${badgeName}${badge === 1 ? '' : 's'} on this hole` : label}
         data-scorer-action={hook}
-        className="ea-mech-btn relative inline-flex h-[52px] w-[52px] items-center justify-center rounded-full disabled:opacity-40"
+        className={`ea-mech-btn relative inline-flex h-[52px] w-[52px] items-center justify-center rounded-full ${busy ? 'animate-pulse' : 'disabled:opacity-40'}`}
         style={{ backgroundColor: 'var(--mech-tile)', boxShadow: `inset 0 0 0 1.5px ${ring}`, color: colour }}
       >
         {children}
@@ -37,28 +43,32 @@ function ActionButton({ label, colour, ring, onClick, disabled, badge, hook, chi
             aria-hidden="true"
             className="ea-mech-readout absolute -right-1 -top-1 inline-flex h-5 min-w-[20px] items-center justify-center rounded-[10px] px-1 text-[11px]"
             style={badge > 0
-              ? { backgroundColor: 'var(--mech-bad-text)', color: 'var(--mech-surface)', boxShadow: '0 0 0 2px var(--mech-surface)' }
+              ? { backgroundColor: badgeTone === 'own' ? colour : 'var(--mech-bad-text)', color: 'var(--mech-surface)', boxShadow: '0 0 0 2px var(--mech-surface)' }
               : { backgroundColor: 'var(--mech-key)', color: 'var(--mech-text-soft)', boxShadow: '0 0 0 2px var(--mech-surface)' }}
-            data-penalty-badge=""
+            {...(hook === 'penalty' ? { 'data-penalty-badge': '' } : { 'data-media-badge': hook })}
           >
             {badge}
           </span>
         )}
       </button>
-      <span className="ea-mech-micro" aria-hidden="true">{label}</span>
+      <span className="ea-mech-micro" aria-hidden="true">{busy ? 'Adding…' : label}</span>
     </div>
   );
 }
 
 /** C7 — Penalty, Photo, Video. Photo and Video open the phone's own chooser
  *  (camera or library): the separate Library button is gone. */
-export function ActionRow({ penaltyStrokes, onPenalty, onMedia, mediaEnabled, mediaBusy, mediaCount, mediaHidden = false }: {
+export function ActionRow({ penaltyStrokes, onPenalty, onMedia, mediaEnabled, mediaBusy, photoCount, videoCount, mediaHidden = false }: {
   penaltyStrokes: number;
   onPenalty: () => void;
   onMedia: (file: File | undefined) => void;
   mediaEnabled: boolean;
-  mediaBusy: boolean;
-  mediaCount: number;
+  /** The kind being added now: its key pulses, both wait. */
+  mediaBusy: 'photo' | 'video' | null;
+  /** Added to this hole from this card: each key wears its count, so a
+   *  photo that went up is SEEN to have gone up (Nov 28 2026). */
+  photoCount: number;
+  videoCount: number;
   /** No Photo / Video keys at all (Nov 27 2026): an already-played round is
    *  scored before it exists, so there is no hole to attach to yet; its
    *  photos go on the Create step. Penalty keeps its place. */
@@ -72,7 +82,7 @@ export function ActionRow({ penaltyStrokes, onPenalty, onMedia, mediaEnabled, me
     e.target.value = '';
   };
   return (
-    <div className="grid h-[70px] grid-cols-3 items-start" data-scorer-actions="" data-media-count={mediaCount}>
+    <div className="grid h-[70px] grid-cols-3 items-start" data-scorer-actions="" data-media-count={photoCount + videoCount}>
       <ActionButton label="Penalty" colour="var(--mech-danger)" ring="var(--mech-danger-ring)" onClick={onPenalty} badge={penaltyStrokes} hook="penalty">
         <WarningIcon size={22} />
       </ActionButton>
@@ -81,10 +91,10 @@ export function ActionRow({ penaltyStrokes, onPenalty, onMedia, mediaEnabled, me
           {/* No `capture`: the phone offers the camera or the library itself. */}
           <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={pick} data-scorer-photo-input="" />
           <input ref={videoRef} type="file" accept="video/*" className="hidden" onChange={pick} data-scorer-video-input="" />
-          <ActionButton label="Photo" colour="var(--mech-media)" ring="var(--mech-media-ring)" onClick={() => photoRef.current?.click()} disabled={!mediaEnabled || mediaBusy} hook="photo">
+          <ActionButton label="Photo" colour="var(--mech-media)" ring="var(--mech-media-ring)" onClick={() => photoRef.current?.click()} disabled={!mediaEnabled || mediaBusy !== null} busy={mediaBusy === 'photo'} hook="photo" {...(photoCount > 0 ? { badge: photoCount, badgeName: 'photo', badgeTone: 'own' as const } : {})}>
             <CameraIcon size={22} />
           </ActionButton>
-          <ActionButton label="Video" colour="var(--mech-media)" ring="var(--mech-media-ring)" onClick={() => videoRef.current?.click()} disabled={!mediaEnabled || mediaBusy} hook="video">
+          <ActionButton label="Video" colour="var(--mech-media)" ring="var(--mech-media-ring)" onClick={() => videoRef.current?.click()} disabled={!mediaEnabled || mediaBusy !== null} busy={mediaBusy === 'video'} hook="video" {...(videoCount > 0 ? { badge: videoCount, badgeName: 'video', badgeTone: 'own' as const } : {})}>
             <VideoIcon size={22} />
           </ActionButton>
         </>

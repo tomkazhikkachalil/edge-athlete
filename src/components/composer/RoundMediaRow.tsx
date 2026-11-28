@@ -1,7 +1,6 @@
 'use client';
 
-import type { SyntheticEvent } from 'react';
-import CaptureInputs from '@/components/media/CaptureInputs';
+import { useRef, type ChangeEvent, type SyntheticEvent } from 'react';
 import MediaTile from '@/components/media/MediaTile';
 import VideoFrame from '@/components/media/VideoFrame';
 import { CameraIcon, CloseIcon, VideoIcon } from '@/components/golf/scoring/icons';
@@ -14,6 +13,11 @@ import type { ComposerMediaItem, ComposerUpload } from './MediaSection';
  * capture → validate → attach → upload path as `MediaSection`, which stays
  * on the Create step for editing, reordering and the cover. A photo added
  * here is there too.
+ *
+ * The two inputs carry NO `capture` (Nov 28 2026): a round that is already
+ * played has its photos in the library, and `capture` on a phone opens the
+ * camera and nothing else. Without it the phone offers the camera or the
+ * library itself, as the live card's keys do. A pick still attaches at once.
  */
 interface RoundMediaRowProps {
   items: ComposerMediaItem[];
@@ -39,20 +43,24 @@ function CaptureKey({ label, colour, onClick, hook, children }: { label: string;
 }
 
 export default function RoundMediaRow({ items, uploadOf, onFiles, onRemove, onVideoMeta }: RoundMediaRowProps) {
+  const photoRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+  // The input clears itself after a pick, so the same file can be picked again.
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length > 0) onFiles(files, 'camera');
+  };
   return (
     <section aria-label="Round media" className="flex min-w-0 items-center gap-2" data-round-media="" data-media-count={items.length}>
-      <CaptureInputs onFiles={files => onFiles(files, 'camera')} allowVideo>
-        {({ openPhoto, openVideo }) => (
-          <>
-            <CaptureKey label="Photo" colour="var(--mech-media)" onClick={openPhoto} hook="photo">
-              <CameraIcon size={18} />
-            </CaptureKey>
-            <CaptureKey label="Video" colour="var(--mech-video)" onClick={() => openVideo?.()} hook="video">
-              <VideoIcon size={18} />
-            </CaptureKey>
-          </>
-        )}
-      </CaptureInputs>
+      <input ref={photoRef} type="file" accept="image/*" multiple className="hidden" onChange={pick} data-round-media-input="photo" />
+      <input ref={videoRef} type="file" accept="video/*" className="hidden" onChange={pick} data-round-media-input="video" />
+      <CaptureKey label="Photo" colour="var(--mech-media)" onClick={() => photoRef.current?.click()} hook="photo">
+        <CameraIcon size={18} />
+      </CaptureKey>
+      <CaptureKey label="Video" colour="var(--mech-video)" onClick={() => videoRef.current?.click()} hook="video">
+        <VideoIcon size={18} />
+      </CaptureKey>
 
       {items.length === 0 ? (
         <span className="ea-mech-micro min-w-0 truncate pl-1 text-[9px]" data-round-media-empty="">Round media</span>

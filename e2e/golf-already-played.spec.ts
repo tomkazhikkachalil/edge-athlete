@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect, type Page, type Locator } from './helpers/test';
 import { adminClient, apiAs, createQaUser, deleteQaUser, loadQaUser, readErrorBody, type QaUser } from './helpers/qa-user';
 import { cleanup } from './helpers/cleanup';
@@ -114,6 +115,18 @@ for (const tag of ['', ' @mobile']) {
       await expect(step.locator('[data-played-total]')).toHaveText('');
       await expect(step.locator('[data-round-media] [data-round-media-empty]')).toHaveText('Round media');
       await expect(step.locator('[data-round-media-key]')).toHaveCount(2);
+      // The row's inputs take a file from the library (no `capture`), and a
+      // pick is a thumbnail at once: no editor in between. Both are stored.
+      for (const kind of ['photo', 'video']) await expect(step.locator(`[data-round-media-input="${kind}"]`)).not.toHaveAttribute('capture', /.*/);
+      await step.locator('[data-round-media-input="photo"]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
+      await step.locator('[data-round-media-input="video"]').setInputFiles(path.join(__dirname, 'fixtures', 'clip-h264.mp4'));
+      const roundThumbs = step.locator('[data-round-media-thumbs] > li');
+      await expect(roundThumbs).toHaveCount(2, { timeout: 10_000 });
+      await expect(page.getByRole('heading', { name: 'Edit media' })).toHaveCount(0);
+      for (let i = 0; i < 2; i += 1) await expect(roundThumbs.nth(i)).toHaveAttribute('data-media-upload', 'stored', { timeout: 90_000 });
+      // The video goes again (one photo rides the round to the Create step).
+      await step.getByRole('button', { name: 'Remove video 2' }).click();
+      await expect(roundThumbs).toHaveCount(1);
       const editor = step.locator('[data-played-editor]');
       await expect(editor).toHaveAttribute('data-played-editor', '1');
 
