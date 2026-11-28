@@ -28,7 +28,10 @@ import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { penaltyColumns, penaltyEntries, totalPenaltyStrokes, type PenaltyEntry } from '@/lib/golf/penalties';
 import type { GolfHoleScore } from '@/types/group-posts';
 import type { HoleData } from '@/types/golf';
-import { MediaEditor } from '@/components/media-editor';
+import { MediaEditor, warmEditorChunk } from '@/components/media-editor';
+import { useToast } from '@/components/Toast';
+import { planPickAttach } from '@/lib/media/capture-attach';
+import { POSTER_GRAB_DEADLINE_MS, posterTimeFor } from '@/lib/media/poster-plan';
 import { validateFiles } from '@/lib/media/validation';
 import { uploadPostMedia } from '@/lib/media/upload';
 import type { EditedMedia, EditorConfig, MediaAsset } from '@/lib/media/types';
@@ -40,6 +43,21 @@ const HOLE_MEDIA_EDITOR_CONFIG: EditorConfig = {
   maxAssets: 1,
   output: { maxDimension: 1600, mime: 'image/jpeg', quality: 0.85 },
 };
+
+/** A clip's poster frame inside the grab deadline; a miss is null. */
+async function holePoster(file: File): Promise<Blob | null> {
+  let timer: number | null = null;
+  try {
+    return await Promise.race([
+      import('@/lib/media/poster').then(({ capturePoster }) => capturePoster(file, posterTimeFor(null))),
+      new Promise<null>(resolve => { timer = window.setTimeout(() => resolve(null), POSTER_GRAB_DEADLINE_MS); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
 
 export interface ScoreEntryPlayer {
   participantId: string;
@@ -522,54 +540,44 @@ export default function ScoreEntryModal({
   };
 
   // Hole photos/videos (live rounds only): upload → attach to this hole.
-  const [uploadingMedia, setUploadingMedia] = useState(false);
-  const [mediaCountByHole, setMediaCountByHole] = useState<Record<number, number>>({});
+  //
+  // Nov 28 2026 (Tom's iPhone: "picked, nothing appears"; a clip past five
+  // seconds froze): a VIDEO no longer opens the editor — it uploads as it is,
+  // the rule the composer and the workout row took in October
+  // (capture-attach.ts says why). A photo keeps the editor. What went up is
+  // counted on its key, and everything that goes wrong is a toast: this
+  // column's own lines sit under the hole keys, off a phone's screen.
+  const { showError } = useToast();
+  const [uploadingMedia, setUploadingMedia] = useState<'photo' | 'video' | null>(null);
+  const [mediaCountByHole, setMediaCountByHole] = useState<Record<number, { photo: number; video: number }>>({});
   const canAttachMedia = isLive && !!groupPostId && !!uploaderId;
+  // A photo's editor chunk, fetched while the card is open and idle rather
+  // than after the camera hands back.
+  useEffect(() => {
+    if (canAttachMedia) warmEditorChunk();
+  }, [canAttachMedia]);
 
-  // Picked file goes through the shared media editor (crop/adjust) before
-  // uploading; pick-time validation mirrors the server allowlist (was
-  // missing entirely on this surface).
-  const [holeEditorAssets, setHoleEditorAssets] = useState<MediaAsset[] | null>(null);
+  const [holeEditor, setHoleEditor] = useState<{ assets: MediaAsset[]; hole: number } | null>(null);
 
-  const handleMediaSelect = (file: File | undefined) => {
-    if (!file || !canAttachMedia) return;
-    const { accepted, rejected } = validateFiles([file], {
-      maxBytes: MAX_UPLOAD_BYTES,
-      allowVideo: true,
-      maxCount: 1,
-    });
-    if (rejected.length > 0) {
-      setError(rejected[0].message);
-      return;
-    }
-    setError(null);
-    setHoleEditorAssets([{
-      id: `${Date.now()}`,
-      file: accepted[0],
-      kind: accepted[0].type.startsWith('video/') ? 'video' as const : 'image' as const,
-    }]);
-  };
-
-  const handleHoleMediaDone = async (results: EditedMedia[]) => {
-    setHoleEditorAssets(null);
-    const result = results[0];
-    const holeNumber = currentHoleData?.hole_number;
-    if (!result || !holeNumber) return;
-    setUploadingMedia(true);
+  /** One file onto one hole: the bytes, a clip's poster when there is one,
+   *  then the attach. The hole is the one that was on screen at the pick. */
+  const attachToHole = async (file: File, holeNumber: number, posterBlob?: Blob | null) => {
+    const kind = file.type.startsWith('video/') ? 'video' as const : 'photo' as const;
+    setUploadingMedia(kind);
     setError(null);
     try {
-      const uploadData = await uploadPostMedia(result.file);
-      URL.revokeObjectURL(result.previewUrl);
+      const uploadData = await uploadPostMedia(file);
 
-      // The editor already captured a poster frame for videos; without
-      // uploading it, <video preload="metadata"> renders a black tile on the
-      // scorecard and on the mirrored feed post. Never fail the capture over
-      // a poster — the clip itself is the point.
+      // Without a poster, <video preload="metadata"> is a black tile on the
+      // scorecard and the mirrored feed post. A clip that skipped the editor
+      // gets its frame here, AFTER its bytes are up, inside a deadline; a
+      // miss is no poster (the server job fills it), never a failed capture.
+      let poster = posterBlob ?? null;
+      if (!poster && kind === 'video') poster = await holePoster(file);
       let thumbnailUrl: string | undefined;
-      if (result.posterBlob) {
+      if (poster) {
         try {
-          const poster = new File([result.posterBlob], 'poster.jpg', { type: 'image/jpeg' });
-          thumbnailUrl = (await uploadPostMedia(poster)).url;
+          thumbnailUrl = (await uploadPostMedia(new File([poster], 'poster.jpg', { type: 'image/jpeg' }))).url;
         } catch (err) {
           console.warn('Hole poster upload failed:', err);
         }
@@ -592,12 +600,48 @@ export default function ScoreEntryModal({
         const attachData = await attachRes.json().catch(() => ({}));
         throw new Error(attachData.error || 'Could not attach media to the hole');
       }
-      setMediaCountByHole(prev => ({ ...prev, [holeNumber]: (prev[holeNumber] ?? 0) + 1 }));
+      setMediaCountByHole(prev => {
+        const at = prev[holeNumber] ?? { photo: 0, video: 0 };
+        return { ...prev, [holeNumber]: { ...at, [kind]: at[kind] + 1 } };
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to add media');
+      showError(`${kind === 'video' ? 'Video' : 'Photo'} not added to hole ${holeNumber}`, e instanceof Error ? e.message : 'Try it again.');
     } finally {
-      setUploadingMedia(false);
+      setUploadingMedia(null);
     }
+  };
+
+  const handleMediaSelect = (file: File | undefined) => {
+    const holeNumber = currentHoleData?.hole_number;
+    if (!file || !canAttachMedia || !holeNumber) return;
+    const { accepted, rejected } = validateFiles([file], {
+      maxBytes: MAX_UPLOAD_BYTES,
+      allowVideo: true,
+      maxCount: 1,
+    });
+    if (rejected.length > 0) {
+      showError('File not added', rejected[0].message);
+      return;
+    }
+    const { attach, editor } = planPickAttach(accepted, 'library');
+    if (attach.length > 0) {
+      void attachToHole(attach[0], holeNumber);
+      return;
+    }
+    if (editor.length === 0) return;
+    setHoleEditor({
+      hole: holeNumber,
+      assets: [{ id: `${Date.now()}`, file: editor[0], kind: editor[0].type.startsWith('video/') ? 'video' as const : 'image' as const }],
+    });
+  };
+
+  const handleHoleMediaDone = async (results: EditedMedia[]) => {
+    const holeNumber = holeEditor?.hole;
+    setHoleEditor(null);
+    const result = results[0];
+    if (!result || !holeNumber) return;
+    URL.revokeObjectURL(result.previewUrl);
+    await attachToHole(result.file, holeNumber, result.posterBlob);
   };
 
   const activePlayer = players?.find(p => p.participantId === participantId) ?? null;
@@ -839,7 +883,8 @@ export default function ScoreEntryModal({
                   mediaEnabled={canAttachMedia}
                   mediaHidden={!isLive && draftless}
                   mediaBusy={uploadingMedia}
-                  mediaCount={mediaCountByHole[headerHoleNumber] ?? 0}
+                  photoCount={mediaCountByHole[headerHoleNumber]?.photo ?? 0}
+                  videoCount={mediaCountByHole[headerHoleNumber]?.video ?? 0}
                 />
               )}
 
@@ -855,7 +900,7 @@ export default function ScoreEntryModal({
 
               <PenaltyStack entries={penalties} onRemove={handleRemovePenalty} disabled={busy} />
 
-              {uploadingMedia && <p className="ea-mech-micro" role="status">Adding to hole {headerHoleNumber}…</p>}
+              {uploadingMedia && <p className="sr-only" role="status">Adding the {uploadingMedia} to the hole…</p>}
               {error && (
                 <p className="rounded-xl px-3 py-2 text-[13px] text-[color:var(--mech-text)]" style={{ backgroundColor: 'var(--mech-danger-fill)', boxShadow: 'inset 0 0 0 1px var(--mech-danger-ring)' }} role="alert" data-scorer-error="">
                   {error}
@@ -883,12 +928,12 @@ export default function ScoreEntryModal({
       </div>
 
       {/* Shared media editor for hole photos/clips (z-[65]) */}
-      {holeEditorAssets && (
+      {holeEditor && (
         <MediaEditor
-          assets={holeEditorAssets}
+          assets={holeEditor.assets}
           config={HOLE_MEDIA_EDITOR_CONFIG}
           onDone={handleHoleMediaDone}
-          onCancel={() => setHoleEditorAssets(null)}
+          onCancel={() => setHoleEditor(null)}
         />
       )}
     </div>

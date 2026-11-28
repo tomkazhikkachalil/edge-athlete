@@ -31,7 +31,7 @@ The data underneath (hole lines, greens, elevation, "plays like", the one positi
 - **Player colours:** new (none existed). By place in the round, creator first: `#8B5CF6`, `#4DA3FF`, `#2DD4BF`, then five more; never green, gold, yellow, orange or red (a test checks the hues).
 - **Totals** count recorded holes only: THRU n/holes, TO PAR ("--" before any hole), STROKES, PUTTS.
 - **Next** reads "Hole N" (the next hole's number); on the last hole "Finish round" (live), "Done" (a completed round being edited), "Save Scores" (batch mode).
-- **Photo and Video** open the phone's own chooser (camera or library): the inputs carry no `capture`. Library is gone.
+- **Photo and Video** open the phone's own chooser (camera or library): the inputs carry no `capture`. Library is gone. A **video uploads as it is** (no editor; Nov 28 2026), a photo opens the editor first. Each key wears the count of what the card added to the hole (`data-media-badge`); the key being added pulses and reads "Adding…"; a refused file or a failed upload is a toast.
 - **The map preview** (`HoleMapPreviewInner`): a still Leaflet map of the hole (no drag, zoom, controls or pointer events), loaded lazily; the tile around it is the button (`data-hole-thumb`) and runs `goToMap` (save, close, open the map on the hole). A hole without a line looks at the course; a course without coordinates has no preview.
 - **Layout:** a full screen on a phone; a 430 px dialog from 640 px; 800 px in two columns from 900 px (`.ea-mech-scorecard`, `.ea-mech-scorecard-grid`). The top line, the tabs and the footer stay; the middle scrolls only when it does not fit.
 
