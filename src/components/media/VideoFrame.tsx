@@ -142,7 +142,10 @@ export default function VideoFrame({
         />
       ) : localPreview ? (
         <video
-          src={src}
+          // `#t=`: iOS paints no frame for a metadata-only video; asking for a
+          // time makes it show one, so a fresh clip's tile is not a dark box
+          // while its poster is grabbed (Nov 28 2026). Blob URLs only.
+          src={src.startsWith('blob:') && !src.includes('#') ? `${src}#t=0.001` : src}
           muted
           playsInline
           preload="metadata"
