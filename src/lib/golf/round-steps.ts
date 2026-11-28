@@ -259,9 +259,14 @@ export function conditionsLine(input: { weather: string; temperature: number | n
 // eighteen with its tee rows is wider than 760 px, and a wide table on a
 // desktop gets a layout that fits — never a hidden sideways scroll (the
 // Oct 30 2026 rule).
-export type RoundFrame = 'narrow' | 'wide' | 'full';
+//
+// 'card' (960 px, Nov 28 2026) is an OUTDOOR already-played round's Scores
+// step: the card on the left and the selected hole's editor on the right
+// (Tom's played-round spec, section G). Indoor keeps its list at 480 px.
+export type RoundFrame = 'narrow' | 'wide' | 'full' | 'card';
 
-export function roundFrame(stepId: RoundStepId, courseShown: boolean, scorecardOpen = false): RoundFrame {
+export function roundFrame(stepId: RoundStepId, courseShown: boolean, scorecardOpen = false, scoresOnStep = false): RoundFrame {
+  if (stepId === 'scores' && scoresOnStep) return 'card';
   if (stepId === 'course' && courseShown) return scorecardOpen ? 'full' : 'wide';
   return 'narrow';
 }

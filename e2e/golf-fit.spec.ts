@@ -383,6 +383,75 @@ for (const tag of ['', ' @mobile']) {
   });
 }
 
+// An OUTDOOR already-played round's Scores step (Tom's played-round spec,
+// Nov 28 2026): the scorecard with its quick editor, and hole by hole, at
+// every size. From 900 px the card and the editor sit side by side.
+for (const tag of ['', ' @mobile']) {
+  test(`the outdoor played Scores step fits every screen size, in both modes, on this engine${tag}`, async ({ page }) => {
+    test.setTimeout(420_000);
+    const admin = adminClient();
+    const stamp = Date.now();
+    const course = `QA Ladder Card ${stamp}`;
+    const found: string[] = [];
+    let courseId = '';
+    try {
+      const tees: Record<string, [number, number, number]> = { blue: [71.7, 131, 416], white: [69.8, 126, 385] };
+      const seeded = await admin.from('golf_courses').insert({
+        external_source: 'qa-e2e', external_id: `ladder-card-${stamp}`, name: course, city: 'Ottawa', region: 'Ontario', country: 'Canada',
+        total_par: 72, holes_count: 18, hydrated_at: new Date().toISOString(),
+        course_rating: Object.fromEntries(Object.entries(tees).map(([k, v]) => [k, v[0]])),
+        slope_rating: Object.fromEntries(Object.entries(tees).map(([k, v]) => [k, v[1]])),
+        hole_data: Array.from({ length: 18 }, (_, i) => ({ number: i + 1, par: [4, 3, 5][i % 3], handicap: i + 1, yardage: Object.fromEntries(Object.entries(tees).map(([k, v]) => [k, v[2] + i])) })),
+      }).select('id').single();
+      expect(seeded.error, seeded.error?.message).toBeNull();
+      courseId = seeded.data!.id as string;
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/feed?create=1&sport=golf');
+      const flow: Locator = page.locator('[data-step-flow="golf-round"]');
+      await expect(flow).toBeVisible({ timeout: 20_000 });
+      await flow.getByRole('button', { name: 'Already played', exact: true }).click();
+      await flow.locator('[data-step-next]').click();
+      await page.getByPlaceholder(/search courses/i).fill('QA Ladder Card');
+      await page.locator('[data-course-results] button', { hasText: course }).first().click({ timeout: 20_000 });
+      await expect(page.locator('[data-course-chosen]')).toContainText(course);
+      await page.locator('[data-tee-row="blue"]').click();
+      for (let i = 0; i < 4; i++) await flow.locator('[data-step-next]').click();
+      await expect(flow).toHaveAttribute('data-step', 'scores');
+      const step = flow.locator('[data-round-step="scores"]');
+      await expect(step.locator('[data-played-tee-dot]').first()).toBeVisible();
+      await fits(page, 'Card: Scorecard (nothing entered)', FRAME, found);
+
+      // A card with every kind of mark, putts, a lamp and drops.
+      const editor = step.locator('[data-played-editor]');
+      for (const [strokes, putts] of [[2, 1], [2, 1], [5, 2], [5, 3], [5, 4]] as const) {
+        await editor.locator(`[data-played-score-key="${strokes}"]`).click();
+        await editor.locator('[data-played-lamp="gir"]').click();
+        await editor.locator('[data-played-drops-plus]').click();
+        const at = Number(await editor.getAttribute('data-played-editor'));
+        await editor.locator(`[data-played-putt-key="${putts}"]`).click();
+        await expect(editor).toHaveAttribute('data-played-editor', String(at + 1));
+      }
+      await fits(page, 'Card: Scorecard (five holes)', FRAME, found);
+
+      await step.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+      await expect(step.locator('[data-played-hole]')).toBeVisible();
+      await fits(page, 'Card: Hole by hole', FRAME, found);
+      await step.locator('[data-scorer-previous]').click();
+      await step.locator('[data-played-drops-key]').click();
+      await fits(page, 'Card: Hole by hole (drop entry)', FRAME, found);
+      await step.locator('[data-penalty-type]').selectOption('water');
+      await step.locator('[data-penalty-add]').click();
+      await fits(page, 'Card: Hole by hole (two drops)', FRAME, found);
+      expect(found, `\n${found.join('\n')}\n`).toEqual([]);
+    } finally {
+      await cleanup('golf-fit-card', [
+        () => courseId && admin.from('golf_courses').delete().eq('id', courseId),
+      ]);
+    }
+  });
+}
+
 // A HAND-TYPED course (Nov 28 2026): its own par and yardage table, which no
 // walk above shows. Its par pickers were 36 px tall.
 for (const tag of ['', ' @mobile']) {

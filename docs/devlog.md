@@ -1,5 +1,23 @@
 # Development Log
 
+## November 28, 2026 (10:50) — Outdoor already played: the Scores step is the scorecard itself (scorecard + quick editor, or hole by hole)
+
+**Why.** Tom's spec (`played-round-scores-spec.md`, Nov 28 2026), for step 6 of 7 of an **outdoor** already-played round only: the list of players with ENTER goes; the round is entered on the step, as a scorecard with a quick editor or hole by hole on the live card's controls, both on one set of holes. The live round, the live scoring card and the indoor flow are not to change.
+
+**What changed (zero DDL, no new fields).**
+- `src/lib/golf/played-entry.ts` (new, pure): the hole's own score keys, the paper card's marks, `patchPlayedHole` (the one writer for both modes), drops, the stats strip, the nines, auto advance, the card's keyboard.
+- `round-steps/played/` (new): `PlayedScoresStep`, `ScorecardGrid`, `QuickEditor`, `HoleByHole`, `ScoreMark`. Hole by hole imports the live card's `StrokesDial`, `PuttsCapsule`, `StatLamp`, `HoleKeys`, `ScoreFooter`, `PenaltyEntryRow`, `PenaltyStack` as they are; **no live component was edited**.
+- `composer/RoundMediaRow.tsx` (new): the composer's own media list as one row at the foot of the step (`mediaRowSlot`); the Create step keeps its full block on the same files.
+- `GolfComposerSection`: `scoresOnStep = alreadyPlayed && !indoor` picks the new step; indoor still renders `ScoresStep` + `ScoreEntryModal`. Handicaps are also asked on this step. No text beside Next here.
+- `round-steps.ts` / `CreatePostModal`: the `'card'` frame, 960 px; two columns from 900 px (`globals.css`, `.ea-mech-played-*`), with five new tokens and their light twins.
+- Spec: part 5 of `docs/specs/golf-round-setup.md`.
+
+**Decisions where the spec and the app differ (told to Tom in the plan, which he approved).** Dark values plus the light twin (the app has two themes). Panels keep the Ink line (the spec: "match the values already in the code"). Scores stay 1 to 15, the card's and server's range, not 20. "Ace" is named on this step's keys and plate; the dial's centre is the live component's and still says "Eagle" for a 1 on a par 3. FIR is dimmed on a par 3 on this step only. Putts, a lamp or a drop on a hole without strokes are shown but not recorded or sent. Next's dimming is the app's 40%, not 45%.
+
+**A bug found by the first browser run, before anything shipped.** The selected hole was derived from "the first hole without a score", so scoring hole 1 moved the editor to hole 2 at once and the next tap (putts, +) landed on the wrong hole. The selection is now state: it opens on the first open hole and then stays where the person puts it. Three e2e tests failed on it and pass now.
+
+**Proof.** In the PR.
+
 ## November 28, 2026 (02:04) — The Go Live slide on a desktop: the outline that was cut off mid-slide; the hand-typed course's par pickers are 44 px
 
 **Why.** Tom: on a larger screen the swipe to go live is not as smooth, the pixels at the bottom of the bar break as he swipes, the button slightly cut off. And he asked what the "36 px par dropdowns" I had reported were, then to fix them.

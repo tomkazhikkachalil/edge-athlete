@@ -48,7 +48,11 @@ export interface SportComposerExtraProps {
    *  'wide' (760 px: a picked course and every later step) or 'full'
    *  (920 px: the picked course with its scorecard open). */
   lead?: ReactNode;
-  onFrame?: (frame: 'narrow' | 'wide' | 'full') => void;
+  onFrame?: (frame: 'narrow' | 'wide' | 'full' | 'card') => void;
+  /** The composer's media list as one compact row (Nov 28 2026): an outdoor
+   *  already-played round shows it at the foot of its Scores step. The same
+   *  files as `finishSlot`'s media block. */
+  mediaRowSlot?: ReactNode;
 }
 
 export const SPORT_COMPOSER_EXTRAS: Partial<Record<SportKey, ComponentType<SportComposerExtraProps>>> = {

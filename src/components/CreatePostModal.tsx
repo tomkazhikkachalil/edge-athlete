@@ -45,6 +45,7 @@ import { POST_VISIBILITY } from '@/lib/posts/audience';
 import { canPost, isEmptyPost, slideWords, withHashtag } from '@/lib/posts/composer-rules';
 import { moveToCover } from '@/lib/media/cover';
 import MediaSection, { type ComposerMediaItem, type ComposerUpload, type MediaEditTool } from '@/components/composer/MediaSection';
+import RoundMediaRow from '@/components/composer/RoundMediaRow';
 import CaptionPanel from '@/components/composer/CaptionPanel';
 import { AttachRow, DetailsPanel, LocationRow, TagPeopleRow, type TaggedPerson } from '@/components/composer/DetailsPanel';
 import AttachPicker from '@/components/composer/AttachPicker';
@@ -146,6 +147,7 @@ const GOLF_FRAME_WIDTH = {
   narrow: 'sm:max-w-[480px]',
   wide: 'sm:max-w-[760px]',
   full: 'sm:max-w-[920px]',
+  card: 'sm:max-w-[960px]',
 } as const;
 
 const SPORT_COMPOSER_ENTRIES = Object.entries(SPORT_COMPOSER_EXTRAS) as [
@@ -239,7 +241,7 @@ export default function CreatePostModal({
   const [sportSectionResetKey, setSportSectionResetKey] = useState(0);
   // The golf round's dialog width on a desktop, named by the section's step
   // (round-steps.ts roundFrame): 480 px, then 760 px once a course is named.
-  const [golfFrame, setGolfFrame] = useState<'narrow' | 'wide' | 'full'>('narrow');
+  const [golfFrame, setGolfFrame] = useState<'narrow' | 'wide' | 'full' | 'card'>('narrow');
 
   // Visibility and submission
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
@@ -1017,6 +1019,12 @@ export default function CreatePostModal({
     />
   );
 
+  // The same list as one compact row: the foot of an outdoor already-played
+  // round's Scores step (Nov 28 2026). Editing and the cover stay above.
+  const roundMediaRow = (
+    <RoundMediaRow items={mediaItems} uploadOf={uploadOf} onFiles={handleFileUpload} onRemove={removeMediaFile} onVideoMeta={noteVideoMeta} />
+  );
+
   // The post's story — media and caption — as ONE block, so the golf steps
   // can host it on their last step (Oct 28 2026). Every other post type lays
   // the same two parts out on its one page, the caption with its hashtags.
@@ -1305,6 +1313,7 @@ export default function CreatePostModal({
               busy={isSubmitting}
               busyLabel={uploadingLine(mediaFiles.map(f => uploads.itemFor(f.id)?.progress)) ?? undefined}
               finishSlot={postFields}
+              mediaRowSlot={sportKey === 'golf' ? roundMediaRow : undefined}
               lead={sportKey === 'golf' ? golfLead : undefined}
               onFrame={sportKey === 'golf' ? setGolfFrame : undefined}
             />
