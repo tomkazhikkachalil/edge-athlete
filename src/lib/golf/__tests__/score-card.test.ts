@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardTotals, confirmedScore, holeKeyRows, isRecorded, maxPutts, nextHoleNumber, puttTone, scoreName, shownScore, toParCell, toParTab, toneVar, withPutts, withStrokes } from '../score-card';
+import { scoreMark, cardTotals, confirmedScore, holeKeyRows, isRecorded, maxPutts, nextHoleNumber, puttTone, scoreName, shownScore, toParCell, toParTab, toneVar, withPutts, withStrokes } from '../score-card';
 import { dialArcPath, dialPolar, scoreDialAngle, scoreDialTicks, strokesForPointer } from '../score-dial';
 import { colourAlpha, hueOf, playerColour, PLAYER_COLOURS } from '../player-colour';
 
@@ -175,5 +175,12 @@ describe('player colours', () => {
   it('a colour at an alpha, without color-mix', () => {
     expect(colourAlpha('#8B5CF6', 0.22)).toBe('rgb(139 92 246 / 0.22)');
     expect(colourAlpha('nope', 0.5)).toBe('nope');
+  });
+});
+
+describe('the paper card\u2019s mark (the grid, the quick editor, the hole keys)', () => {
+  it('circles under par, squares over, nothing for a par', () => {
+    expect([1, 2, 3, 4, 5, 6, 9].map(s => scoreMark(s, 4))).toEqual(['double-circle', 'double-circle', 'circle', 'none', 'square', 'double-square', 'double-square']);
+    expect(scoreMark(2, 3)).toBe('circle');
   });
 });

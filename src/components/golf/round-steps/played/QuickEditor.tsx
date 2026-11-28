@@ -6,7 +6,7 @@ import type { PlayedHole } from '@/lib/golf/played-scores';
 import { teeDotColour } from '@/lib/golf/tees';
 import { MinusIcon, PlusIcon } from '@/components/golf/scoring/icons';
 import type { CardHoleFacts } from './ScorecardGrid';
-import ScoreMark from './ScoreMark';
+import ScoreMark from '@/components/golf/scoring/ScoreMark';
 
 /**
  * The quick editor under the card (Tom's played-round spec, Nov 28 2026 —

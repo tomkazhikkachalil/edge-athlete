@@ -3,7 +3,7 @@
 import { puttTone, toneTextVar, toneVar } from '@/lib/golf/score-card';
 import { holeDrops, nineStrokes, playedScoreName, scoreMark } from '@/lib/golf/played-entry';
 import type { PlayedHole } from '@/lib/golf/played-scores';
-import ScoreMark from './ScoreMark';
+import ScoreMark from '@/components/golf/scoring/ScoreMark';
 
 /**
  * One nine of the card (Tom's played-round spec, Nov 28 2026 — D2): hole,

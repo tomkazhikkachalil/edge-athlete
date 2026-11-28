@@ -2,9 +2,10 @@
 
 import { AvatarImage } from '@/components/OptimizedImage';
 import { getInitials } from '@/lib/formatters';
-import { CARD_PUTTS_MIN, puttTone, toneVar, toParCell, toParTab, type CardTotals } from '@/lib/golf/score-card';
+import { CARD_PUTTS_MIN, puttTone, scoreMark, scoreName, toneTextVar, toneVar, toParCell, toParTab, type CardTotals } from '@/lib/golf/score-card';
+import ScoreMark from './ScoreMark';
 import { colourAlpha } from '@/lib/golf/player-colour';
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MinusIcon, PlusIcon } from './icons';
+import { ChevronLeftIcon, ChevronRightIcon, MinusIcon, PlusIcon } from './icons';
 
 // The scoring card's controls (Tom's live-round spec, Nov 25 2026): each one
 // draws a value its caller holds and reports a tap. All inside `.ea-mech`.
@@ -150,13 +151,20 @@ export function TotalsStrip({ totals, holesPlayed }: { totals: CardTotals; holes
 }
 
 // ── C7 — the hole keys ───────────────────────────────────────────────────────
-export function HoleKeys({ rows, current, recorded, colour, onJump, disabled }: {
+// Nov 28 2026 (Tom's hole-keys spec): a completed hole's key shows its score,
+// in the score's colour, inside the paper card's mark, over a tint of that
+// colour; the hole number moves up as a small label. The green check is
+// gone. The current hole wears the purple selected ring in every view (never
+// a player's colour, so the score colours stay readable). This is the ONE
+// hole-key row: the live card (outdoor and indoor, live and already played)
+// and the played round's Hole by hole mode both draw it.
+export function HoleKeys({ rows, current, scores, onJump, disabled }: {
   rows: readonly number[][];
   /** The hole NUMBER on the card. */
   current: number;
-  recorded: ReadonlySet<number>;
-  /** The selected player's colour: the current key's ring. */
-  colour: string;
+  /** The RECORDED holes, by number: a hole is here exactly when the view
+   *  treats it as recorded (it has strokes). */
+  scores: ReadonlyMap<number, { strokes: number; par: number }>;
   onJump: (holeNumber: number) => void;
   disabled?: boolean;
 }) {
@@ -166,7 +174,8 @@ export function HoleKeys({ rows, current, recorded, colour, onJump, disabled }: 
         <div key={row[0]} className="grid gap-1" style={{ gridTemplateColumns: 'repeat(9, minmax(0, 1fr))' }}>
           {row.map(n => {
             const isCurrent = n === current;
-            const isRecorded = recorded.has(n);
+            const score = scores.get(n);
+            const tone = score ? scoreName(score.strokes, score.par).tone : null;
             return (
               <button
                 key={n}
@@ -174,16 +183,18 @@ export function HoleKeys({ rows, current, recorded, colour, onJump, disabled }: 
                 onClick={() => onJump(n)}
                 disabled={disabled}
                 aria-current={isCurrent ? 'true' : undefined}
-                aria-label={`Hole ${n}${isRecorded ? ', recorded' : ''}`}
+                aria-label={`Hole ${n}${score ? `, score ${score.strokes}` : ''}`}
                 data-hole-key={n}
-                {...(isRecorded ? { 'data-recorded': '' } : {})}
-                className="ea-mech-holekey ea-mech-readout h-10 min-w-0 text-[13px] !text-inherit"
-                style={isCurrent ? { boxShadow: `inset 0 0 0 2px ${colour}` } : undefined}
+                {...(score ? { 'data-recorded': '' } : {})}
+                className="ea-mech-holekey ea-mech-readout flex h-[52px] min-w-0 flex-col items-center justify-center gap-1 !text-inherit"
+                style={isCurrent ? { boxShadow: 'inset 0 0 0 2px var(--mech-selected-border), 0 0 10px var(--mech-selected-glow)' } : undefined}
               >
-                {n}
-                {isRecorded && (
-                  <span aria-hidden="true" className="absolute right-0.5 top-0.5 inline-flex h-[13px] w-[13px] items-center justify-center rounded-full" style={{ backgroundColor: 'var(--mech-good)', color: 'var(--mech-on-good)' }} data-hole-key-check="">
-                    <CheckIcon size={9} />
+                <span aria-hidden="true" className="ea-mech-holekey-tint" style={tone ? { backgroundColor: toneVar(tone), opacity: 0.14 } : undefined} />
+                <span className={`relative leading-none ${score ? 'text-[9px]' : 'text-[13px]'}`} style={{ color: isCurrent ? 'var(--mech-accent-light)' : score ? 'var(--mech-label)' : undefined }} data-hole-key-number="">{n}</span>
+                {score && tone && (
+                  <span className="relative flex h-[22px] w-[22px] items-center justify-center" data-hole-key-score="">
+                    <ScoreMark kind={scoreMark(score.strokes, score.par)} size={22} colour={toneVar(tone)} />
+                    <span className="relative text-sm leading-none" style={{ color: toneTextVar(tone) }}>{score.strokes}</span>
                   </span>
                 )}
               </button>

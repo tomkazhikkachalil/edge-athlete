@@ -234,7 +234,7 @@ export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch, 
               hole={holeData}
               numbers={numbers}
               holes={player.holes}
-              colour={colour}
+              parOf={parOf}
               teeKey={teeKey}
               onPatch={patch}
               onHole={select}

@@ -94,7 +94,15 @@ for (const tag of ['', ' @mobile']) {
       await expect.poll(async () => (await saved(me.id, 1))?.strokes, { timeout: 15_000 }).toBe(4);
       expect((await saved(me.id, 1))?.putts).toBe(2);
       await expect(key(1)).toHaveAttribute('data-recorded', '');
-      await expect(key(1).locator('[data-hole-key-check]')).toBeVisible();
+      // The key fills with its score: a par wears no mark; the check is gone.
+      await expect(key(1).locator('[data-hole-key-score]')).toHaveText('4');
+      await expect(key(1).locator('[data-score-mark]')).toHaveCount(0);
+      await expect(key(1)).toHaveAttribute('aria-label', 'Hole 1, score 4');
+      await expect(key(1).locator('[data-hole-key-check]')).toHaveCount(0);
+      // Hole 2 only shows its par: its key stays "not played".
+      await expect(key(2)).toHaveAttribute('aria-label', 'Hole 2');
+      await expect(key(2).locator('[data-hole-key-score]')).toHaveCount(0);
+      await expect(key(2)).toHaveAttribute('aria-current', 'true');
       await expect(total('thru')).toHaveText('1/18');
       await expect(total('to-par')).toHaveText('E');
 

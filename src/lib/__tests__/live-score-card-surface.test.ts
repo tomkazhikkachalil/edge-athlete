@@ -99,11 +99,20 @@ describe('the dial and the lamps', () => {
 });
 
 describe('the frame', () => {
-  it('player tabs are tabs; the current key wears the selected player\'s colour', () => {
+  it('player tabs are tabs; the current key wears the purple selected ring', () => {
     expect(controls).toMatch(/role="tablist"/);
     expect(controls).toMatch(/role="tab"\s*aria-selected=\{selected\}/);
-    expect(controls).toMatch(/style=\{isCurrent \? \{ boxShadow: `inset 0 0 0 2px \$\{colour\}` \} : undefined\}/);
-    expect(sheet).toMatch(/const activeColour = playerColour\(activeIndex\);/);
+    // Nov 28 2026 (Tom's hole-keys spec): the current key's ring is the purple
+    // selected ring in every view, never a player's colour; a recorded key
+    // draws its score in the score's mark, and the green check is gone.
+    expect(controls).toContain("style={isCurrent ? { boxShadow: 'inset 0 0 0 2px var(--mech-selected-border), 0 0 10px var(--mech-selected-glow)' } : undefined}");
+    expect(controls).toContain('<ScoreMark kind={scoreMark(score.strokes, score.par)} size={22} colour={toneVar(tone)} />');
+    expect(controls).toContain('aria-label={`Hole ${n}${score ? `, score ${score.strokes}` : \'\'}`}');
+    expect(controls).toContain('h-[52px]');
+    expect(controls).not.toContain('data-hole-key-check');
+    expect(controls).not.toContain('CheckIcon');
+    expect(sheet).toContain('scores={keyScores}');
+    expect(sheet).not.toContain('activeColour');
   });
   it('Next names the hole; the last hole says Finish round on a live round', () => {
     expect(sheet).toMatch(/nextLabel=\{nextNumber !== null \? `Hole \$\{nextNumber\}` : lastLabel\}/);

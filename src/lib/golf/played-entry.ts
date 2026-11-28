@@ -12,7 +12,7 @@
 //   • the score keys are the hole's own: par − 2 to par + 3, never under 1;
 //   • a score's mark is the paper card's: circles under par, squares over.
 
-import { CARD_PUTTS_MAX, CARD_PUTTS_MIN, CARD_STROKES_MAX, CARD_STROKES_MIN, scoreName, type ScoreTone } from './score-card';
+import { CARD_PUTTS_MAX, CARD_PUTTS_MIN, CARD_STROKES_MAX, CARD_STROKES_MIN, scoreMark, scoreName, type ScoreMarkKind, type ScoreTone } from './score-card';
 import { PENALTY_STROKES_DEFAULT, penaltyColumns, penaltyEntries, type PenaltyEntry } from './penalties';
 import type { PlayedHole } from './played-scores';
 
@@ -26,18 +26,7 @@ export function playedScoreName(strokes: number, par: number): { name: string; t
   return scoreName(strokes, par);
 }
 
-export type ScoreMarkKind = 'double-circle' | 'circle' | 'none' | 'square' | 'double-square';
-
-/** The paper card's mark: double circle for an eagle or better, circle for a
- *  birdie, nothing for a par, square for a bogey, double square beyond. */
-export function scoreMark(strokes: number, par: number): ScoreMarkKind {
-  const diff = strokes - par;
-  if (diff <= -2) return 'double-circle';
-  if (diff === -1) return 'circle';
-  if (diff === 0) return 'none';
-  if (diff === 1) return 'square';
-  return 'double-square';
-}
+export { scoreMark, type ScoreMarkKind } from './score-card';
 
 export interface ScoreKey {
   strokes: number;

@@ -1,5 +1,19 @@
 # Development Log
 
+## November 28, 2026 (12:16) — The hole keys show the score, its colour and its mark, in every hole by hole view
+
+**Why.** Tom's spec (`hole-keys-score-fill-spec.md`, Nov 28 2026): a completed hole's key only had a small green check. It now fills with the hole's score in the score colour, inside the paper card's mark, with the hole number as a small label; keys are 52 px tall (were 40); the current hole wears the purple selected ring in every view. Only the hole keys change.
+
+**Found.** One shared component, `HoleKeys` in `scoring/ScoreControls.tsx`, with two call sites: `ScoreEntryModal` (the live card, outdoor and indoor, live and already played) and the outdoor played round's `HoleByHole`. No copies.
+
+**What changed (zero DDL; no data, saving or scoring logic).**
+- `HoleKeys`: takes `scores` (the recorded holes with strokes and par) in place of `recorded` + `colour`; draws the number, the score and `ScoreMark` over a tint; purple ring; "Hole 7, score 5"; no check.
+- `ScoreMark.tsx` moved to `components/golf/scoring/`, `scoreMark` to `score-card.ts` (re-exported by `played-entry.ts`); the grid and quick editor changed one import line each.
+- `ScoreEntryModal` and `HoleByHole` build the map from the holes they already hold; the modal's unused `activeColour` went with the player-colour ring.
+- `globals.css`: `.ea-mech-holekey-tint`; the recorded key's grey fill is replaced by the tint. Existing tokens, so the light theme has its twin.
+
+**Proof.** In the PR.
+
 ## November 28, 2026 (10:50) — Outdoor already played: the Scores step is the scorecard itself (scorecard + quick editor, or hole by hole)
 
 **Why.** Tom's spec (`played-round-scores-spec.md`, Nov 28 2026), for step 6 of 7 of an **outdoor** already-played round only: the list of players with ENTER goes; the round is entered on the step, as a scorecard with a quick editor or hole by hole on the live card's controls, both on one set of holes. The live round, the live scoring card and the indoor flow are not to change.
