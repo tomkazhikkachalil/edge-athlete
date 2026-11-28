@@ -1,5 +1,17 @@
 # Development Log
 
+## November 28, 2026 (17:28) — Media on a real iPhone, part 3: the diagnostics page runs the screens' own steps, and a test finally pushes a clip past five seconds through them
+
+**Why.** Parts 1 and 2 fix what the code shows is wrong on any iPhone. What Tom's phone itself does is still unmeasured, and the device copy (`media-stash.ts`: the whole file into IndexedDB) was left alone in part 2 for want of a measurement.
+
+**What changed (zero DDL).**
+- `/app/diag/media`: "Run the screens' steps on the last file" (`data-diag-pipeline`). On the picked or recorded file, in order, each with its time or its error: the device copy saved and read back; the tile's own `<video>` (`#t=0.001`: does a frame arrive, and the duration); the poster grab; then the REAL upload queue with the real device copy and upload (tile, progress by quarter, stored or failed with its kind). A reload under memory pressure still shows as `[reload]` with the lines before it.
+- `e2e/helpers/clip.ts`: `recordClip`, a noisy in-browser clip of a given length and bitrate. `diag-media.spec.ts` runs an 8-second clip of 8 to 10 MB (past the 6 MB resumable line; MediaRecorder's Infinity duration) through the page and the pipeline check: every step reports, nothing fails or times out.
+
+**Proof.** Part 1 on production `c80d7859` (#1658): `/api/health` ok on the commit; probe `live-score-card` + `golf-already-played` desktop 7/7, mobile 6/6 (a clip and a photo attached to a hole on production, both rows on hole 1). Part 3 on staging: `diag-media` webkit-mobile 2/2 (clip 10,104 KB), mobile 2/2 (clip 8,758 KB).
+
+**Still open: the phone.** Nothing here was run on a real iPhone. Tom's part: on the phone, signed in, `/app/diag/media` → Record video (10 seconds) → "Run the screens' steps on the last file" → Upload → Copy log, with the iOS version. That log says whether the device copy, the frame, the poster or the upload is what fails, or whether the page reloads; the stash decision waits for it. Also unproven on a device: `#t=0.001` painting a frame, and the round media row's library choice.
+
 ## November 28, 2026 (17:19) — Media on a real iPhone, part 2: every video wait has an end, a miss lets go of the decoder, a fresh clip's tile asks for a frame, a caught failure leaves a trace
 
 **Why.** Part 1's entry (below) has the report and the findings. This is the shared pipeline: items 4 and 5, and the fact that a failed upload on someone's phone left no trace anywhere.
