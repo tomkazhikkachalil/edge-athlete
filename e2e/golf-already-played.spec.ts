@@ -4,8 +4,10 @@ import { cleanup } from './helpers/cleanup';
 
 // An ALREADY-PLAYED golf round, outdoor and indoor (Nov 27 2026). Tom: rounds
 // already played follow the live round. Step 1's Already played key adds a
-// date to the course step and a Scores step after Players: the live scoring
-// card in its batch mode, for every player. Create Post makes the round
+// date to the course step and a Scores step after Players. Outdoor (Nov 28
+// 2026, Tom's played-round spec): the round is entered on the step itself, as
+// a scorecard or hole by hole. Indoor: the live scoring card in its batch
+// mode, for every player. Create Post makes the round
 // finished, as a draft post, and lands on its review. A finished round
 // without scores can never be left behind: the Scores step and the Create
 // wait for one hole, and a round whose scores could not be saved is removed.
@@ -68,7 +70,7 @@ async function holesOf(groupPostId: string, profileId: string) {
 
 // Both on a large screen and on the phone projects (a title ending @mobile).
 for (const tag of ['', ' @mobile']) {
-  test(`already played, outdoor: the date, the Scores step on the live card, Create Post to the review, Post${tag}`, async ({ page }) => {
+  test(`already played, outdoor: the date, the Scores step (scorecard and hole by hole on one set of holes), Create Post to the review, Post${tag}`, async ({ page }) => {
     test.setTimeout(150_000);
     const me = loadQaUser('user.json');
     const api = await apiAs('state.json');
@@ -100,47 +102,86 @@ for (const tag of ['', ' @mobile']) {
       await expect(flow.locator('[data-round-players-heading]')).toHaveText('Round participants');
       await next(flow, /Step 6 of 7 · Scores/);
 
-      // The Scores step: my row, nothing entered, Next waits for a hole.
-      const row = flow.locator(`[data-round-score-row="${me.id}"]`);
-      await expect(row).toContainText('You');
-      await expect(row.locator('[data-round-score-line]')).toHaveText('No scores yet');
+      // The Scores step: the round is entered ON the step, Scorecard first.
+      // Nothing entered: Next is dimmed and says nothing.
+      const step = flow.locator('[data-round-step="scores"]');
+      await expect(step).toHaveAttribute('data-played-mode', 'card');
+      await expect(flow.locator('[data-round-score-row]')).toHaveCount(0);
       await expect(flow.locator('[data-step-skip]')).toHaveCount(0);
       await expect(flow.locator('[data-step-next]')).toBeDisabled();
-      await expect(flow.locator('[data-step-refusal]')).toHaveText('Enter at least one hole first');
+      await expect(flow.locator('[data-step-refusal]')).toHaveCount(0);
+      await expect(step.locator(`[data-played-player="${me.id}"]`)).toContainText('You');
+      await expect(step.locator('[data-played-total]')).toHaveText('');
+      await expect(step.locator('[data-round-media] [data-round-media-empty]')).toHaveText('Round media');
+      await expect(step.locator('[data-round-media-key]')).toHaveCount(2);
+      const editor = step.locator('[data-played-editor]');
+      await expect(editor).toHaveAttribute('data-played-editor', '1');
 
-      // The live round's card, without what belongs to a round in progress.
-      await row.click();
-      const card = page.locator(CARD);
-      await expect(card).toBeVisible();
-      await expect(card.locator('[data-scorer-status]')).toHaveCount(0);
-      await expect(card.locator('[data-scorer-actions] button')).toHaveCount(1); // Penalty; no Photo, no Video
-      await expect(card.locator('[data-putts-capsule]')).toBeVisible();
-      await expect(card.locator('[data-dial-number]')).toHaveText('4');
-      // Hole 1: a bogey with three putts. Hole 2: Next records the par shown.
-      await card.locator('[data-strokes-plus]').click();
-      await card.locator('[data-putts-plus]').click();
-      await expect(card.locator('[data-dial-number]')).toHaveText('5');
-      await expect(card.locator('[data-putts-number]')).toHaveText('3');
-      await card.locator('[data-scorer-next]').click();
-      await expect(card.locator('[data-scorer-next]')).toContainText('Hole 3');
-      await card.locator('[data-scorer-next]').click();
-      await expect(card.locator('[data-scorer-next]')).toContainText('Hole 4');
-      // The X keeps what was recorded and records nothing new (hole 3 was only looked at).
-      await card.getByRole('button', { name: 'Close' }).click();
-      await expect(card).toHaveCount(0);
-      await expect(row.locator('[data-round-score-line]')).toHaveText('2 of 18 holes · 9 · +1');
-      await expect(row).toHaveAttribute('aria-label', 'Edit scores for you');
+      // Hole 1, a bogey: the cell wears the square. Three putts move on to hole 2.
+      await expect(editor.locator('[data-played-score-key]')).toHaveCount(6);
+      await editor.locator('[data-played-score-key="5"]').click();
+      await expect(step.locator('[data-played-cell="1"]')).toHaveAttribute('data-scored', '5');
+      await expect(step.locator('[data-played-cell="1"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'square');
+      await expect(flow.locator('[data-step-next]')).toBeEnabled();
+      await editor.locator('[data-played-putt-key="3"]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '2');
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('3');
 
-      // Reopened, the card resumes on the first hole without a score, with the others kept.
-      await row.click();
-      await expect(card.locator('[data-scorer-next]')).toContainText('Hole 4');
-      await expect(card.locator('[data-hole-key-check]')).toHaveCount(2);
-      await card.getByRole('button', { name: 'Close' }).click();
+      // Hole 2: a par, the fairway, one drop from the counter, two putts.
+      await editor.locator('[data-played-score-key="4"]').click();
+      await editor.locator('[data-played-lamp="fir"]').click();
+      await expect(editor.locator('[data-played-lamp="fir"]')).toHaveAttribute('aria-pressed', 'true');
+      await editor.locator('[data-played-drops-plus]').click();
+      await expect(editor.locator('[data-played-drops-count]')).toHaveText('1');
+      await expect(step.locator('[data-played-cell="2"] [data-played-drop-dot]')).toHaveCount(1);
+      await editor.locator('[data-played-putt-key="2"]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '3');
+      await expect(step.locator('[data-played-total]')).toHaveText('9');
+      await expect(step.locator('[data-played-to-par]')).toHaveText('+1');
+
+      // Hole by hole: the same holes, on the live card's own controls.
+      await step.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+      await expect(step).toHaveAttribute('data-played-mode', 'hole');
+      const hbh = step.locator('[data-played-hole]');
+      await expect(hbh).toHaveAttribute('data-played-hole', '3');
+      await expect(hbh.locator('[data-dial-number]')).toHaveText('4');
+      await expect(hbh.locator('[data-putts-capsule] [data-putts-number]')).toHaveText('2');
+      await expect(hbh.locator('[data-scorer-next]')).toContainText('Hole 4');
+      // Previous records nothing: hole 3 was only looked at.
+      await hbh.locator('[data-scorer-previous]').click();
+      await expect(hbh).toHaveAttribute('data-played-hole', '2');
+      await expect(hbh.locator('[data-stat-lamp="fir"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(hbh.locator('[data-played-drops-badge]')).toHaveText('1');
+      // A typed drop joins the counter's one, in place of the navigation row.
+      await hbh.locator('[data-played-drops-key]').click();
+      await expect(hbh.locator('[data-scorer-footer]')).toHaveCount(0);
+      await hbh.locator('[data-penalty-type]').selectOption('water');
+      await hbh.locator('[data-penalty-add]').click();
+      await expect(hbh.locator('[data-scorer-footer]')).toBeVisible();
+      await expect(hbh.locator('[data-penalty-row]')).toHaveCount(2);
+      await expect(hbh.locator('[data-dial-number]')).toHaveText('4'); // a drop never changes the strokes
+
+      // Back on the Scorecard: hole 2 has both drops; hole 3 is still empty.
+      await step.getByRole('button', { name: 'Scorecard', exact: true }).click();
+      await expect(editor).toHaveAttribute('data-played-editor', '2');
+      await expect(editor.locator('[data-played-drops-count]')).toHaveText('2');
+      await expect(step.locator('[data-played-cell="3"]')).not.toHaveAttribute('data-scored', /./);
+      await expect(step.locator('[data-played-stat="drops"]')).toHaveText('2');
+      await expect(step.locator('[data-played-stat="putts"]')).toHaveText('5');
+      await expect(step.locator('[data-played-stat="fir"]')).toHaveText('1/18');
+
+      // Hole 9: its putts move on to hole 10, on the back nine.
+      await step.locator('[data-played-cell="9"]').click();
+      await editor.locator('[data-played-score-key="4"]').click();
+      await editor.locator('[data-played-putt-key="2"]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '10');
+      await expect(step.locator('[data-played-cell="10"]')).toBeVisible();
+      await expect(step.locator('[data-played-total]')).toHaveText('13');
 
       // Create: the summary carries the date and the card; the finish is a button, not the slide.
       await next(flow, /Step 7 of 7 · Create/);
       await expect(flow.locator('[data-round-summary-row="date"]')).toContainText(played.slice(0, 4));
-      await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('2 of 18 holes · 9 · +1');
+      await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('3 of 18 holes · 13 · +1');
       await expect(flow.locator('[data-slide-track]')).toHaveCount(0);
       await expect(flow.locator('[data-round-lamp]')).toHaveCount(0);
       const finish = flow.locator('[data-step-finish]');
@@ -158,14 +199,15 @@ for (const tag of ['', ' @mobile']) {
       expect(round).toMatchObject({ status: 'completed', date: played });
       expect(await holesOf(groupPostId, me.id)).toEqual([
         { hole_number: 1, strokes: 5, putts: 3, penalties: null, penalty_strokes: null },
-        { hole_number: 2, strokes: 4, putts: 2, penalties: null, penalty_strokes: null },
+        { hole_number: 2, strokes: 4, putts: 2, penalties: ['drop', 'water'], penalty_strokes: null },
+        { hole_number: 9, strokes: 4, putts: 2, penalties: null, penalty_strokes: null },
       ]);
       // The round's record for the profile, the handicap and the stats: dated as
       // played, a nine because only front-nine holes were entered.
       await expect.poll(async () => {
         const { data } = await admin.from('golf_rounds').select('date, holes, gross_score, round_type').eq('group_post_id', groupPostId).eq('profile_id', me.id).maybeSingle();
         return data;
-      }, { timeout: 15_000 }).toMatchObject({ date: played, holes: 9, gross_score: 9, round_type: 'outdoor' });
+      }, { timeout: 15_000 }).toMatchObject({ date: played, holes: 9, gross_score: 13, round_type: 'outdoor' });
       const { data: draft } = await admin.from('posts').select('status').eq('id', round!.post_id!).single();
       expect(draft!.status).toBe('draft');
 
@@ -303,6 +345,108 @@ for (const tag of ['', ' @mobile']) {
   });
 }
 
+// Both on a large screen and on the phone projects (a title ending @mobile).
+for (const tag of ['', ' @mobile']) {
+  test(`already played, outdoor with a partner: the player tabs, each card its own; the keyboard on a large screen${tag}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const me = loadQaUser('user.json');
+    const api = await apiAs('state.json');
+    const admin = adminClient();
+    const stamp = Date.now();
+    const course = `QA Played Pair ${stamp}`;
+    const partnerName = `Robin Pair${stamp}`;
+    let partner: QaUser | null = null;
+    let earlier = '';
+    let groupPostId = '';
+    await page.addLocatorHandler(page.getByRole('heading', { name: 'Pick up where you left off?' }), async () => {
+      await page.getByRole('button', { name: 'Not now' }).click();
+    });
+    try {
+      partner = await createQaUser({ displayName: partnerName, firstName: 'Robin', lastName: `Pair${stamp}` });
+      expect((await admin.from('profiles').update({ visibility: 'public' }).eq('id', partner.id)).error).toBeNull();
+      const before = await api.post('/api/group-posts', {
+        data: { type: 'golf_round', title: `QA Earlier Pair ${stamp}`, date: new Date().toISOString().split('T')[0], participant_ids: [partner.id] },
+      });
+      expect(before.ok(), await readErrorBody(before)).toBe(true);
+      earlier = ((await before.json()) as { group_post?: { id?: string } }).group_post?.id ?? '';
+
+      const flow = await openPlayed(page, false);
+      await next(flow, /Step 2 of 7/);
+      await nameCourse(page, course);
+      await next(flow, /Step 3 of 7/);
+      await next(flow, /Step 4 of 7/);
+      await next(flow, /Step 5 of 7 · Players/);
+      const quick = flow.locator(`[data-round-quick-add-person="${partner.id}"]`);
+      await expect(quick).toBeVisible({ timeout: 15_000 });
+      await quick.click();
+      await expect(flow.locator(`[data-round-partner="${partner.id}"]`)).toBeVisible();
+      await next(flow, /Step 6 of 7 · Scores/);
+
+      // Two tabs; the step follows the selected one.
+      const step = flow.locator('[data-round-step="scores"]');
+      const tabs = step.locator('[data-scorer-players] [data-scorer-player]');
+      await expect(tabs).toHaveCount(2);
+      const editor = step.locator('[data-played-editor]');
+      await editor.locator('[data-played-score-key="3"]').click(); // my hole 1: a birdie
+      await expect(step.locator('[data-played-cell="1"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'circle');
+      await tabs.nth(1).click();
+      await expect(step.locator(`[data-played-player="${partner.id}"]`)).toBeVisible();
+      await expect(step.locator('[data-played-cell="1"]')).not.toHaveAttribute('data-scored', /./);
+      await expect(step.locator('[data-played-total]')).toHaveText('');
+      // The partner's hole 1, a double with the − and + keys' reach: 6, then 7.
+      await editor.locator('[data-played-score-key="6"]').click();
+      await editor.locator('[data-played-score-plus]').click();
+      await expect(step.locator('[data-played-cell="1"]')).toHaveAttribute('data-scored', '7');
+      // A tap on the lit key clears a score; set it again.
+      await editor.locator('[data-played-score-key="7"]').click();
+      await expect(step.locator('[data-played-cell="1"]')).not.toHaveAttribute('data-scored', /./);
+      await editor.locator('[data-played-score-key="6"]').click();
+
+      // A large screen: the arrows move on the card, a digit sets the score.
+      if ((page.viewportSize()?.width ?? 0) >= 900) {
+        await step.locator('[data-played-cell="1"]').focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(editor).toHaveAttribute('data-played-editor', '2');
+        await page.keyboard.press('5');
+        await expect(step.locator('[data-played-cell="2"]')).toHaveAttribute('data-scored', '5');
+        // Both nines show at once, with Out and In.
+        await expect(step.locator('[data-played-cell="18"]')).toBeVisible();
+        await expect(step.locator('[data-played-nine-total="out"]')).toHaveText('11');
+        await page.keyboard.press('ArrowLeft');
+        await expect(editor).toHaveAttribute('data-played-editor', '1');
+      } else {
+        await step.locator('[data-played-cell="2"]').click();
+        await editor.locator('[data-played-score-key="5"]').click();
+      }
+      await tabs.first().click();
+      await expect(step.locator('[data-played-total]')).toHaveText('3');
+      await expect(step.locator('[data-played-to-par]')).toHaveText('−1');
+
+      await next(flow, /Step 7 of 7 · Create/);
+      await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('1 of 18 holes · 3 · −1');
+      await expect(flow.locator(`[data-round-player="${partner.id}"] [data-round-player-score]`)).toHaveText('2 of 18 holes · 11 · +3');
+      await flow.locator('[data-step-finish]').click();
+      await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 40_000 });
+
+      const round = await roundOf(course, me.id);
+      expect(round).not.toBeNull();
+      groupPostId = round!.id;
+      expect(await holesOf(groupPostId, me.id)).toEqual([{ hole_number: 1, strokes: 3, putts: null, penalties: null, penalty_strokes: null }]);
+      expect((await holesOf(groupPostId, partner.id)).map(h => [h.hole_number, h.strokes])).toEqual([[1, 6], [2, 5]]);
+    } finally {
+      await cleanup('golf-already-played-pair', [
+        async () => { if (!groupPostId) groupPostId = (await roundOf(course, me.id))?.id ?? ''; },
+        ...[() => groupPostId, () => earlier].map(id => () => id() && api.delete(`/api/group-posts/${id()}?mode=delete`)),
+        () => groupPostId && admin.from('golf_rounds').delete().eq('group_post_id', groupPostId),
+        () => groupPostId && admin.from('group_posts').delete().eq('id', groupPostId),
+        () => earlier && admin.from('group_posts').delete().eq('id', earlier),
+        () => partner && deleteQaUser(partner.id),
+        () => api.dispose(),
+      ]);
+    }
+  });
+}
+
 test('already played: scores that cannot be saved leave no round behind, and the composer keeps them', async ({ page }) => {
   test.setTimeout(120_000);
   const me = loadQaUser('user.json');
@@ -322,10 +466,10 @@ test('already played: scores that cannot be saved leave no round behind, and the
     await next(flow, /Step 4 of 7/);
     await next(flow, /Step 5 of 7/);
     await next(flow, /Step 6 of 7/);
-    await flow.locator(`[data-round-score-row="${me.id}"]`).click();
-    const card = page.locator(CARD);
-    await card.locator('[data-scorer-next]').click();
-    await card.getByRole('button', { name: 'Close' }).click();
+    // Hole by hole: the green key records the par and two putts showing.
+    await flow.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+    await flow.locator('[data-played-hole] [data-scorer-next]').click();
+    await expect(flow.locator('[data-played-hole]')).toHaveAttribute('data-played-hole', '2');
     await next(flow, /Step 7 of 7/);
     await flow.locator('[data-step-finish]').click();
 
@@ -384,9 +528,8 @@ test('already played: the server refuses a date after today; switching back to L
     await next(flow, /Step 4 of 7/);
     await next(flow, /Step 5 of 7/);
     await next(flow, /Step 6 of 7 · Scores/);
-    await flow.locator(`[data-round-score-row="${me.id}"]`).click();
-    await page.locator(`${CARD} [data-scorer-next]`).click();
-    await page.locator(CARD).getByRole('button', { name: 'Close' }).click();
+    await flow.locator('[data-played-editor] [data-played-score-key="4"]').click();
+    await expect(flow.locator('[data-played-total]')).toHaveText('4');
     for (let i = 0; i < 5; i++) await flow.locator('[data-step-back]').click();
     await expect(header(flow)).toHaveText(/Step 1 of 7 · Round type/);
     await flow.getByRole('button', { name: 'Live', exact: true }).click();

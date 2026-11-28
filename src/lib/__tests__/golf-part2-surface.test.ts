@@ -29,6 +29,21 @@ describe('A1 / A3 — a LIVE round enters no score and has no Preview in the gol
     expect(mount).toContain('puttingRule={playedRule}');
     expect(mount).toContain('setPlayerScores(prev => mergeCardSave(prev, playerId, scores));');
   });
+  it('an OUTDOOR played round is entered on the step; indoor keeps its list and the card (Nov 28 2026)', () => {
+    expect(composer).toContain('const scoresOnStep = sharedRoundDetails.alreadyPlayed && !indoor;');
+    expect(composer).toMatch(/\{currentStep\.id === 'scores' && scoresOnStep && \(\s*<PlayedScoresStep/);
+    expect(composer).toMatch(/\{currentStep\.id === 'scores' && !scoresOnStep && \(\s*<ScoresStep/);
+    // One writer for both modes, and nothing beside Next on that step.
+    expect(composer).toContain('onPatch={(playerId, hole, patch) => setPlayerScores(prev => patchPlayedHole(prev, playerId, hole, patch))}');
+    expect(composer).toContain("refusal={currentStep.id === 'scores' && scoresOnStep ? undefined : refusal ?? undefined}");
+    // Hole by hole is the live card's own controls, imported, never copied.
+    const hbh = code('src/components/golf/round-steps/played/HoleByHole.tsx');
+    for (const part of ['<StrokesDial', '<PuttsCapsule', '<StatLamp', '<HoleKeys', '<ScoreFooter', '<PenaltyEntryRow', '<PenaltyStack']) expect(hbh).toContain(part);
+    expect(hbh).toContain("from '@/components/golf/scoring/ScoreControls'");
+    expect(hbh).not.toMatch(/role="slider"|<svg/);
+    // A drop never changes the strokes.
+    expect(code('src/lib/golf/played-entry.ts')).toMatch(/if \(patch\.drops\) \{[^}]*penaltyColumns\(patch\.drops\)/);
+  });
   it('Preview is not offered to the golf section, and the prop is gone', () => {
     expect(composer).not.toMatch(/onPreview/);
     expect(composer).not.toMatch(/data-round-preview/);

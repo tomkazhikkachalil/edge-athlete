@@ -76,7 +76,7 @@ describe('StepFlow — variant="mech"', () => {
     // A golf round's width follows its step; the one-page composer's lives in its own class.
     expect(composer).toContain("${GOLF_FRAME_WIDTH[golfFrame]}` : 'ea-mech-compose'}");
     expect(read('src/app/globals.css')).toMatch(/@media \(min-width: 900px\) \{\s*\.ea-mech-compose \{ max-width: 820px; \}/);
-    for (const width of ["narrow: 'sm:max-w-[480px]'", "wide: 'sm:max-w-[760px]'", "full: 'sm:max-w-[920px]'"]) expect(composer).toContain(width);
+    for (const width of ["narrow: 'sm:max-w-[480px]'", "wide: 'sm:max-w-[760px]'", "full: 'sm:max-w-[920px]'", "card: 'sm:max-w-[960px]'"]) expect(composer).toContain(width);
     // A custom class takes no breakpoint prefix: the cap lives in the dialog class.
     expect(composer).not.toContain('sm:max-h-modal');
     expect(read('src/components/SportSelector.tsx')).not.toContain('sm:max-h-modal');

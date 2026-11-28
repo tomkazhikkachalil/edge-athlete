@@ -228,6 +228,16 @@ describe('roundFrame — the dialog width on a desktop', () => {
     expect(roundFrame('type', true, true)).toBe('narrow');
     expect(roundFrame('format', true, true)).toBe('narrow');
   });
+  it('the Scores step takes the card frame only when the round is entered on the step (outdoor, already played)', async () => {
+    const { roundFrame } = await import('../round-steps');
+    expect(roundFrame('scores', true, false, true)).toBe('card');
+    expect(roundFrame('scores', false, false, true)).toBe('card');
+    // Indoor keeps its list at 480 px; no other step is ever the card frame.
+    expect(roundFrame('scores', true, false, false)).toBe('narrow');
+    expect(roundFrame('scores', true)).toBe('narrow');
+    expect(roundFrame('finish', true, false, true)).toBe('narrow');
+    expect(roundFrame('course', true, false, true)).toBe('wide');
+  });
 });
 
 // Nov 25 2026 (Tom): "Already played" was hidden until its rebuild — a round

@@ -1260,6 +1260,13 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-danger-text: #a2360a;
   --mech-bad-text: #b91c1c;
   --mech-media-text: #1d4fd0;
+  /* The played round's Scores step (Nov 28 2026): the greens-in-regulation
+     readout, a lit FIR / GIR key, the wells and the plain putt keys. */
+  --mech-gir-text: #0f766e;
+  --mech-good-fill: rgb(15 163 74 / 0.12);
+  --mech-well: #f4f2f9;
+  --mech-well-ring: rgb(31 27 42 / 0.30);
+  --mech-putt-key: #ffffff;
   --mech-gold-icon: #a16207;
   --mech-live-text: #c81e3a;
   --mech-on-good: #06210f;       /* text on a good-coloured fill (dark, as in the dark theme) */
@@ -1386,6 +1393,11 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-danger-text: #ff7a3d;
   --mech-bad-text: #ff3b4e;
   --mech-media-text: #6fb1ff;
+  --mech-gir-text: #2dd4bf;
+  --mech-good-fill: rgb(62 207 110 / 0.16);
+  --mech-well: #17161d;
+  --mech-well-ring: rgb(155 123 255 / 0.22);
+  --mech-putt-key: #26252e;
   --mech-gold-icon: #f5b301;
   --mech-live-text: #ff7a85;
   --mech-on-good: #06210f;
@@ -1764,6 +1776,38 @@ html:has(.org-scope[data-theme="dark"]) body {
 @media (min-width: 900px) {
   .ea-mech-scorecard { max-width: 800px; }
   .ea-mech-scorecard-grid { grid-template-columns: 358px minmax(0, 1fr); gap: 20px; }
+}
+/* ── An outdoor already-played round's Scores step (Tom's spec, Nov 28 2026) ──
+ * A phone: one column — the card (one nine), the editor, the round media.
+ * From 900 px: the card (both nines, Out and In) on the left in BOTH modes,
+ * the editor on the right, the media under the card. The breakpoint lives
+ * here for the same reason as the scoring card's above. */
+.ea-mech-played-head { display: flex; flex-direction: column; gap: 12px; min-width: 0; width: 100%; max-width: 520px; margin-inline: auto; }
+.ea-mech-played-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 520px; margin-inline: auto; }
+.ea-mech-played-card { display: grid; grid-template-columns: 24px repeat(9, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.ea-mech-played-total { display: none; }
+.ea-mech-played-nine[data-off] { display: none; }
+.ea-mech-played[data-played-mode="hole"] .ea-mech-played-cardcol { display: none; }
+.ea-mech-played-cell { background-color: var(--mech-recess); box-shadow: inset 0 0 0 1px var(--mech-well-ring); }
+.ea-mech-played-well { background-color: var(--mech-well); box-shadow: inset 0 0 0 1px var(--mech-well-ring); color: var(--mech-text-soft); }
+.ea-mech-played-toggle[aria-pressed="true"] { background-color: var(--mech-good-fill); box-shadow: inset 0 0 0 2px var(--mech-good); color: var(--mech-text); }
+.ea-mech-played-lampdot { background-color: var(--mech-lamp-off); }
+.ea-mech-played-toggle[aria-pressed="true"] .ea-mech-played-lampdot { background-color: var(--mech-good); box-shadow: 0 0 8px var(--mech-good-glow); }
+/* A recess that holds several keys: no ring around the whole tray when one
+ * of them is pressed (each key shows its own focus). */
+.ea-mech-played-tray { background-color: var(--mech-recess); box-shadow: var(--mech-recess-depth); }
+.ea-mech-played-putt { background-color: var(--mech-putt-key); color: var(--mech-text-dim); box-shadow: inset 0 0 0 1px var(--mech-outline-off), inset 0 1px 0 rgb(255 255 255 / 0.1); }
+@media (min-width: 900px) {
+  .ea-mech-played-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: end; max-width: none; }
+  .ea-mech-played-grid { grid-template-columns: minmax(0, 520px) minmax(360px, 1fr); column-gap: 20px; max-width: none; align-items: start; }
+  .ea-mech-played-card { grid-template-columns: 24px repeat(9, minmax(0, 1fr)) 34px; }
+  .ea-mech-played-total { display: flex; align-items: center; justify-content: center; }
+  .ea-mech-played-nine[data-off] { display: block; }
+  .ea-mech-played-nineswitch { display: none; }
+  .ea-mech-played[data-played-mode="hole"] .ea-mech-played-cardcol { display: flex; }
+  .ea-mech-played-holekeys { display: none; }
+  .ea-mech-played-editorcol { grid-column: 2; grid-row: 1 / span 2; }
+  .ea-mech-played-media { grid-column: 1; }
 }
 /* A round key: the grey raised circle (dial and putts keys, map keys). */
 .ea-mech-round {

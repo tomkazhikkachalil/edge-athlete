@@ -30,6 +30,8 @@ import { UUID_RE as UUID_SHAPE } from '@/lib/uuid';
 import { useAuth } from '@/lib/auth';
 import { hasAnyEnteredScore, resizePlayerScores, withoutEnteredScores } from '@/lib/golf/score-entry';
 import { fixedPutts, mergeCardSave, playedCard, playedCardLine, playedDateLabel, withPuttingRule } from '@/lib/golf/played-scores';
+import { patchPlayedHole } from '@/lib/golf/played-entry';
+import PlayedScoresStep from '@/components/golf/round-steps/played/PlayedScoresStep';
 import { localDayKey } from '@/lib/calendar/grid';
 import { courseTeeOptions, teeLabel, FALLBACK_TEES, roundTeeKeys, ratingEntryNeeded } from '@/lib/golf/tees';
 import { DEFAULT_PUTTING_MODE, GIMME_DEFAULT, clampGimmeFeet, puttingInfoLine, puttingModeOr, puttingSummary, type PuttingMode, type PuttingRule as PuttingRuleValue } from '@/lib/golf/putting-rule';
@@ -285,6 +287,7 @@ export default function GolfComposerSection({
   busy = false,
   busyLabel,
   finishSlot,
+  mediaRowSlot,
   lead,
   onFrame,
 }: SportComposerExtraProps) {
@@ -943,6 +946,9 @@ export default function GolfComposerSection({
   const steps = stepsForRound({ alreadyPlayed: sharedRoundDetails.alreadyPlayed, indoor });
   const stepIndex = roundStepIndex(steps, stepId);
   const currentStep = steps[stepIndex];
+  // An OUTDOOR already-played round is entered on the Scores step itself
+  // (Tom's played-round spec, Nov 28 2026); indoor keeps its list and card.
+  const scoresOnStep = sharedRoundDetails.alreadyPlayed && !indoor;
   // The course step's view: the picked course (or the hand-typed one, once
   // added), else the search.
   const typedCourse = sharedRoundDetails.courseName.trim();
@@ -998,7 +1004,7 @@ export default function GolfComposerSection({
   }, [active, currentStep.id, composingAsSelf]);
 
   // The composer's dialog follows the step (480 → 760 px on a desktop).
-  const frame = roundFrame(currentStep.id, courseShown, coursePanel === 'scorecard');
+  const frame = roundFrame(currentStep.id, courseShown, coursePanel === 'scorecard', scoresOnStep);
   useEffect(() => {
     if (active) onFrame?.(frame);
   }, [active, frame, onFrame]);
@@ -1048,7 +1054,7 @@ export default function GolfComposerSection({
 
   // Both steps that show a handicap ask (Nov 24 2026: the Players step's
   // rows carry it too); an id is asked once for the section's life.
-  const wantedIds = ((currentStep.id === 'finish' || currentStep.id === 'players') && active ? [userId, ...sharedRoundParticipants] : []).filter((id): id is string => !!id);
+  const wantedIds = ((currentStep.id === 'finish' || currentStep.id === 'players' || (currentStep.id === 'scores' && scoresOnStep)) && active ? [userId, ...sharedRoundParticipants] : []).filter((id): id is string => !!id);
   if (wantedIds.join(',') !== handicapsWanted.join(',')) setHandicapsWanted(wantedIds);
 
   const courseFacts = selectedCourse ? courseSummary(selectedCourse) : { holeCount: sharedRoundDetails.holesPlayed, par: null, tees: [] };
@@ -1237,7 +1243,9 @@ export default function GolfComposerSection({
           busy={busy}
           busyLabel={busyLabel ?? roundBusyLabel(sharedRoundDetails.alreadyPlayed)}
           canAdvance={refusal === null}
-          refusal={refusal ?? undefined}
+          // The outdoor played Scores step says nothing beside Next: Next
+          // stays dimmed until one hole has a score (spec R2).
+          refusal={currentStep.id === 'scores' && scoresOnStep ? undefined : refusal ?? undefined}
           // Go Live is a slide, not a tap (Nov 24 2026): the last step of a
           // LIVE round hands the frame its own finish control. An
           // already-played round keeps the Create Post button.
@@ -1744,7 +1752,20 @@ export default function GolfComposerSection({
             />
           )}
 
-          {currentStep.id === 'scores' && (
+          {currentStep.id === 'scores' && scoresOnStep && (
+            <PlayedScoresStep
+              players={scoreRows.map(r => ({ id: r.id, name: r.name, avatar_url: r.avatar_url, isSelf: r.isSelf, holes: r.holes, handicap: handicaps[r.id] ?? null }))}
+              holeFacts={Array.from({ length: sharedRoundDetails.holesPlayed }, (_, i) => {
+                const hole = startingHoleNum + i;
+                return { hole, par: parOfHole(hole), yardage: cardHoleData?.find(h => h.hole === hole)?.yardage, handicap: courseHoleData.find(h => h.hole === hole)?.handicap };
+              })}
+              teeKey={sharedRoundDetails.teeColor || null}
+              onPatch={(playerId, hole, patch) => setPlayerScores(prev => patchPlayedHole(prev, playerId, hole, patch))}
+              media={mediaRowSlot}
+            />
+          )}
+
+          {currentStep.id === 'scores' && !scoresOnStep && (
             <ScoresStep
               players={scoreRows.map(r => ({ id: r.id, name: r.name, avatar_url: r.avatar_url, isSelf: r.isSelf, line: playedCardLine(r.card, sharedRoundDetails.holesPlayed) }))}
               ruleLine={playedRule && fixedPutts(playedRule) !== null ? puttingInfoLine(playedRule.mode, clampGimmeFeet(sharedRoundDetails.gimmeFeet)) : null}
