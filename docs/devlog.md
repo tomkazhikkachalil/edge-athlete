@@ -12,7 +12,7 @@
 - `ScoreEntryModal` and `HoleByHole` build the map from the holes they already hold; the modal's unused `activeColour` went with the player-colour ring.
 - `globals.css`: `.ea-mech-holekey-tint`; the recorded key's grey fill is replaced by the tint. Existing tokens, so the light theme has its twin.
 
-**Proof.** In the PR.
+**Proof.** `npm run verify` exit 0 (7,191 tests); audit 0, guardrails and blocklists clean. Staging e2e, one project at a time: mobile 11 (live card, live fit, played, golf fit); then every spec that opens the scoring card (those four plus quick entry, hole detail, rangefinder): desktop 18 + 3 skipped (the rangefinder's own "fixture unavailable" skips), webkit-mobile 17, android 17, brave-android 17, firefox-mobile 17, none failed. The live-fit ladder now requires 52 px keys at every size and found nothing off screen: the card scrolls, nothing else shrank. PR #1656 merged as `0443b071`; `/api/health` shows it. Production probe (`live-score-card`, `golf-already-played`): desktop 6, mobile 5, none failed; health 39 ms afterwards.
 
 ## November 28, 2026 (10:50) — Outdoor already played: the Scores step is the scorecard itself (scorecard + quick editor, or hole by hole)
 
