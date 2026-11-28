@@ -347,6 +347,107 @@ export default function MediaDiagPage() {
     }
   }, [append]);
 
+  // Nov 28 2026 (Tom's iPhone: "picked, nothing appears"): what the SCREENS do
+  // with a pick, one step at a time on the last file — the device copy
+  // (whole file into IndexedDB), the poster grab, the tile's own <video>, then
+  // the real upload queue. Each step logs its time or its error, so the log
+  // says which one a phone stalls or dies on (a reload shows as [reload]).
+  const handlePipelineCheck = useCallback(async () => {
+    if (!lastFile) return;
+    const file = lastFile;
+    setBusy('pipeline');
+    append(`[pipeline] start ${file.type || 'no type'} ${kb(file.size)}`);
+    try {
+      // 1. The device copy.
+      let t0 = performance.now();
+      try {
+        const { openMediaStash } = await import('@/lib/workouts/media-stash');
+        const stash = openMediaStash();
+        if (!stash) append('[pipeline] device copy: no IndexedDB here');
+        else {
+          const id = `diag-${BOOT_ID}-${Date.now()}`;
+          await stash.save('diag', id, file);
+          append(`[pipeline] device copy saved ${ms(t0)}`);
+          t0 = performance.now();
+          const back = await stash.load('diag', id);
+          append(`[pipeline] device copy read back ${back ? kb(back.size) : 'NOTHING'} ${ms(t0)}`);
+          await stash.clearSession('diag');
+        }
+      } catch (e) {
+        append(`[pipeline] device copy FAILED ${ms(t0)}: ${errText(e)}`);
+      }
+
+      if (file.type.startsWith('video/')) {
+        // 2. The tile's own <video>: does this browser paint a frame for it?
+        t0 = performance.now();
+        const url = URL.createObjectURL(file);
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = 'metadata';
+        const seen = await new Promise<string>(resolve => {
+          const timer = setTimeout(() => resolve(`TIMEOUT readyState ${video.readyState}`), 8000);
+          video.onloadeddata = () => { clearTimeout(timer); resolve(`frame ready ${video.videoWidth}×${video.videoHeight}`); };
+          video.onerror = () => { clearTimeout(timer); resolve(`ERROR code ${video.error?.code ?? '?'}`); };
+          video.src = `${url}#t=0.001`;
+        });
+        append(`[pipeline] tile video: ${seen} · duration ${Number.isFinite(video.duration) ? video.duration.toFixed(1) : String(video.duration)}s ${ms(t0)}`);
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(url);
+
+        // 3. The poster grab.
+        t0 = performance.now();
+        try {
+          const { capturePoster } = await import('@/lib/media/poster');
+          const { posterTimeFor } = await import('@/lib/media/poster-plan');
+          const poster = await capturePoster(file, posterTimeFor(null));
+          append(`[pipeline] poster ${kb(poster.size)} ${ms(t0)}`);
+        } catch (e) {
+          append(`[pipeline] poster FAILED ${ms(t0)}: ${errText(e)}`);
+        }
+      }
+
+      // 4. The real queue: tile, device copy and upload together, as on a screen.
+      t0 = performance.now();
+      const [{ createUploadQueue }, { uploadPostMedia }, { openMediaStash }] = await Promise.all([
+        import('@/lib/media/upload-queue'),
+        import('@/lib/media/upload'),
+        import('@/lib/workouts/media-stash'),
+      ]);
+      let lastQuarter = -1;
+      const queue = createUploadQueue({
+        sessionId: 'diag',
+        stash: openMediaStash(),
+        upload: uploadPostMedia,
+        onChange: state => {
+          for (const item of Object.values(state)) {
+            const quarter = Math.floor(item.progress * 4);
+            if (item.status === 'pending' && quarter > lastQuarter) { lastQuarter = quarter; append(`[pipeline] queue progress ${Math.round(item.progress * 100)}% ${ms(t0)}`); }
+          }
+        },
+        notify: (title, message) => append(`[pipeline] queue notice: ${title} — ${message}`),
+      });
+      try {
+        const [item] = queue.register([file]);
+        append(`[pipeline] queue tile ${ms(t0)}`);
+        const landed = await queue.waitFor(item.localId);
+        append(landed.status === 'failed'
+          ? `[pipeline] queue FAILED (${landed.failure?.kind ?? '?'}) ${ms(t0)}: ${landed.failure?.message ?? ''}`
+          : `[pipeline] queue ${landed.status} ${ms(t0)} → ${landed.storedUrl ?? ''}`);
+        queue.forget(item.localId);
+      } finally {
+        queue.clearStash();
+        queue.destroy();
+      }
+      append('[pipeline] done');
+    } catch (e) {
+      append(`[pipeline] FAILED: ${errText(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }, [append, lastFile]);
+
   const copyLog = useCallback(async () => {
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -443,6 +544,15 @@ export default function MediaDiagPage() {
             className="min-h-[44px] px-4 rounded-full bg-brand text-white text-sm font-semibold hover:bg-brand-hover disabled:opacity-50"
           >
             Upload last file to the server
+          </button>
+          <button
+            type="button"
+            disabled={!lastFile || busy !== null}
+            onClick={() => void handlePipelineCheck()}
+            data-diag-pipeline=""
+            className="min-h-[44px] px-4 rounded-full border border-border-strong text-sm font-semibold text-primary disabled:opacity-50"
+          >
+            Run the screens&rsquo; steps on the last file
           </button>
           <button
             type="button"
