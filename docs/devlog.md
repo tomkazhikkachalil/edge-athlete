@@ -16,7 +16,7 @@
 
 **A bug found by the first browser run, before anything shipped.** The selected hole was derived from "the first hole without a score", so scoring hole 1 moved the editor to hole 2 at once and the next tap (putts, +) landed on the wrong hole. The selection is now state: it opens on the first open hole and then stays where the person puts it. Three e2e tests failed on it and pass now.
 
-**Proof.** In the PR.
+**Proof.** `npm run verify` exit 0 (7,190 tests); audit 0, guardrails and blocklists clean. Staging e2e (played, fit, part 2, quick entry, course step, live fit, General composer), one project at a time: desktop 26, mobile 20, android 20, brave-android 20, firefox-mobile 20, webkit-mobile 19 + 1 failed: a General post photo upload came back `failed` (not this step; cause not found), and that file alone then passed 3 / 3 on webkit-mobile. The indoor played test and the live card's specs passed unedited. Tom: "Can you put it into production". PR #1654 merged as `b8bcfa8e`; `/api/health` shows it. Production probe (`golf-already-played`): desktop 5, mobile 3, none failed; health 27 ms afterwards. Not exercised by a test: attaching a photo from the round media row; the handicap chip with a real index.
 
 ## November 28, 2026 (02:04) — The Go Live slide on a desktop: the outline that was cut off mid-slide; the hand-typed course's par pickers are 44 px
 
