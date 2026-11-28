@@ -3,7 +3,7 @@
 // media itself uploads regardless (post_media.width/height/duration are
 // nullable and were never written before this).
 
-import { ensureSeekableDuration } from './poster';
+import { ensureSeekableDuration, MEDIA_EVENT_DEADLINE_MS } from './poster';
 
 export interface MediaDims {
   width: number;
@@ -30,11 +30,19 @@ export async function probeVideoMeta(blob: Blob): Promise<VideoMeta | null> {
   const video = document.createElement('video');
   try {
     await new Promise<void>((resolve, reject) => {
+      // A deadline: the event is not promised on a phone (poster.ts).
+      const timer = setTimeout(() => reject(new Error('Video did not load in time')), MEDIA_EVENT_DEADLINE_MS);
       video.preload = 'metadata';
       video.muted = true;
       video.playsInline = true;
-      video.onloadedmetadata = () => resolve();
-      video.onerror = () => reject(new Error('Video could not be loaded'));
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Video could not be loaded'));
+      };
       video.src = url;
     });
     // MediaRecorder files report Infinity until force-seeked (poster.ts).
@@ -48,6 +56,8 @@ export async function probeVideoMeta(blob: Blob): Promise<VideoMeta | null> {
   } catch {
     return null;
   } finally {
+    video.onloadedmetadata = null;
+    video.onerror = null;
     video.removeAttribute('src');
     video.load();
     URL.revokeObjectURL(url);

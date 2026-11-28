@@ -487,6 +487,7 @@ function OwnerControls({ activity: a, athlete, onChanged, onReload }: { activity
   const [drafts, setDrafts] = useState<SegmentDraft[]>(() => a.segments.map(draftOf));
   const [segmentError, setSegmentError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   // Photos through the one upload queue (video posters PR 3): a video clip's
   // poster is grabbed on the device chain after the pick and rides the row.
   const uploads = useMediaUploadQueue({ sessionId: `activity:${a.id}`, targetProfileId: () => a.profileId });
@@ -544,6 +545,7 @@ function OwnerControls({ activity: a, athlete, onChanged, onReload }: { activity
     if (rejected.length > 0) showError('Not added', rejected[0].message);
     if (accepted.length === 0) return;
     setBusy(true);
+    setAdding(true);
     try {
       const items = uploads.queue.register(accepted);
       items.forEach((item, i) => grabPreviewsInto(uploads.queue, item.localId, accepted[i]));
@@ -571,6 +573,7 @@ function OwnerControls({ activity: a, athlete, onChanged, onReload }: { activity
       showError('Not added', e instanceof Error ? e.message : 'Please try again.');
     } finally {
       setBusy(false);
+      setAdding(false);
     }
   };
   const reEditPhoto = async (m: ActivityMediaView) => {
@@ -887,6 +890,8 @@ function OwnerControls({ activity: a, athlete, onChanged, onReload }: { activity
       )}
 
       <div className="space-y-2 border-t border-border-subtle pt-4" data-activity-photo-controls>
+        {/* The file shows only once it is uploaded and saved: say so meanwhile. */}
+        {adding && <p className="text-sm text-secondary" role="status" data-activity-media-busy="">Adding… keep this page open.</p>}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-secondary mr-1">Photos</span>
           <CaptureInputs onFiles={files => void attachFiles(Array.from(files))} allowVideo>

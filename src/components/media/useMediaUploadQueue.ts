@@ -11,6 +11,7 @@
  * an await (the workout hook's lesson, Oct 8 2026).
  */
 
+import { reportMediaFailure } from '@/lib/media/report-failure';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openMediaStash } from '@/lib/workouts/media-stash';
 import { getOnline, subscribeOnline } from '@/lib/net/online';
@@ -59,6 +60,7 @@ export function useMediaUploadQueue({ sessionId, keepStashedAfterUpload = false,
         onChange: setItems,
         onStored: item => { if (queueRef.current) latestRef.current.onStored?.(item, queueRef.current); },
         notify: (title, message) => latestRef.current.notify?.(title, message),
+        onFailure: failure => reportMediaFailure({ step: `queue-upload:${sessionId.split(':')[0]}`, ...failure }),
         isOnline: getOnline,
         subscribeOnline,
       });

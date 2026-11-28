@@ -38,6 +38,7 @@ import { COPY } from '@/lib/copy';
 import { useToast } from '@/components/Toast';
 import { cssFilterString, composeAdjustments } from '@/lib/media/filters';
 import { exportAsset, passThrough } from '@/lib/media/export';
+import { isNoopRecipe } from '@/lib/media/recipes';
 import { isServerAllowedType } from '@/lib/media/validation';
 import { isVideoEditingSupported } from '@/lib/media/video';
 import { isEngineSupported } from '@/lib/media/engine/engine';
@@ -422,6 +423,11 @@ export default function MediaEditorModal({ assets: initialAssets, config, onDone
           showError('Could not process file', `${asset.file.name} was skipped`);
         }
       }
+    }
+    // A video whose edit could not be rendered goes on as the original. Say
+    // so (Nov 28 2026): until now the trim was dropped without a word.
+    if (results.some(r => r.kind === 'video' && !r.edited && !isNoopRecipe(r.recipe))) {
+      showError('Edit not applied', 'This device could not render the video edit, so the original video was added.');
     }
     onDone(results);
   };

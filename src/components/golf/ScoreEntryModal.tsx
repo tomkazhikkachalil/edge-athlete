@@ -31,6 +31,7 @@ import type { HoleData } from '@/types/golf';
 import { MediaEditor, warmEditorChunk } from '@/components/media-editor';
 import { useToast } from '@/components/Toast';
 import { planPickAttach } from '@/lib/media/capture-attach';
+import { reportMediaFailure } from '@/lib/media/report-failure';
 import { POSTER_GRAB_DEADLINE_MS, posterTimeFor } from '@/lib/media/poster-plan';
 import { validateFiles } from '@/lib/media/validation';
 import { uploadPostMedia } from '@/lib/media/upload';
@@ -606,6 +607,7 @@ export default function ScoreEntryModal({
       });
     } catch (e) {
       showError(`${kind === 'video' ? 'Video' : 'Photo'} not added to hole ${holeNumber}`, e instanceof Error ? e.message : 'Try it again.');
+      reportMediaFailure({ step: 'hole-attach', message: e instanceof Error ? e.message : String(e), file: { type: file.type, size: file.size } });
     } finally {
       setUploadingMedia(null);
     }

@@ -1,5 +1,20 @@
 # Development Log
 
+## November 28, 2026 (17:19) — Media on a real iPhone, part 2: every video wait has an end, a miss lets go of the decoder, a fresh clip's tile asks for a frame, a caught failure leaves a trace
+
+**Why.** Part 1's entry (below) has the report and the findings. This is the shared pipeline: items 4 and 5, and the fact that a failed upload on someone's phone left no trace anywhere.
+
+**What changed (zero DDL).**
+- `media/poster.ts`: `loadVideo`, `seek` and `ensureSeekableDuration` each end at `MEDIA_EVENT_DEADLINE_MS` (12 s, longer than the callers' own 6 s and 10 s races, so the poster plan is unchanged); `PosterError` gains `'timeout'`; `capturePoster` releases its `<video>` in `finally` (`releaseVideo`: it used to clear `src` on success only, so a grab that timed out kept a decoder and the file). `probe.ts` and `useTimelineThumbs.ts` the same: a strip that cannot seek stays empty rather than holding the editor's Done.
+- `VideoFrame`: a local blob preview loads with `#t=0.001`, which makes iOS paint a frame for a metadata-only video. NOT confirmed on a device.
+- `MediaEditorModal`: a video whose edit could not be rendered still goes on as the original, and now says so ("Edit not applied"); the trim used to vanish without a word.
+- `media/report-failure.ts` (new): a caught upload failure goes to the existing browser reporter with the step, the failure kind, the file's type and size; never its name or bytes; offline is not reported. Wired to the upload queue (`onFailure`) and the live card's attach.
+- `ActivityScreen`: "Adding… keep this page open." while a file uploads (its tile only appears after the save).
+
+**Not done, on purpose.** The plan had a size limit on the device copy (`media-stash.ts`). Reading it again: the copy is what brings a saved draft's media and a workout clip back after a reload, so a limit would drop large videos from drafts; and nothing measured says the copy is what fails on Tom's phone. Left as it is until the diagnostics log (part 3) measures it.
+
+**Proof.** Typecheck 0, lint 0; vitest for the deadline and the report's shape; staging e2e for `capture-attach`, `composer-upload`, `general-composer`, `workout-capture`, `activity-photos`, `media-editor`, `video-poster`, `media-reedit`: desktop 7/7, webkit-mobile 13/13. NOT proven: anything on a real iPhone.
+
 ## November 28, 2026 (17:05) — Media on a real iPhone, part 1: the live card's video skips the editor, each key counts what it added, the round media row takes the library
 
 **Why.** Tom, on his iPhone: after picking or shooting a photo or video nothing appears, on the live scoring card, the already-played Scores step, the Create step, a general post and a workout; a recorded video past about five seconds "freezes and breaks". He notes his phone's own photos and videos are having problems (the same report was closed as the phone on Sep 4). Asked for a thorough test and fix.

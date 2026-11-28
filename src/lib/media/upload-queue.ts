@@ -190,6 +190,8 @@ export interface UploadQueueOptions {
   /** The main bytes landed — the host writes the URL into ITS data. */
   onStored?: (item: QueueItem) => void;
   notify?: (title: string, message: string) => void;
+  /** A failed main upload, for the error reporter: facts about the file, never the file. */
+  onFailure?: (failure: { kind: FailureKind; message: string; file: { type: string; size: number } | null }) => void;
   /** Injected for tests; default the browser's. */
   isOnline?: () => boolean;
   subscribeOnline?: (listener: () => void) => () => void;
@@ -353,6 +355,8 @@ export function createUploadQueue(opts: UploadQueueOptions): UploadQueue {
         const message = err instanceof Error && err.message ? err.message : 'The file is still here — tap Retry.';
         dispatch({ type: 'failed', localId, generation, failure: { kind, message } });
         opts.notify?.('Upload failed', message);
+        const failed = files.get(localId);
+        opts.onFailure?.({ kind, message, file: failed ? { type: failed.type, size: failed.size } : null });
       }
     });
   };
