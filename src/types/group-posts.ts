@@ -148,8 +148,15 @@ export interface EmbeddedCourseInfo {
    *  carry (hole geometry, full hole_data) via /api/golf/courses?id=. */
   id: string;
   name: string;
+  /** The club the course belongs to, and its name inside the club (the
+   *  final preview names the course once from these); absent on payloads
+   *  from before Nov 30 2026. */
+  club_name?: string | null;
+  section_name?: string | null;
   city: string | null;
   region: string | null;
+  country?: string | null;
+  total_par?: number | null;
   lat: number | null;
   lng: number | null;
   description: string | null;

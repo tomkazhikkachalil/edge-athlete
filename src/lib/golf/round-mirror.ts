@@ -82,6 +82,26 @@ export interface PostMediaRow {
 }
 
 /**
+ * THE order a round's media takes on its post: round media (no segment) leads,
+ * then the holes in play order, then capture time. The first item is the
+ * post's cover, so the final preview sorts a saved round's media with this
+ * same comparator.
+ *
+ * Event-level media (NULL) sorts to 0 so it LEADS the carousel: the round
+ * shot, then the round as it was played. Deliberately the opposite of the
+ * detail view's grouping, which puts "Round" last after the segments.
+ */
+export function roundMediaOrder(
+  a: { segment_number?: number | null; created_at?: string | null },
+  b: { segment_number?: number | null; created_at?: string | null },
+): number {
+  const ah = a.segment_number ?? 0;
+  const bh = b.segment_number ?? 0;
+  if (ah !== bh) return ah - bh;
+  return (a.created_at ?? '').localeCompare(b.created_at ?? '');
+}
+
+/**
  * Pure: which hole media still needs a post_media row, in the order it should
  * appear on the feed card. Exported for tests.
  *
@@ -100,15 +120,7 @@ export function buildMirrorMedia(
   startOrder: number
 ): PostMediaRow[] {
   const seen = new Set(existingUrls);
-  const ordered = [...roundMedia].sort((a, b) => {
-    // Event-level media (NULL) sorts to 0 so it LEADS the carousel — the round
-    // shot, then the round as it was played. Deliberately the opposite of the
-    // detail view's grouping, which puts "Round" last after the segments.
-    const ah = a.segment_number ?? 0;
-    const bh = b.segment_number ?? 0;
-    if (ah !== bh) return ah - bh;
-    return (a.created_at ?? '').localeCompare(b.created_at ?? '');
-  });
+  const ordered = [...roundMedia].sort(roundMediaOrder);
 
   const rows: PostMediaRow[] = [];
   for (const m of ordered) {
