@@ -49,6 +49,8 @@ test('live round: creator deletes from /live without ever posting', async ({ pag
     // The scorer auto-opens for a scoreable round — close it to reach the card.
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
 
+    // Delete is behind the stage's three dot key (Dec 1 2026).
+    await page.locator('[data-live-options]').click();
     await page.getByRole('button', { name: 'Delete round' }).click();
     await expect(page.getByText('Delete this round?')).toBeVisible();
     await page.getByRole('button', { name: 'Delete Round', exact: true }).click();
@@ -194,6 +196,7 @@ test('a SCORED live round is discarded by Delete — not hidden and left running
 
     await page.goto(`/live/${groupPostId}`);
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await page.locator('[data-live-options]').click();
     await page.getByRole('button', { name: 'Delete round' }).click();
     // Scored, so it says what is lost — and it is a delete, not a hide.
     await expect(page.getByText('Delete this round?')).toBeVisible();

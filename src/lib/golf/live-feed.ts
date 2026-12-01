@@ -47,7 +47,9 @@ interface Base {
 export interface HoleItem extends Base {
   kind: 'hole';
   playerId: string;
+  /** The player's own name (the row says "You" when `you`). */
   name: string;
+  you: boolean;
   hole: number;
   strokes: number;
   /** "3 PAR", "4 BIRDIE". */
@@ -61,6 +63,7 @@ export interface MediaItem extends Base {
   kind: 'media';
   playerId: string | null;
   name: string;
+  you: boolean;
   mediaId: string;
   video: boolean;
   /** The hole it was taken on; null for the round as a whole. */
@@ -120,7 +123,8 @@ export interface LiveFeedInput {
 
 export function buildLiveFeed(input: LiveFeedInput): FeedItem[] {
   const byId = new Map(input.players.map(p => [p.id, p]));
-  const nameOf = (id: string | null | undefined, fallback: string) => (id && id === input.viewerId ? 'You' : (id && byId.get(id)?.name) || fallback);
+  const nameOf = (id: string | null | undefined, fallback: string) => (id && byId.get(id)?.name) || fallback;
+  const isViewer = (id: string | null | undefined) => !!id && id === input.viewerId;
   const items: FeedItem[] = [];
 
   for (const p of input.players) {
@@ -134,6 +138,7 @@ export function buildLiveFeed(input: LiveFeedInput): FeedItem[] {
         at: h.created_at as string,
         playerId: p.id,
         name: nameOf(p.id, p.name),
+        you: isViewer(p.id),
         hole: h.hole_number,
         strokes: h.strokes,
         chip: `${h.strokes} ${named.name.toUpperCase()}`,
@@ -152,6 +157,7 @@ export function buildLiveFeed(input: LiveFeedInput): FeedItem[] {
       at: m.created_at as string,
       playerId: m.uploaded_by ?? null,
       name: nameOf(m.uploaded_by, 'A player'),
+      you: isViewer(m.uploaded_by),
       mediaId: m.id,
       video: m.media_type === 'video',
       hole,
@@ -170,9 +176,9 @@ export function buildLiveFeed(input: LiveFeedInput): FeedItem[] {
 export function feedWords(item: FeedItem, clock: (iso: string) => string): { name: string; rest: string } {
   switch (item.kind) {
     case 'hole':
-      return { name: item.name, rest: `finished hole ${item.hole}` };
+      return { name: item.you ? 'You' : item.name, rest: `finished hole ${item.hole}` };
     case 'media':
-      return { name: item.name, rest: `posted a ${item.video ? 'video' : 'photo'}${item.hole === null ? '' : ` on hole ${item.hole}`}` };
+      return { name: item.you ? 'You' : item.name, rest: `posted a ${item.video ? 'video' : 'photo'}${item.hole === null ? '' : ` on hole ${item.hole}`}` };
     case 'cheer':
       if (item.name === null) return { name: item.count === 1 ? '1 person' : `${item.count} people`, rest: 'cheered' };
       return { name: item.you ? 'You' : item.name, rest: item.count > 1 ? `cheered ×${item.count}` : 'cheered' };

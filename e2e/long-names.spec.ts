@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { closeScorerIfOpen, openFullScorecard } from './helpers/live-stage';
 import { cleanup } from './helpers/cleanup';
 import { adminClient, apiAs } from './helpers/qa-user';
 
@@ -48,13 +49,15 @@ for (const [label, courseName] of [
 
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto(`/live/${groupPostId}`);
-      await page.waitForTimeout(2500);
-      const closeScorer = page.getByRole('button', { name: /^close/i }).last();
-      if (await closeScorer.count()) await closeScorer.click();
-      await expect(page.getByText(name.slice(0, 20), { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+      await closeScorerIfOpen(page);
       await noSidewaysScroll('the live round');
+      // The course is named on the stage's Course tab (Dec 1 2026), on one line, inside the screen.
+      await page.locator('[data-live-tab="course"]').click();
+      await expect(page.locator('[data-live-course-name]')).toContainText(name.slice(0, 20), { timeout: 20_000 });
+      await inside('[data-live-course-name]', 'the Course tab\'s course name');
+      await noSidewaysScroll('the Course tab');
 
-      await page.getByRole('button', { name: /View Full Scorecard/i }).first().click();
+      await openFullScorecard(page);
       await expect(page.locator('[data-round-course-name]')).toBeVisible({ timeout: 15_000 });
       await inside('[data-round-course-name]', 'the full card\'s course name');
       await noSidewaysScroll('the full card');

@@ -37,6 +37,7 @@ import { trimLineToYards, composeHoleGeometry, type HoleGeometry } from '@/lib/g
 import { formatDisplayName } from '@/lib/formatters';
 import type { CompleteGolfScorecard } from '@/types/group-posts';
 import LiveCheers from '@/components/play/LiveCheers';
+import LiveStage from '@/components/golf/live/LiveStage';
 import FaIcon from '@/components/FaIcon';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { RoundBadge } from '@/components/golf/scoring/ScoreControls';
@@ -217,7 +218,11 @@ export default function LiveRoundPage() {
   // half-right map.
   const embeddedCourseId = scorecard?.golf_data?.course?.id ?? null;
   const composition = scorecard?.golf_data?.course_composition ?? null;
-  const wantHoleDetail = tab === 'map' || scoringParticipantId !== null;
+  // The live stage (Dec 1 2026): a CASUAL round's page is the stage, which
+  // draws the hole being played, so it asks for the hole detail at once. A
+  // round that belongs to an event keeps the page it had (the group card).
+  const stageRound = !!scorecard && !scorecard.sport_event && !(scorecard.group_post as { sport_event_round_id?: string | null }).sport_event_round_id;
+  const wantHoleDetail = stageRound || tab === 'map' || scoringParticipantId !== null;
   useEffect(() => {
     if (!wantHoleDetail || holeDetail !== undefined || (!embeddedCourseId && !composition)) return;
     let cancelled = false;
@@ -477,10 +482,18 @@ export default function LiveRoundPage() {
 
   return (
     <div className="flex flex-col bg-canvas" style={{ height: 'calc(var(--vvh, 100dvh) - var(--ea-tabbar-h, 0px) - var(--ea-dock-h, 0px))' }}>
-      <AppHeader />
+      {/* The live stage has nothing above it on a phone (its spec, R1): the
+          app's top bar is hidden there while the stage is in front. It stays
+          mounted (the bell, the providers), and a large screen keeps it. */}
+      <div className={stageRound && (tab === 'score' || !mapAvailable) ? 'max-[899px]:hidden' : undefined} data-live-app-bar="">
+        <AppHeader />
+      </div>
       {/* The top bar (Tom's live-round spec, Nov 25 2026 — D1): Back, the
           LIVE badge (red, as everywhere), and Scorecard | Map as a key
-          switch. Both views get the full panel under it. */}
+          switch. Both views get the full panel under it. On a stage round it
+          is the MAP view's bar only: the stage carries its own Back, badge
+          and Map key. */}
+      {(!stageRound || (tab === 'map' && mapAvailable)) && (
       <div className="ea-mech shrink-0" style={{ backgroundColor: 'var(--mech-surface)', borderBottom: '1px solid var(--mech-divider)' }} data-live-bar="">
         <div className="mx-auto flex h-[60px] w-full max-w-2xl items-center gap-2 px-2 sm:px-4">
           <Link
@@ -523,6 +536,7 @@ export default function LiveRoundPage() {
           )}
         </div>
       </div>
+      )}
 
       {/* Both views stay MOUNTED as absolute siblings; the inactive one is
           `invisible` (visibility, not display) so it keeps its size — the
@@ -530,6 +544,35 @@ export default function LiveRoundPage() {
           and tab flips are paint-only. */}
       <div className="relative flex-1 min-h-0">
       {/* Scorecard view — scroll position survives tab flips. */}
+      {stageRound ? (
+        <div className={`absolute inset-0 ${tab === 'score' || !mapAvailable ? '' : 'invisible pointer-events-none'}`}>
+          <LiveStage
+            scorecard={scorecard}
+            viewerId={viewerId}
+            owner={isCreator}
+            partner={!isCreator && !!myParticipant && isActiveParticipant(myParticipant.participant.status)}
+            final={entry.mode === 'final'}
+            finishedElsewhere={finishedElsewhere}
+            canFixScores={entry.mode === 'final' && !!entry.participantId}
+            cardComplete={entry.mode === 'watch' && entry.reason === 'card-complete'}
+            stale={stale}
+            viewPostHref={viewPostHref}
+            holes={awaitingPick ? null : geoHoles}
+            greens={awaitingPick ? null : geoGreens}
+            sheet={holeDetail === undefined ? undefined : (holeDetail?.sheet ?? null)}
+            course={courseInfo}
+            onOpenMap={mapAvailable ? () => setTab('map') : undefined}
+            onContinue={entry.mode === 'score' && !scoringParticipantId ? () => { void openScorer(entry.participantId); } : undefined}
+            onFullCard={() => setShowFullCard(true)}
+            // Ending the round lands its owner on the draft; deleting it, on the feed.
+            // replace(): Back must not return to a round that is over.
+            onFinished={() => router.replace(viewPostHref)}
+            onDeleted={() => router.replace('/feed')}
+            active={tab === 'score' || !mapAvailable}
+            covered={scoringParticipantId !== null || showFullCard}
+          />
+        </div>
+      ) : (
       <div className={`absolute inset-0 overflow-y-auto ${tab === 'score' || !mapAvailable ? '' : 'invisible pointer-events-none'}`}>
         <div className="max-w-2xl mx-auto px-4 pb-6">
       {entry.mode === 'final' && (
@@ -630,6 +673,7 @@ export default function LiveRoundPage() {
       )}
         </div>
       </div>
+      )}
 
       {/* Map view — full-bleed satellite with overlays. `isolate z-0` is
           load-bearing: Leaflet's panes/controls run z-index 400–1000 and the

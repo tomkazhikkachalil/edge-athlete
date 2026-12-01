@@ -33,9 +33,9 @@ test('live scores arrive on a spectator\'s card without a reload — a late join
     const count = (req: { url(): string }) => { if (req.url().includes(`/api/group-posts/${gp}/scorecard`)) scorecardFetches += 1; };
     page.on('request', count);
     await page.goto(`/live/${gp}`);
-    // A plain round's live page is the quick view: a row per participant with
-    // "thru N" once they have scored, and the "Participants: N" summary.
-    await expect(page.getByText(/Participants:\s*2/)).toBeVisible({ timeout: 20_000 });
+    // A plain round's live page is the stage (Dec 1 2026): its scoreboard has a
+    // row per player with the holes they are through.
+    await expect(page.locator('[data-live-player]')).toHaveCount(2, { timeout: 20_000 });
     await page.waitForTimeout(1_500); // room for a would-be second read
     expect(scorecardFetches, 'the live page opens with ONE scorecard read (Nov 7 2026)').toBe(1);
     await page.evaluate(() => { (window as unknown as { __liveArrival?: number }).__liveArrival = 1; });
@@ -44,10 +44,10 @@ test('live scores arrive on a spectator\'s card without a reload — a late join
       apiA.post('/api/golf/participant-scores', { data: { group_post_id: gp, participant_scores: [{ participant_id: profileId, hole_scores: [{ hole_number: hole, strokes }] }] } });
 
     // 1. The creator's own score on THIS round reaches the spectator (the filtered listener).
-    await expect(page.getByText(/thru 1/)).toHaveCount(0);
+    await expect(page.locator('[data-live-thru]', { hasText: /^Thru 1$/ })).toHaveCount(0);
     const first = await score(userA.id, 1, 5);
     expect(first.ok(), await readErrorBody(first)).toBe(true);
-    await expect(page.getByText(/thru 1/)).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('[data-live-thru]', { hasText: /^Thru 1$/ })).toHaveCount(1, { timeout: 20_000 });
     expect(await stillSameDocument(), 'no reload happened').toBe(true);
 
     // 1b. A BURST coalesces (scale round 2, Nov 7 2026): five score writes
@@ -63,7 +63,7 @@ test('live scores arrive on a spectator\'s card without a reload — a late join
       expect(r.ok(), await readErrorBody(r)).toBe(true);
     }
     const burstMs = Date.now() - burstStart;
-    await expect(page.getByText(/thru 6/)).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('[data-live-thru]', { hasText: /^Thru 6$/ })).toHaveCount(1, { timeout: 20_000 });
     // Let the window close before counting — a straggler lands within the floor.
     await page.waitForTimeout(3_500);
     page.off('request', count);
@@ -79,12 +79,12 @@ test('live scores arrive on a spectator\'s card without a reload — a late join
     //    arrives (the resubscribed filter now includes them).
     const added = await apiA.post(`/api/group-posts/${gp}/participants`, { data: { participant_ids: [joiner.id] } });
     expect(added.ok(), await readErrorBody(added)).toBe(true);
-    await expect(page.getByText(/Participants:\s*3/)).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('[data-live-player]')).toHaveCount(3, { timeout: 25_000 });
     expect(await stillSameDocument(), 'no reload after the joiner').toBe(true);
     const theirs = await score(joiner.id, 1, 4);
     expect(theirs.ok(), await readErrorBody(theirs)).toBe(true);
     // The creator is thru 6 after the burst; the joiner's row is the one "thru 1".
-    await expect(page.getByText(/thru 1\b/)).toHaveCount(1, { timeout: 25_000 });
+    await expect(page.locator('[data-live-thru]', { hasText: /^Thru 1$/ })).toHaveCount(1, { timeout: 25_000 });
     expect(await stillSameDocument(), 'no reload after the joiner\'s score').toBe(true);
   } finally {
     await ctxB.close();

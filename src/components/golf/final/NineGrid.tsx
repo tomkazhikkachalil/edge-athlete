@@ -9,7 +9,7 @@ import type { PreviewNine } from '@/lib/golf/final-preview';
  * fill, the number) and the paper card's mark; a hole not played is an empty
  * cell. No par row: the colour and the mark say how the hole went.
  */
-export default function NineGrid({ nine, playerName }: { nine: PreviewNine; playerName: string }) {
+export default function NineGrid({ nine, playerName, currentHole = null }: { nine: PreviewNine; playerName: string; /** The hole being played (a live round): its cell wears the live ring. */ currentHole?: number | null }) {
   const words = nine.cells.map(c => (c.strokes === null ? `hole ${c.hole} not played` : `hole ${c.hole}, ${c.strokes}`)).join('; ');
   return (
     <div
@@ -33,6 +33,7 @@ export default function NineGrid({ nine, playerName }: { nine: PreviewNine; play
             aria-hidden="true"
             className="ea-mech-final-cell relative flex h-8 min-w-0 items-center justify-center rounded-[7px]"
             data-final-cell={c.hole}
+            data-current={currentHole === c.hole ? '' : undefined}
             {...(c.strokes !== null ? { 'data-scored': String(c.strokes) } : {})}
           >
             {c.strokes !== null && (

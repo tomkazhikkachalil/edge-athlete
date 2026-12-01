@@ -20,7 +20,7 @@ import NineGrid from './NineGrid';
  *  - Players are in the order given (the poster first), never ranked.
  * The open and close motion is the fold in globals.css (`.ea-mech-final-fold`).
  */
-function Stat({ value, label, colour, hook }: { value: string; label: string; colour: string; hook: string }) {
+export function Stat({ value, label, colour, hook }: { value: string; label: string; colour: string; hook: string }) {
   return (
     <div className="ea-mech-recess flex h-[46px] min-w-0 flex-col items-center justify-center rounded-xl" data-final-stat={hook}>
       <span className="ea-mech-readout max-w-full truncate text-[15px] leading-5" style={{ color: colour }}>{value}</span>
