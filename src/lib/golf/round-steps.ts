@@ -162,14 +162,14 @@ export function roundDateForMode(alreadyPlayed: boolean, picked: string, today: 
   return alreadyPlayed ? picked : today;
 }
 
-/** The finish button: red Go Live for a live round, the brand Create Post
- *  for an already-played one — the two labels the one-page form used. */
+/** The finish: Go Live for a live round; an already-played round is posted
+ *  by the final preview's slide (Nov 30 2026; it was the Create Post button). */
 export function roundFinishLabel(alreadyPlayed: boolean): string {
-  return alreadyPlayed ? 'Create Post' : 'Go Live';
+  return alreadyPlayed ? 'Slide to post' : 'Go Live';
 }
 
 export function roundBusyLabel(alreadyPlayed: boolean): string {
-  return alreadyPlayed ? 'Creating...' : 'Starting…';
+  return alreadyPlayed ? 'Posting' : 'Starting…';
 }
 
 // ── The live + outdoor path's numbering (Oct 29 2026) ───────────────────────
@@ -263,10 +263,14 @@ export function conditionsLine(input: { weather: string; temperature: number | n
 // 'card' (960 px, Nov 28 2026) is an OUTDOOR already-played round's Scores
 // step: the card on the left and the selected hole's editor on the right
 // (Tom's played-round spec, section G). Indoor keeps its list at 480 px.
+// Nov 30 2026: an already-played round's LAST step, the final preview, takes
+// it too (the plate, media and caption on the left, the players on the
+// right). A live round's Start step stays at 480 px.
 export type RoundFrame = 'narrow' | 'wide' | 'full' | 'card';
 
-export function roundFrame(stepId: RoundStepId, courseShown: boolean, scorecardOpen = false, scoresOnStep = false): RoundFrame {
+export function roundFrame(stepId: RoundStepId, courseShown: boolean, scorecardOpen = false, scoresOnStep = false, previewOnStep = false): RoundFrame {
   if (stepId === 'scores' && scoresOnStep) return 'card';
+  if (stepId === 'finish' && previewOnStep) return 'card';
   if (stepId === 'course' && courseShown) return scorecardOpen ? 'full' : 'wide';
   return 'narrow';
 }

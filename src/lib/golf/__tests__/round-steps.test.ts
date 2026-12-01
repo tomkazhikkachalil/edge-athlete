@@ -171,11 +171,11 @@ describe('the date, the finish and the busy labels', () => {
     expect(roundDateForMode(false, '2026-10-01', '2026-10-28')).toBe('2026-10-28');
     expect(roundDateForMode(true, '2026-10-01', '2026-10-28')).toBe('2026-10-01');
   });
-  it('the two labels the one-page form used', () => {
+  it('the finish and its busy words: Go Live, and the slide to post (Nov 30 2026; it was Create Post)', () => {
     expect(roundFinishLabel(false)).toBe('Go Live');
-    expect(roundFinishLabel(true)).toBe('Create Post');
+    expect(roundFinishLabel(true)).toBe('Slide to post');
     expect(roundBusyLabel(false)).toBe('Starting…');
-    expect(roundBusyLabel(true)).toBe('Creating...');
+    expect(roundBusyLabel(true)).toBe('Posting');
   });
 });
 
@@ -237,6 +237,16 @@ describe('roundFrame — the dialog width on a desktop', () => {
     expect(roundFrame('scores', true)).toBe('narrow');
     expect(roundFrame('finish', true, false, true)).toBe('narrow');
     expect(roundFrame('course', true, false, true)).toBe('wide');
+  });
+  it('the final preview takes the card frame: an already-played round\'s last step, never a live round\'s', async () => {
+    const { roundFrame } = await import('../round-steps');
+    expect(roundFrame('finish', true, false, false, true)).toBe('card');
+    expect(roundFrame('finish', false, false, true, true)).toBe('card');
+    expect(roundFrame('finish', true, false, false, false)).toBe('narrow');
+    // Only the last step: the others keep their own frames.
+    expect(roundFrame('players', true, false, false, true)).toBe('narrow');
+    expect(roundFrame('scores', true, false, false, true)).toBe('narrow');
+    expect(roundFrame('course', true, false, false, true)).toBe('wide');
   });
 });
 

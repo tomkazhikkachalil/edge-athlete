@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { afterCreatePath, draftReviewPath, liveRoundPath, shouldEnterScorerAfterCreate } from '../round-route';
+import { afterCreatePath, draftReviewPath, liveRoundPath, shouldEnterScorerAfterCreate, afterPublishPath } from '../round-route';
 
 describe('liveRoundPath', () => {
   it('is the /live detail page', () => {
@@ -73,5 +73,20 @@ describe('afterCreatePath — Finish and Post are two actions (253)', () => {
     expect(afterCreatePath({ id: 'gp1', type: 'golf_round', status: 'cancelled', post_id: 'p1' })).toBeNull();
     expect(afterCreatePath({ id: 'gp1', type: 'workout', status: 'completed', post_id: 'p1' })).toBeNull();
     expect(afterCreatePath(null)).toBeNull();
+  });
+});
+
+describe('afterPublishPath — an already-played round is posted by its slide (Nov 30 2026)', () => {
+  const round = { id: 'gp1', type: 'golf_round', status: 'completed', post_id: 'p1' };
+  it('a round that went out lands on the feed with its post in view', () => {
+    expect(afterPublishPath(round, true)).toBe('/feed?post=p1');
+  });
+  it('a round that was saved but not posted is still a draft: its own page', () => {
+    expect(afterPublishPath(round, false)).toBe('/athlete/drafts/p1');
+  });
+  it('a live round goes to the scorer whatever was said; nothing to land on stays put', () => {
+    expect(afterPublishPath({ id: 'gp1', type: 'golf_round', status: 'pending', post_id: 'p1' }, false)).toBe('/live/gp1');
+    expect(afterPublishPath({ ...round, post_id: null }, true)).toBeNull();
+    expect(afterPublishPath(null, true)).toBeNull();
   });
 });

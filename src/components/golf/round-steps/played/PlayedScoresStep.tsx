@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AvatarImage } from '@/components/OptimizedImage';
 import { getInitials } from '@/lib/formatters';
 import KeySwitch from '@/components/mech/KeySwitch';
@@ -51,14 +51,12 @@ interface PlayedScoresStepProps {
   /** The tee picked on the course step: shown, never changed here. */
   teeKey: string | null;
   onPatch: (playerId: string, hole: number, patch: HolePatch) => void;
-  /** The composer's round media row. */
-  media?: ReactNode;
 }
 
 const MODES = [{ value: 'card', label: 'Scorecard' }, { value: 'hole', label: 'Hole by hole' }] as const;
 const STAT = 'ea-mech-played-tray flex h-[30px] min-w-0 items-center justify-between gap-1 rounded-[9px] px-2';
 
-export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch, media }: PlayedScoresStepProps) {
+export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch }: PlayedScoresStepProps) {
   const numbers = holeFacts.map(f => f.hole);
   const [mode, setMode] = useState<Mode>('card');
   const [playerId, setPlayerId] = useState(players[0]?.id ?? '');
@@ -241,7 +239,6 @@ export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch, 
             />
           )}
         </div>
-        {media ? <div className="ea-mech-played-media min-w-0">{media}</div> : null}
       </div>
     </div>
   );

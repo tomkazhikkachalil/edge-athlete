@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
-import { afterCreatePath } from '@/lib/golf/round-route';
+import { afterPublishPath } from '@/lib/golf/round-route';
 import { refreshDrafts } from '@/hooks/useDrafts';
 import { useToast } from '@/components/Toast';
 import { getHashtagSuggestions } from '@/lib/sports/post-tags';
@@ -45,7 +45,6 @@ import { POST_VISIBILITY } from '@/lib/posts/audience';
 import { canPost, isEmptyPost, slideWords, withHashtag } from '@/lib/posts/composer-rules';
 import { moveToCover } from '@/lib/media/cover';
 import MediaSection, { type ComposerMediaItem, type ComposerUpload, type MediaEditTool } from '@/components/composer/MediaSection';
-import RoundMediaRow from '@/components/composer/RoundMediaRow';
 import CaptionPanel from '@/components/composer/CaptionPanel';
 import { AttachRow, DetailsPanel, LocationRow, TagPeopleRow, type TaggedPerson } from '@/components/composer/DetailsPanel';
 import AttachPicker from '@/components/composer/AttachPicker';
@@ -777,12 +776,18 @@ export default function CreatePostModal({
         // The whole fork — atomic round create, initial scores, media attach,
         // success toasts — lives in shared-round-submit.ts (sport-cleanup
         // D-2). Throws on round-create failure, landing in the catch below.
+        // `submitSharedRound` reports only what did NOT save (some scores,
+        // some photos): a round it reported on is not posted below.
+        let partial = false;
         const groupPost = await submitSharedRound(golfValue, {
           caption,
           visibility: POST_VISIBILITY,
           mediaFiles,
           uploadMediaWithPoster: uploadedFor,
-          showError,
+          showError: (title, message) => {
+            partial = true;
+            showError(title, message);
+          },
           // Guardian "Posting as": the composer seeds the ATHLETE's identity
           // (GolfComposerSection displayProfile) — the server must agree.
           targetProfileId: activeProfile?.id ?? null,
@@ -794,6 +799,26 @@ export default function CreatePostModal({
           onPostCreated(groupPost);
         }
 
+        // An already-played round's slide POSTS it (the final preview, Nov 30
+        // 2026): the round was created finished with a draft post, and the
+        // same step the draft page's Post takes puts it out. If that fails,
+        // or part of the round did not save, it stays a draft and its page
+        // opens: nothing half-saved is ever public.
+        let published = false;
+        if (golfValue.sharedRoundDetails.alreadyPlayed && !partial && groupPost?.post_id) {
+          published = await fetch('/api/posts', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ postId: groupPost.post_id, action: 'post', onFeed: feedSwitch }),
+          }).then(res => res.ok).catch(() => false);
+          if (!published) showError('Saved as a draft', 'The round could not be posted. Post it from here.');
+        }
+        if (published) {
+          // The slide reads "Posted" for a moment, as a general post's does.
+          setPosted(true);
+          await new Promise(resolve => setTimeout(resolve, 600));
+        }
+
         closeAndReset();
 
         // Going live goes INTO the round. This decision lives HERE, at the one
@@ -802,9 +827,9 @@ export default function CreatePostModal({
         // pages mount this composer and the app header funnels most routes to
         // /athlete, whose handler never got it. router.push does not care which
         // page mounted us, so all three are fixed and a fourth cannot drift.
-        // An already-played round is a DRAFT (253): land on it to review and
-        // post — it is not on the feed until then.
-        const nextPath = afterCreatePath(groupPost);
+        // An already-played round that was posted lands on the feed with its
+        // post in view; one that stayed a draft lands on the draft's page.
+        const nextPath = afterPublishPath(groupPost, published);
         // A round in progress (or an already-played draft) exists now: the
         // resume pill and the Drafts count learn it without a reload.
         void refreshDrafts();
@@ -1019,21 +1044,22 @@ export default function CreatePostModal({
     />
   );
 
-  // The same list as one compact row: the foot of an outdoor already-played
-  // round's Scores step (Nov 28 2026). Editing and the cover stay above.
-  const roundMediaRow = (
-    <RoundMediaRow items={mediaItems} uploadOf={uploadOf} onFiles={handleFileUpload} onRemove={removeMediaFile} onVideoMeta={noteVideoMeta} />
-  );
-
   // The post's story — media and caption — as ONE block, so the golf steps
   // can host it on their last step (Oct 28 2026). Every other post type lays
   // the same two parts out on its one page, the caption with its hashtags.
+  // The feed switch rides with it (Nov 30 2026): an already-played round is
+  // posted from that step, so the one choice about the post is made there.
   const postFields = (
     <div className="flex flex-col gap-3">
       {mediaBlock}
       <CaptionPanel caption={caption} onCaption={setCaption} maxCaption={MAX_CAPTION_LENGTH} captionRef={captionRef} />
+      <div data-composer-audience="">
+        <FeedToggle on={feedSwitch} onChange={setFeedSwitch} kind={feedKind} place="in Stats" accountVisibility={account?.visibility ?? null} />
+      </div>
     </div>
   );
+  // The same media, in order, for the cover on the final preview's plate.
+  const coverItems = mediaFiles.map(file => ({ id: file.id, url: file.url, type: file.type, posterUrl: file.posterPreviewUrl ?? null, durationSeconds: file.durationSeconds ?? null }));
 
   // Every post type wears the mechanical dialect (Nov 23 2026 for a golf
   // round; Tom's General post spec, Nov 26 2026, for the rest): its own
@@ -1313,7 +1339,9 @@ export default function CreatePostModal({
               busy={isSubmitting}
               busyLabel={uploadingLine(mediaFiles.map(f => uploads.itemFor(f.id)?.progress)) ?? undefined}
               finishSlot={postFields}
-              mediaRowSlot={sportKey === 'golf' ? roundMediaRow : undefined}
+              coverItems={coverItems}
+              uploading={uploading}
+              posted={posted}
               lead={sportKey === 'golf' ? golfLead : undefined}
               onFrame={sportKey === 'golf' ? setGolfFrame : undefined}
             />

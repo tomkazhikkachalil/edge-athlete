@@ -49,10 +49,13 @@ export interface SportComposerExtraProps {
    *  (920 px: the picked course with its scorecard open). */
   lead?: ReactNode;
   onFrame?: (frame: 'narrow' | 'wide' | 'full' | 'card') => void;
-  /** The composer's media list as one compact row (Nov 28 2026): an outdoor
-   *  already-played round shows it at the foot of its Scores step. The same
-   *  files as `finishSlot`'s media block. */
-  mediaRowSlot?: ReactNode;
+  /** The final preview (Nov 30 2026): the composer's media in order (the
+   *  first is the cover on the round plate), whether a file is still
+   *  uploading (the slide waits and says so), and whether the post went out
+   *  (the slide turns green). */
+  coverItems?: ReadonlyArray<{ id: string; url: string; type: 'image' | 'video'; posterUrl?: string | null; durationSeconds?: number | null }>;
+  uploading?: boolean;
+  posted?: boolean;
 }
 
 export const SPORT_COMPOSER_EXTRAS: Partial<Record<SportKey, ComponentType<SportComposerExtraProps>>> = {

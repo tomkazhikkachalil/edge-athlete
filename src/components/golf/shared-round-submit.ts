@@ -240,7 +240,7 @@ export async function submitSharedRound<M extends { type: 'image' | 'video' }>(
       // Surface it — silently losing entered scores erodes trust. The
       // round itself is fine; scores are re-enterable from the post.
       console.error('Failed to save participant scores');
-      showError('Round created, but some scores could not be saved. You can re-enter them from the post.');
+      showError('Some scores could not be saved', sharedRoundDetails.alreadyPlayed ? 'The round is saved as a draft. Re-enter them there, then post.' : 'You can re-enter them from the round.');
     }
   }
 
@@ -251,26 +251,31 @@ export async function submitSharedRound<M extends { type: 'image' | 'video' }>(
   // also means the round->post mirror carries them onto the feed card,
   // and that endpoint re-mirrors when the round is already 'completed'
   // (which every already-played round is).
-  if (mediaFiles.length > 0) {
-    const attached = await Promise.allSettled(
-      mediaFiles.map(async file => {
-        const { url, thumbnailUrl } = await uploadMediaWithPoster(file);
-        const res = await fetch(`/api/group-posts/${groupPostId}/media`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            media_url: url,
-            media_type: file.type === 'video' ? 'video' : 'image',
-            thumbnail_url: thumbnailUrl,
-          }),
-        });
-        if (!res.ok) throw new Error('attach failed');
-      })
-    );
-    if (attached.some(r => r.status === 'rejected')) {
-      showError('Round posted, but some photos could not be attached.');
+  // One at a time, in the order shown (Nov 30 2026): the round's media is
+  // ordered by when each row was written, and the first is the post's cover.
+  // Attached side by side, the order was whichever request landed first. The
+  // uploads themselves ran from attach (the queue); this only writes rows.
+  let unattached = 0;
+  for (const file of mediaFiles) {
+    try {
+      const { url, thumbnailUrl } = await uploadMediaWithPoster(file);
+      const res = await fetch(`/api/group-posts/${groupPostId}/media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          media_url: url,
+          media_type: file.type === 'video' ? 'video' : 'image',
+          thumbnail_url: thumbnailUrl,
+        }),
+      });
+      if (!res.ok) unattached += 1;
+    } catch {
+      unattached += 1;
     }
+  }
+  if (unattached > 0) {
+    showError('Some photos could not be attached', sharedRoundDetails.alreadyPlayed ? 'The round is saved as a draft. Add them there, then post.' : undefined);
   }
 
   // No "Round is LIVE" / "Round posted" banner (Oct 15 2026): the composer
