@@ -69,7 +69,8 @@ describe('every function has its new place (the spec\'s A3)', () => {
 
 describe('the cheer rail keeps the app\'s rules', () => {
   it('the six reactions in the app\'s order, through the one hook', () => {
-    expect(rail).toContain('useCheers(contextKey)');
+    expect(stage).toContain("const cheers = useCheers(contextKey, true, { history: true });");
+    expect(stage).toContain('<CheerRail contextKey={contextKey} cheers={cheers}');
     expect(rail).toContain('CHEERS.map(c =>');
   });
   it('a round that is not live takes no cheer; a signed-out tap asks to log in; nothing stops a second tap', () => {
@@ -117,5 +118,36 @@ describe('the look', () => {
   });
   it('from 900 px, and on a phone held sideways: the stage beside the tabs', () => {
     expect(css).toMatch(/@media \(min-width: 900px\), \(max-height: 480px\) and \(orientation: landscape\) \{\s*\.live-stage-shell \{ display: grid; grid-template-columns: minmax\(0, 3fr\) minmax\(0, 2fr\);/);
+  });
+});
+
+describe('cheers in the Feed carry names; the watching count', () => {
+  const hook = code('src/hooks/useCheers.ts');
+  const watch = code('src/hooks/useRoundWatchers.ts');
+  it('one read serves the rail and the Feed; the page adds its own cheers until the list has them', () => {
+    expect(hook).toContain("if (wantsHistory) q.set('history', '1');");
+    expect(hook).toContain('return { totals, total, live, ready, floats, send, history, mine };');
+    expect(stage).toContain("cheers.mine.filter(c => !listed.has(c.id)).map(c => ({ id: c.id, cheer: c.cheer, at: c.at, by: { id: viewerId, name: 'You' } }))");
+    expect(stage).toContain('cheers: feedCheers,');
+  });
+  it('a key the viewer has used is lit: from what this page sent and from the list', () => {
+    expect(stage).toContain("cheers.history.filter(c => c.by?.id === viewerId).map(c => c.cheer)");
+    expect(rail).toContain('const mine = sent.has(c.key);');
+  });
+  it('1 to 6 send the cheers on a keyboard, never with a modifier, while typing or under a dialog', () => {
+    expect(rail).toContain("if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[1-6]$/.test(e.key)) return;");
+    expect(rail).toContain("el.closest('[role=\"dialog\"]')");
+    expect(stage).toContain('hotkeys={!quiet}');
+  });
+  it('the watching count: one key per browser, never the account id; no count when the channel is not connected', () => {
+    expect(watch).toContain('const key = watcherId(storage, () => crypto.getRandomValues(new Uint8Array(16)));');
+    expect(watch).toContain("supabase.channel(watchChannel(groupPostId), { config: { presence: { key } } })");
+    expect(watch).not.toMatch(/user\.id|userId|profile/);
+    expect(watch).toContain('else { tracked = false; setCount(null); }');
+    expect(watch).toContain('const HIDDEN_LEAVE_MS = 30_000;');
+    expect(stage).toContain('{watching !== null && watching > 0 && (');
+  });
+  it('from 900 px the round options are a menu under their key', () => {
+    expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.live-stage-sheet \{ left: auto; bottom: auto; top: var\(--options-top, 120px\); right: var\(--options-right, 24px\);/);
   });
 });

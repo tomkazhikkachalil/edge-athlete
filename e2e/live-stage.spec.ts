@@ -150,8 +150,29 @@ for (const tag of ['', ' @mobile']) {
       await expect(page.locator('[data-score-card]')).toBeVisible();
       await closeScorerIfOpen(page);
 
+      // A large screen: the arrows move the followed player, and 1 to 6 send the cheers.
+      if (!phone) {
+        await page.locator('body').click({ position: { x: 5, y: 5 } });
+        await page.keyboard.press('ArrowRight');
+        await expect(theirs).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('ArrowLeft');
+        await expect(mine).toHaveAttribute('aria-pressed', 'true');
+        await page.keyboard.press('3');
+        await expect(stage.locator('[data-cheer="flex"] [data-cheer-count]')).toHaveText('1');
+        await expect(stage.locator('[data-cheer="flex"]')).toHaveAttribute('data-cheer-sent', '');
+      }
+
       // The round options: Manage opens the full scorecard; Delete asks first; Finish asks, then the draft.
       let sheet = await openRoundOptions(page);
+      if (!phone) {
+        // …a small menu under the three dot key, not a sheet at the foot.
+        const key = (await page.locator('[data-live-options]').boundingBox())!;
+        const menu = (await sheet.boundingBox())!;
+        expect(menu.y, 'the menu opens under its key').toBeGreaterThanOrEqual(key.y + key.height);
+        expect(menu.y).toBeLessThan(key.y + key.height + 24);
+        expect(Math.abs(menu.x + menu.width - (key.x + key.width))).toBeLessThanOrEqual(2);
+        expect(menu.width).toBeLessThan(300);
+      }
       await expect(sheet.locator('[data-round-finish]')).toBeVisible();
       await expect(sheet.locator('[data-round-delete]')).toBeVisible();
       await sheet.locator('[data-round-manage]').click();
@@ -181,7 +202,7 @@ for (const tag of ['', ' @mobile']) {
 }
 
 test('live stage, a partner and a spectator: what each sees; a cheer; the round finishing while it is watched @mobile', { tag: '@mobile' }, async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const alpha = loadQaUser('user.json');
   const bravo = loadQaUser('user-b.json');
   const apiA = await apiAs('state.json');
@@ -235,6 +256,41 @@ test('live stage, a partner and a spectator: what each sees; a cheer; the round 
     await fire.click();
     await expect(fire.locator('[data-cheer-count]')).toHaveText('2');
     await expect(fan.locator('[data-cheers-total]')).toHaveText('2 cheers');
+    // The Feed says it at once, as one row: the viewer's own cheers read "You".
+    const fanCheer = fan.locator('[data-live-feed] [data-feed-item="cheer"]');
+    await expect(fanCheer).toHaveCount(1);
+    await expect(fanCheer).toContainText('You cheered ×2');
+    // Someone else's page names the sender (the app's masked name), never "You" and never a count of people.
+    const seenByPartner = partner.locator('[data-live-feed] [data-feed-item="cheer"]');
+    await expect(seenByPartner).toHaveCount(1, { timeout: 40_000 });
+    await expect(seenByPartner).toContainText('cheered ×2');
+    await expect(seenByPartner).not.toContainText('You');
+    await expect(seenByPartner).not.toContainText(/people|person/);
+    // The partner has not used that key: it is not lit on their rail, and it counts 2.
+    await expect(partner.locator('[data-cheer="fire"]')).not.toHaveAttribute('data-cheer-sent', /.*/);
+    await expect(partner.locator('[data-cheer="fire"] [data-cheer-count]')).toHaveText('2');
+
+    // Watching: the two pages open on the round, each counted once.
+    await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 40_000 });
+    await expect(partner.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 40_000 });
+    // A second tab of the same browser is the same watcher.
+    const secondTab = await fanCtx.newPage();
+    await secondTab.goto(`/live/${groupPostId}`);
+    await expect(secondTab.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 40_000 });
+    await secondTab.close();
+    // A signed-out visitor to a public round is counted too.
+    // An empty session: a new context would otherwise inherit the project's signed-in one.
+    const anonCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+    const anon = await anonCtx.newPage();
+    await anon.goto(`/live/${groupPostId}`);
+    await expect(anon.locator('[data-live-stage]')).toBeVisible({ timeout: 25_000 });
+    await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '3', { timeout: 40_000 });
+    // …and a signed-out tap on a cheer goes to log in, with the way back.
+    await anon.locator('[data-cheer="clap"]').click({ timeout: 20_000 });
+    await anon.waitForURL(/\/\?next=/, { timeout: 20_000 });
+    await anonCtx.close();
+    // A closed browser leaves when its connection is seen to be gone (the service's own heartbeat).
+    await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 120_000 });
 
     // A new score reaches the open page: the scoreboard and the feed move without a reload.
     await scoreHoles(apiA, cardRowFor(card, alpha.id), [{ hole_number: 2, strokes: 6 }]);

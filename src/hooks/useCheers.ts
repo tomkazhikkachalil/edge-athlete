@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { cheerEmoji, emptyTotals, freshEvents, type CheerFeed, type CheerKey } from '@/lib/play/cheers';
+import { cheerEmoji, emptyTotals, freshEvents, type CheerFeed, type CheerHistoryItem, type CheerKey } from '@/lib/play/cheers';
 import { shouldPoll } from '@/lib/net/online';
 
 const POLL_MS = 10_000;
@@ -28,8 +28,19 @@ const SEEN_TTL_MS = 60_000;
  * The poll carries no `since` (scale round 2, Nov 7 2026): the server
  * answers the last 30 s for every reader alike, so a public round's feed is
  * ONE CDN copy; this hook dedupes by id and forgets ids after a minute.
+ *
+ * `history` (the live stage's Feed, Dec 2026): the same poll also asks for the
+ * round's cheers as a list (`?history=1`: who sent each, where a name may
+ * show). `mine` is what THIS page sent, by the id the server gave it: a
+ * public round's history is a shared copy up to 10 s old, so the page shows
+ * its own cheers from here until the list has them.
  */
-export function useCheers(contextKey: string, enabled = true) {
+export interface SentCheer { id: string; cheer: CheerKey; at: string }
+
+export function useCheers(contextKey: string, enabled = true, options: { history?: boolean } = {}) {
+  const wantsHistory = options.history === true;
+  const [history, setHistory] = useState<CheerHistoryItem[]>([]);
+  const [mine, setMine] = useState<SentCheer[]>([]);
   const [totals, setTotals] = useState<Record<CheerKey, number>>(emptyTotals);
   const [total, setTotal] = useState(0);
   const [live, setLive] = useState(false);
@@ -53,9 +64,11 @@ export function useCheers(contextKey: string, enabled = true) {
     lastPoll.current = Date.now();
     try {
       const q = new URLSearchParams({ context: contextKey });
+      if (wantsHistory) q.set('history', '1');
       const res = await fetch(`/api/live/cheers?${q}`, { credentials: 'include' });
       if (!res.ok) return;
-      const feed = (await res.json()) as CheerFeed & { live: boolean };
+      const feed = (await res.json()) as CheerFeed & { live: boolean; history?: CheerHistoryItem[] };
+      if (wantsHistory && Array.isArray(feed.history)) setHistory(feed.history);
       setTotals(feed.totals);
       setTotal(feed.total);
       setLive(feed.live);
@@ -73,7 +86,7 @@ export function useCheers(contextKey: string, enabled = true) {
     } finally {
       inFlight.current = false;
     }
-  }, [contextKey, enabled, float]);
+  }, [contextKey, enabled, float, wantsHistory]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -110,8 +123,9 @@ export function useCheers(contextKey: string, enabled = true) {
         body: JSON.stringify({ context: contextKey, cheer }),
       });
       if (res.status === 201) {
-        const body = (await res.json()) as { id: string; totals: Record<CheerKey, number>; total: number };
+        const body = (await res.json()) as { id: string; at?: string; totals: Record<CheerKey, number>; total: number };
         seen.current.set(body.id, Date.now());
+        setMine(prev => [...prev.slice(-49), { id: body.id, cheer, at: body.at ?? new Date().toISOString() }]);
         setTotals(body.totals);
         setTotal(body.total);
         return 'ok';
@@ -127,5 +141,5 @@ export function useCheers(contextKey: string, enabled = true) {
     }
   }, [contextKey, float]);
 
-  return { totals, total, live, ready, floats, send };
+  return { totals, total, live, ready, floats, send, history, mine };
 }

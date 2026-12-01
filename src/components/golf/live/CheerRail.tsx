@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useToast } from '@/components/Toast';
-import { useCheers } from '@/hooks/useCheers';
+import type { useCheers } from '@/hooks/useCheers';
 import { CHEERS, type CheerKey } from '@/lib/play/cheers';
 
 /**
@@ -23,19 +23,20 @@ import { CHEERS, type CheerKey } from '@/lib/play/cheers';
  */
 interface CheerRailProps {
   contextKey: string;
+  /** The round's cheers: the stage's ONE read of them (the Feed shares it). */
+  cheers: Pick<ReturnType<typeof useCheers>, 'totals' | 'total' | 'live' | 'ready' | 'floats' | 'send'>;
   signedIn: boolean;
-  /** Keys the viewer is known to have sent (from the round's cheer history). */
-  sentBefore?: ReadonlySet<string>;
-  /** A cheer of the viewer's went out (the Feed shows it at once). */
-  onSent?: (key: CheerKey) => void;
+  /** Keys the viewer has sent (this page's own, and the round's cheer history). */
+  sent: ReadonlySet<string>;
   /** A signed-out tap. */
   onNeedsLogin: () => void;
+  /** A large screen: 1 to 6 send the six cheers. Off while something covers the stage. */
+  hotkeys: boolean;
 }
 
-export default function CheerRail({ contextKey, signedIn, sentBefore, onSent, onNeedsLogin }: CheerRailProps) {
-  const { totals, total, live, ready, floats, send } = useCheers(contextKey);
+export default function CheerRail({ contextKey, cheers, signedIn, sent, onNeedsLogin, hotkeys }: CheerRailProps) {
+  const { totals, total, live, ready, floats, send } = cheers;
   const { showNotice } = useToast();
-  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
   const [popped, setPopped] = useState<string | null>(null);
 
   const tap = async (key: CheerKey) => {
@@ -44,13 +45,27 @@ export default function CheerRail({ contextKey, signedIn, sentBefore, onSent, on
     setPopped(key);
     window.setTimeout(() => setPopped(p => (p === key ? null : p)), 220);
     const out = await send(key);
-    if (out === 'ok') {
-      setSent(prev => new Set(prev).add(key));
-      onSent?.(key);
-    } else if (out === 'slow_down') showNotice('Easy there', 'Cheers are cooling down — try again in a moment.');
+    if (out === 'slow_down') showNotice('Easy there', 'Cheers are cooling down — try again in a moment.');
     else if (out === 'not_live') showNotice('This round has finished', 'Cheers are for live rounds.');
     else if (out === 'error') showNotice('Your cheer did not send', 'Please try again.');
   };
+
+  // 1 to 6 (a keyboard): the six cheers, in the rail's order. Never with a
+  // modifier, while typing, or under a dialog.
+  const tapRef = useRef(tap);
+  useEffect(() => { tapRef.current = tap; });
+  useEffect(() => {
+    if (!hotkeys) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || !/^[1-6]$/.test(e.key)) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest('[role="dialog"]'))) return;
+      e.preventDefault();
+      void tapRef.current(CHEERS[Number(e.key) - 1].key);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hotkeys]);
 
   return (
     <div className="live-stage-rail absolute right-[10px] z-[3] gap-[6px]" role="group" aria-label="Cheers" data-cheers={contextKey} data-cheers-live={live ? '' : undefined}>
@@ -66,7 +81,7 @@ export default function CheerRail({ contextKey, signedIn, sentBefore, onSent, on
       )}
       <span className="sr-only" data-cheers-total>{total} {total === 1 ? 'cheer' : 'cheers'}</span>
       {ready && CHEERS.map(c => {
-        const mine = sent.has(c.key) || !!sentBefore?.has(c.key);
+        const mine = sent.has(c.key);
         return (
           <button
             key={c.key}
