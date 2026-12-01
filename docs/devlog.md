@@ -1,5 +1,15 @@
 # Development Log
 
+## December 1, 2026 (09:41) — Live notifications show the person: proven on production and at phone width
+
+**Why.** The entry of November 30, 2026 (23:01) was written before the production probe and left phone width unchecked. Tom asked for both to be closed.
+
+**Production.** #1667 merged as `c4e2e1bb` (`verify`, `smoke`, `guardrails` green); `/api/health` ok on `c4e2e1bb`; `npm run test:e2e:prod -- e2e/follow-request.spec.ts --project=desktop` 2 of 2, which includes the live case (a private account's request reaches a screen that was already open, and the row names the person).
+
+**Phone width (test only, no app change).** New `e2e/notification-live-avatar.spec.ts` (`@mobile`): the viewer's Notifications screen is open, a `new_follower` row from a private account the viewer does not follow is written by the service role and removed after, and with no reload the screen's row and the bell's row both name the person and carry the avatar at full size (48 px and 40 px), inside the viewport, with no sideways scroll. Staging: `mobile` (390 px) 1 of 1, `webkit-mobile` 1 of 1. Both screenshots were looked at: the bell's panel sits inside the screen under the header, the avatar is a full circle beside the text.
+
+**Not proven.** The QA accounts have no photo, so what was seen is the initials avatar; a real picture loading in a live row was not seen (the bell's image component is the one used across the app). The other three phone projects (android, brave-android, firefox-mobile) were not run. The muted-actor live case is still pinned by the unit test only. No real phone.
+
 ## December 1, 2026 (03:49) — The live stage: a casual round's page is a broadcast; cheers are named in its Feed; a watching count; the maintenance pass after it, every gate green
 
 **Why.** Tom's spec (`live-round-stage-spec.md`, Dec 1): the page of a round in progress was a scrolling stack of cards. It becomes a stage (the hole being played, the scores and cheers over it), a hole strip, and three tabs (Feed, Scorecard, Course), with every old function kept. Rules in the new `docs/specs/golf-live-stage.md`.
