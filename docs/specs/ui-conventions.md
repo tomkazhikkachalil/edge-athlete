@@ -255,6 +255,10 @@ Tom's spec (pasted, refined): *"Reduce visual clutter by hiding descriptive or i
 - **Pinned by** `src/lib/__tests__/section-info.test.ts` (the source: the hook, collapsed on load, no storage, the disclosure attributes, the glyph and classes, no `after:` / `focus:`; no Note box under `src/components/settings/`; nothing server-only imports it) and `e2e/section-info.spec.ts` (@mobile, Settings → Privacy: named, collapsed on load, inline between the heading and the first option, outside tap and Escape close it, a 44 px box whose corner `elementFromPoint` resolves to the button).
 - **The ledger** of every screen and block (moved, deleted or kept, with the reason) is the Oct 28 2026 devlog entry — the review deliverable Tom asked for. Program: PR 1 the component + Settings; PR 2 profile, feed cards, page h1 deletions, recorder, workouts, golf; PR 3 the org console; PR 4 the site editor and the guardian pages.
 
+### The final preview's tinted panel (Nov 30 2026)
+
+The golf final preview (`golf-round-setup.md`, Part 6) has its own panel, `.ea-mech-final-panel`: in dark, the spec's tinted panel (`--mech-tint-panel` #201f28, a violet line at 22 %, a 3 px outer rim); in light, Ink's panel and line. It is the one place a mech panel does not wear the Ink line in dark, because that spec names its values. The fold (`.ea-mech-final-fold`) is the dialect's first height animation: grid rows 0fr to 1fr at 320 ms on `--mech-ease`.
+
 ## Ink: one line colour, a hard edge (Nov 27 2026, Tom)
 
 Tom found the light theme underwhelming beside the dark one. After four rounds of real-screenshot options he chose **Ink** for light and **Dark + ink** for dark, for the whole app.
