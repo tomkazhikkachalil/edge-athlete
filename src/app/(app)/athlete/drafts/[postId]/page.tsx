@@ -17,6 +17,8 @@ import { readFeedDefault } from '@/lib/posts/feed-memory';
 import { POST_VISIBILITY } from '@/lib/posts/audience';
 import FaIcon from '@/components/FaIcon';
 import { faArrowLeft } from '@/lib/icons/fa/arrow-left';
+import SavedRoundPreview from '@/components/golf/final/SavedRoundPreview';
+import type { CompleteGolfScorecard } from '@/types/group-posts';
 
 // ── The review screen (Drafts round, Oct 2026) ───────────────────────────────
 // After Finish, before Post. The draft's own card, a notes field (the post's
@@ -25,13 +27,26 @@ import { faArrowLeft } from '@/lib/icons/fa/arrow-left';
 // as draft (back — it stays in Drafts), Delete (the results delete rule; an
 // official result refuses and says so). A round still being played shows
 // Resume and Finish instead: Finish comes first.
+//
+// Nov 30 2026: a finished GOLF round's review is the final preview (Tom's
+// spec): the round plate, each player's card, the round's media, the notes as
+// its caption, and a slide that posts it. The same preview an already-played
+// round ends on in the composer; a finished live round lands here, so this is
+// where it gets one. Back and Keep as draft keep it; Delete is unchanged.
+// Every other draft, and a round still being played, look as before.
 
 type CardPost = ComponentProps<typeof PostCard>['post'];
 type ReviewPost = CardPost & {
   status?: string;
   group_post_id?: string | null;
-  group_scorecard?: { group_post: { id: string; status: string | null } } | null;
+  group_scorecard?: (Partial<CompleteGolfScorecard> & { group_post: { id: string; status: string | null } }) | null;
 };
+
+/** The saved round, when the draft is a golf round with its scorecard. */
+function golfRoundOf(post: ReviewPost | null): CompleteGolfScorecard | null {
+  const card = post?.group_scorecard;
+  return card?.golf_data && Array.isArray(card.participants) ? (card as CompleteGolfScorecard) : null;
+}
 
 const SAVE_AFTER_MS = 800;
 const field = 'w-full rounded-lg border border-border bg-surface px-3 py-2 text-base text-primary placeholder:text-muted';
@@ -51,6 +66,7 @@ export default function DraftReviewPage() {
   const [onFeed, setOnFeed] = useState(() => readFeedDefault('sport'));
   const [saved, setSaved] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [busy, setBusy] = useState<'post' | 'delete' | 'finish' | null>(null);
+  const [posted, setPosted] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const savedRef = useRef<{ caption: string; visibility: string }>({ caption: '', visibility: 'public' });
@@ -85,6 +101,19 @@ export default function DraftReviewPage() {
     };
   }, [user, postId, reloadKey]);
   const load = useCallback(() => setReloadKey(k => k + 1), []);
+  // The round's media changed: read the post again WITHOUT touching the notes
+  // being typed (the loader above resets them from the server).
+  const refreshPost = useCallback(async () => {
+    if (!postId) return;
+    try {
+      const res = await fetch(`/api/posts?postId=${encodeURIComponent(postId)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const body = (await res.json()) as { post: ReviewPost };
+      setPost(body.post);
+    } catch {
+      /* the next change reads it again */
+    }
+  }, [postId]);
 
   // Autosave: the draft keeps what you typed, whether you post, back out or
   // close the app. One PUT per pause in typing; the final one awaited by Post.
@@ -130,6 +159,9 @@ export default function DraftReviewPage() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { showError('Could not post it', typeof body.error === 'string' ? body.error : 'Please try again.'); return; }
       void refreshDrafts();
+      // The slide reads "Posted" for a moment (a golf round's preview).
+      setPosted(true);
+      await new Promise(resolve => setTimeout(resolve, 600));
       router.replace(`/feed?post=${postId}`);
     } finally {
       setBusy(null);
@@ -172,7 +204,7 @@ export default function DraftReviewPage() {
     }
   };
 
-  const shell = (children: React.ReactNode) => (
+  const shell = (children: React.ReactNode, wide = false) => (
     <div className="min-h-screen bg-canvas" data-draft-review="">
       <AppHeader showSearch={false} />
       <div className="bg-surface border-b border-border">
@@ -186,7 +218,7 @@ export default function DraftReviewPage() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-        <div className="max-w-2xl mx-auto space-y-6">{children}</div>
+        <div className={`${wide ? 'max-w-[960px]' : 'max-w-2xl'} mx-auto space-y-6`}>{children}</div>
       </div>
     </div>
   );
@@ -220,6 +252,54 @@ export default function DraftReviewPage() {
         <h2 className="text-xl font-semibold text-primary mb-2">Already posted</h2>
         <Link href={`/feed?post=${post.id}`} className="inline-block mt-2 px-6 py-2 bg-brand text-white rounded-lg hover:bg-brand-hover">See the post</Link>
       </div>,
+    );
+  }
+
+  const golfRound = roundInProgress ? null : golfRoundOf(post);
+  if (golfRound) {
+    return shell(
+      <>
+        <SavedRoundPreview
+          round={golfRound}
+          canEdit={isOwner}
+          caption={caption}
+          onCaption={next => { setCaption(next); setSaved('idle'); scheduleSave({ caption: next, visibility }); }}
+          maxCaption={2000}
+          captionNote={
+            <p className="mt-1 text-xs text-[color:var(--mech-text-soft)]" data-draft-saved={saved}>
+              {saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved' : saved === 'failed' ? 'Not saved — check your connection' : 'Saved as you type'}
+            </p>
+          }
+          feedSwitch={<FeedToggle on={onFeed} onChange={setOnFeed} kind="sport" place="in Stats" disabled={busy !== null} />}
+          secondary={
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => void handleKeep()} disabled={busy !== null} className="ea-mech-btn min-h-[44px] rounded-lg px-3 text-[13px] font-semibold text-[color:var(--mech-accent-light)] disabled:opacity-50" data-draft-keep="">
+                Keep as draft
+              </button>
+              {isOwner && (
+                <button type="button" onClick={() => setConfirmDelete(true)} disabled={busy !== null} className="ea-mech-btn ml-auto min-h-[44px] rounded-lg px-3 text-[13px] font-semibold text-[color:var(--mech-bad-text)] disabled:opacity-50" data-draft-delete="">
+                  {busy === 'delete' ? 'Deleting…' : 'Delete'}
+                </button>
+              )}
+            </div>
+          }
+          onChanged={() => void refreshPost()}
+          onBack={() => void handleKeep()}
+          onPost={() => void handlePost()}
+          posting={busy === 'post'}
+          posted={posted}
+          disabled={busy !== null && busy !== 'post'}
+        />
+        <ConfirmModal
+          isOpen={confirmDelete}
+          title={COPY.FORMS.DELETE_RESULT_TITLE}
+          message={COPY.FORMS.DELETE_RESULT_CONFIRM}
+          confirmText={COPY.FORMS.DELETE_RESULT_ACTION}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setConfirmDelete(false)}
+        />
+      </>,
+      true,
     );
   }
 

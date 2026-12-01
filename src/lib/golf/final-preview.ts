@@ -63,7 +63,9 @@ function courseWithinClub(course: CourseNaming, club: string): string {
   if (!name || same(name, club)) return '';
   if (name.toLowerCase().startsWith(club.toLowerCase())) {
     const rest = name.slice(club.length).replace(/^[\s,:\-–—·|]+/, '').trim();
-    return same(rest, club) ? '' : rest;
+    // A two-nine combination is saved as "Club (Front & Back)".
+    const inner = /^\((.+)\)$/.exec(rest)?.[1].trim() ?? rest;
+    return same(inner, club) ? '' : inner;
   }
   return name;
 }

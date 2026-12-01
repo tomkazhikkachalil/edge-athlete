@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { golfWindBandFromMph } from '@/lib/weather/weather';
+import { roundMediaOrder } from './round-media-order';
 import { enqueueForPostMedia, MEDIA_JOB_PLAN_COLUMNS } from '@/lib/media/enqueue-server';
 import type { MediaRowForPlan } from '@/lib/media/media-jobs';
 import { isActiveParticipant } from './round-status';
@@ -79,26 +80,6 @@ export interface PostMediaRow {
   media_type: string;
   display_order: number;
   thumbnail_url: string | null;
-}
-
-/**
- * THE order a round's media takes on its post: round media (no segment) leads,
- * then the holes in play order, then capture time. The first item is the
- * post's cover, so the final preview sorts a saved round's media with this
- * same comparator.
- *
- * Event-level media (NULL) sorts to 0 so it LEADS the carousel: the round
- * shot, then the round as it was played. Deliberately the opposite of the
- * detail view's grouping, which puts "Round" last after the segments.
- */
-export function roundMediaOrder(
-  a: { segment_number?: number | null; created_at?: string | null },
-  b: { segment_number?: number | null; created_at?: string | null },
-): number {
-  const ah = a.segment_number ?? 0;
-  const bh = b.segment_number ?? 0;
-  if (ah !== bh) return ah - bh;
-  return (a.created_at ?? '').localeCompare(b.created_at ?? '');
 }
 
 /**

@@ -120,3 +120,52 @@ describe('the look lives in tokens, in both themes', () => {
     expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.ea-mech-final \{ grid-template-columns: 440px minmax\(0, 1fr\);/);
   });
 });
+
+describe('a finished live round gets the same preview on its draft page', () => {
+  const page = code('src/app/(app)/athlete/drafts/[postId]/page.tsx');
+  const saved = code('src/components/golf/final/SavedRoundPreview.tsx');
+  it('a finished golf round\'s review is the saved-round preview; a round in progress and other drafts are as before', () => {
+    expect(page).toContain('const golfRound = roundInProgress ? null : golfRoundOf(post);');
+    expect(page).toMatch(/if \(golfRound\) \{\s*return shell\(\s*<>\s*<SavedRoundPreview/);
+    expect(page).toContain('<PostCard post={post} currentUserId={user.id} showActions={false} inReview />');
+    expect(page).toContain('data-draft-in-progress=""');
+  });
+  it('it is the ONE preview, fed from the saved round', () => {
+    expect(saved).toContain('finalPreviewModel(savedRoundPreviewInput(round, { units: sys, logoUrl: logo }))');
+    expect(saved).toMatch(/<GolfFinalPreview\s+model=\{model\}\s+cover=\{saved\}/);
+    // The date is the day it was played, and there is no step to go back to.
+    const props = saved.slice(saved.indexOf('<GolfFinalPreview'), saved.indexOf('story={'));
+    expect(props).not.toMatch(/\bdate=\{/);
+    expect(props).not.toContain('onEdit=');
+  });
+  it('Keep as draft and Delete stay; Back keeps the draft; the slide posts', () => {
+    expect(page).toContain('data-draft-keep=""');
+    expect(page).toContain('data-draft-delete=""');
+    expect(page).toContain('onBack={() => void handleKeep()}');
+    expect(page).toContain('onPost={() => void handlePost()}');
+    expect(saved).toContain('ariaLabel="Slide to post"');
+    expect(saved).toContain('disabled={!canEdit || uploading || disabled || removing !== null}');
+  });
+  it('a changed round is read again without resetting the notes being typed', () => {
+    const refresh = page.slice(page.indexOf('const refreshPost = useCallback'), page.indexOf('// Autosave'));
+    expect(refresh).toContain('setPost(body.post);');
+    expect(refresh).not.toContain('setCaption');
+  });
+  it('a saved round\'s media is added and removed, never arranged; a remove is asked first', () => {
+    expect(saved).toContain('arrange={false}');
+    expect(saved).toContain("if (!locked && !id.startsWith('pending-')) setAskRemove(id);");
+    expect(saved).toContain('This cannot be undone.');
+    const media = code('src/components/composer/MediaSection.tsx');
+    expect(media).toContain('arrange = true }: MediaSectionProps');
+    expect(media).toContain('{selected && arrange && (');
+  });
+  it('the order rule is a pure file both sides read (the client never imports the server mirror)', () => {
+    expect(code('src/lib/golf/round-media-order.ts')).not.toMatch(/^import /m);
+    expect(code('src/lib/golf/round-mirror.ts')).toContain("import { roundMediaOrder } from './round-media-order';");
+    expect(code('src/lib/golf/final-preview-saved.ts')).not.toContain('round-mirror');
+    expect(saved).not.toContain('round-mirror');
+  });
+  it('the foot is pinned above the phone tab bar', () => {
+    expect(css).toMatch(/\.ea-mech-final-foot \{ position: sticky; bottom: var\(--ea-tabbar-h, 0px\);/);
+  });
+});
