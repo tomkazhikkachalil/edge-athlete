@@ -67,3 +67,38 @@ describe('Cheers: a public round is one CDN copy', () => {
     expect(m).toMatch(/VALUES \(275, '275_live_cheer_totals\.sql'\)/);
   });
 });
+
+// The live stage's Feed (Dec 2026, Tom): a casual round's cheers show who
+// sent them. The default read is unchanged; `?history=1` adds the list.
+describe('Cheers: the history carries masked names, on a casual round, for cheers sent since names began', () => {
+  const server = read('src/lib/play/cheers-server.ts');
+  const route = read('src/app/api/live/cheers/route.ts');
+  const rules = read('src/lib/play/cheers.ts');
+  it('the history is capped and read newest first; the totals stay the RPC\'s', () => {
+    expect(rules).toContain('export const CHEER_HISTORY_CAP = 100;');
+    const history = server.slice(server.indexOf('export async function readCheerHistory'), server.indexOf('export async function addCheer'));
+    expect(history).toContain(".order('created_at', { ascending: false })");
+    expect(history).toContain('.limit(CHEER_HISTORY_CAP)');
+    expect(history).not.toContain('live_cheer_totals');
+  });
+  it('a name is the masked one, and only an id and that name leave', () => {
+    const history = server.slice(server.indexOf('export async function readCheerHistory'), server.indexOf('export async function addCheer'));
+    expect(history).toContain('names.set(p.id, publicDisplayName(p))');
+    expect(history).toContain("by: name ? { id: r.profile_id, name } : null");
+    // The masking fields are read, never returned.
+    expect(history).toMatch(/\.select\('id, first_name, last_name, full_name, email, visibility, supervision_state, departed_at'\)/);
+    expect(history).not.toMatch(/avatar_url|handle/);
+  });
+  it('the gate names casual golf rounds only; a stat event\'s round never', () => {
+    expect(server).toContain('named: !g.sport_event_round_id');
+    expect(server).toContain('publicView, named: false };');
+    expect(server).toContain('cheerIsNamed(ctx.kind, named, r.created_at)');
+  });
+  it('`history` is the one new parameter; the default payload and the header split are as before', () => {
+    expect(route).toContain("request.nextUrl.searchParams.get('history') === '1'");
+    expect(route).toContain('wantsHistory ? readCheerHistory(admin, context, gate.named) : Promise.resolve(null)');
+    expect(route).toContain("...(history ? { history } : {})");
+    expect(route).toContain('headers: gate.publicView ? PUBLIC_ROUND : PRIVATE');
+    expect((route.match(/searchParams\.get\(/g) ?? []).length).toBe(2);
+  });
+});

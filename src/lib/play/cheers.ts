@@ -47,6 +47,34 @@ export interface CheerFeed {
   now: string;
 }
 
+// ── Cheers with a name (the live stage, Dec 2026) ────────────────────────────
+// Tom, Dec 1 2026: a casual round's Feed says who cheered ("Sam cheered ×3").
+// Until then a cheer was anonymous, so a cheer sent BEFORE `CHEER_NAMES_SINCE`
+// never gets a name: its sender was told nothing would show. A stat event's
+// round stays anonymous. The name is the app's masked one (cheers-server).
+
+/** Cheers sent from this moment on a casual round carry their sender's name. */
+export const CHEER_NAMES_SINCE = '2026-12-02T12:00:00Z';
+
+/** How many cheers the history carries (newest first). The totals are exact whatever this is. */
+export const CHEER_HISTORY_CAP = 100;
+
+export interface CheerHistoryItem {
+  id: string;
+  cheer: CheerKey;
+  at: string;
+  /** Who sent it; null for a cheer sent while cheers were anonymous, and on a stat event's round. */
+  by: { id: string; name: string } | null;
+}
+
+/** Whether a cheer of this context, sent at this time, may show its sender. */
+export function cheerIsNamed(kind: CheerContextKind, casualRound: boolean, at: string, since: string = CHEER_NAMES_SINCE): boolean {
+  if (kind !== 'group_post' || !casualRound) return false;
+  const t = Date.parse(at);
+  const from = Date.parse(since);
+  return Number.isFinite(t) && Number.isFinite(from) && t >= from;
+}
+
 export function emptyTotals(): Record<CheerKey, number> {
   return { fire: 0, clap: 0, flex: 0, target: 0, hands: 0, wow: 0 };
 }
