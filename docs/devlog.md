@@ -1,5 +1,23 @@
 # Development Log
 
+## November 30, 2026 (23:01) — Live notifications show the person: the avatar no longer waits for a reload
+
+**Why.** Tom: in the bell, a notification showed without the person's picture; a reload fixed it.
+
+**What was found.** The list read (`GET /api/notifications`, migration 284) carries each row's actor and was correct. A row that arrives LIVE is bare (`actor_id` only), and the provider then read `profiles` from the browser, under the viewer's RLS. `profiles_select_policy` (271) answers only for own, public, departed, guardian-linked or already-followed profiles, so for a private account the read came back empty: the row had no actor, and the bell drew the type icon and "Someone …" until the next full read.
+
+**What changed (zero DDL).**
+- `GET /api/notifications/[id]` (new method on the existing route): the owner's row with the list read's actor keys, `private, no-store`; a muted or blocked actor answers `{ hidden: true }`.
+- `src/lib/notifications.tsx`: the live handler asks that route; the browser read of `profiles` is gone. The rule is `resolveLiveRow` (`src/lib/notification-live.ts`, zero imports): hidden → no row (until now a muted or blocked person's live row still appeared until a reload); an answer → that row; no answer → the raw row.
+- The Notifications screen renders the actor through the shared `AvatarImage` (it used a raw `next/image` with no host guard and no fallback, which breaks on a Google sign-in photo); the bell's avatar gains `flex-shrink-0`.
+- Spec: `docs/specs/install-and-push.md`, "A live row takes its actor from the server".
+
+**Proof.**
+- `e2e/follow-request.spec.ts` now opens the recipient's Notifications screen BEFORE the request is sent, so the row can only arrive live. On staging, desktop project: with the provider change stashed it FAILS (the row never reads "Edge Alpha wants to become your fan"); with it, 2 of 2 pass.
+- `npm run verify` exit 0 (7,286 tests); guardrails exit 0; blocklists clean; `check:schema` and `check:schema:prod` pass.
+
+**Not proven.** Run on the desktop project only: the spec is not `@mobile`, and no phone-width screenshot was taken (the avatar's size and place are unchanged: 40 px in the bell, 48 px on the screen). The muted-actor live case is pinned by the unit test, not by an e2e. Whether the accounts in Tom's own case were private was not checked; the fix does not depend on it. `npm audit --omit=dev` reports 4 MODERATE advisories (glob GHSA-qxr8-q827-836c through the Sentry build plugins), below the gate's high+ line and not from this change. Left as they are: the same unguarded raw avatar `<Image>` in `CommentSection`, `FollowersModal`, `MentionSuggestions`; a phone notification shows the app icon only.
+
 ## November 30, 2026 (21:29) — The golf final preview: every round ends on one preview, and its slide posts; live on production, every gate green
 
 **Why.** Tom's spec (`golf-final-preview-spec.md`, Nov 30): the last screen before a golf round is posted was a table of rows, a media block, a caption and a Create Post button. It becomes a preview (a round plate with a cover, a card per player with scorecard and stats, media, caption, a slide to post), the same one for every golf round.

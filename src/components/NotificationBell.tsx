@@ -143,6 +143,7 @@ export default function NotificationBell() {
                             notification.actor.full_name
                           )}
                           size={40}
+                          className="flex-shrink-0"
                           fallbackInitials={getInitials(
                             formatDisplayName(
                               notification.actor.first_name,
