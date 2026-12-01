@@ -1,5 +1,33 @@
 # Development Log
 
+## November 30, 2026 (21:29) — The golf final preview: every round ends on one preview, and its slide posts; live on production, every gate green
+
+**Why.** Tom's spec (`golf-final-preview-spec.md`, Nov 30): the last screen before a golf round is posted was a table of rows, a media block, a caption and a Create Post button. It becomes a preview (a round plate with a cover, a card per player with scorecard and stats, media, caption, a slide to post), the same one for every golf round.
+
+**What was found first.** Only an already-played round reached that screen. A finished LIVE round never returns to the composer: it lands on `/athlete/drafts/[postId]`. And Create Post did not post: it saved a draft and opened that page. Tom's four decisions (Nov 30): the slide saves AND posts; for a golf round the draft page becomes the preview (Keep as draft and Delete stay, small); dark as specified plus the light twin; media editing and reorder stay.
+
+**What changed (zero DDL).** Full rules in `docs/specs/golf-round-setup.md`, Part 6.
+- #1662 `cfce5fb8`: `src/lib/golf/final-preview.ts`, the one view-model (course named once, the round's nines, Thru N, stats over the holes played, one unit system). `GROUP_SCORECARD_SELECT` reads the round's conditions and the course's club naming.
+- #1663 `f55213bf`: `src/components/golf/final/` and the composer. An already-played round's last step is the preview; its slide saves the round and posts it, landing on the feed; a round that is saved but not posted (the post call failed, or part of it did not save) stays a draft and its page opens. Media rows are written one at a time, in the order shown. The round media row on the Scores step is removed (R6). The live Start step is unchanged. "Publish in one go" was planned as its own pull request and was folded in here, so production never showed a slide labelled "Slide to post" that only saved a draft.
+- #1664 `eb704af0`: the draft page of a finished golf round is the same preview, from the saved round (`final-preview-saved.ts`, `SavedRoundPreview`). Media is added and removed on the round itself; the notes are the caption; the slide is the page's Post.
+
+**Not as the spec words it.**
+- "Dark theme only": the light twin exists (Tom's decision).
+- On a SAVED round the date is not editable (the save route neither checks a new date nor re-dates the profile's copy), there is no Edit link (no step to return to), and media is added and removed but not reordered or edited (no route for an order).
+- In the composer a round's size is derived from the holes scored, so front-nine holes only is a 9-hole round and shows one nine. "An empty nine on an 18-hole round" is seen on a saved live round.
+- The media thumbnails are the shared `MediaSection`'s: 64 px with an index badge and an info key, not the spec's 56 px.
+- The players column on a large screen has its own scroll by a height limit; on a short window the dialog scrolls as well.
+- The Conditions step still words the wind in mph for a metric user; the preview says km/h.
+- Kept though the spec does not draw them: the feed switch, Keep as draft and Delete on the draft page, the media editor keys. Gone: the handicap index, the "Your round" info sentence, "Not set" rows.
+
+**Proof.**
+- Gates: `npm run verify` exit 0 on each pull request (7,235, 7,257 and 7,278 tests); `npm audit --omit=dev` 0; guardrails exit 0; blocklists clean; `check:schema` and `check:schema:prod` pass.
+- Staging, paced, one project at a time, all six projects (desktop, mobile, webkit-mobile, android, brave-android, firefox-mobile). For #1663, three areas each (already-played + fit; the live Start step specs, unchanged and passing; composers, drafts and the live card): 17 of 18 runs exit 0. The one failure, `composer-upload` on brave-android, was a photo upload to staging that failed before the test's own assertions, in the untouched general composer; the spec passed 3 of 3 on rerun. For #1664, two areas each: 12 of 12 runs exit 0, no failure, no flake.
+- Production, one project at a time. #1662 on `cfce5fb8`: desktop 4/4. #1663 on `f55213bf`: `golf-already-played`, `golf-part2`, `golf-quick-entry`, `golf-fit` desktop 20/20, mobile 14/14. #1664 on `eb704af0`: `drafts`, `golf-already-played`, `round-lifecycle`, `live-score-card` desktop 9/9, mobile 8/8, webkit-mobile 8/8. `/api/health` ok on `eb704af0`.
+- Screenshots checked at phone and desktop size, composer in both themes, the draft page in dark.
+
+**Not proven.** The look against Tom's mockup (only the written spec was at hand); the slide, the cover's swipe and the date picker on a real phone (every browser here is an emulator on a Mac). At about 1280 px wide the Messages pill covers the last 10 px of the slide's track on the draft page.
+
 ## November 28, 2026 (18:48) — Media on a real iPhone: all three parts on production, every gate green; the phone itself is still unmeasured
 
 **Live.** #1658 `c80d7859` (the live card and the round media row), #1659 `d347f6ad` (deadlines, release, first frame, failure reports), #1660 `f61a07cd` (the diagnostics page's pipeline check). `/api/health` ok on `f61a07cd`.

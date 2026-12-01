@@ -8,7 +8,7 @@ The data underneath (hole lines, greens, elevation, "plays like", the one positi
 
 1. **Each penalty stores its own strokes** (migration 320). Never added to the score.
 2. **The tee control stays a viewer.** It lists each tee's yards and rating for the hole; it changes and saves nothing. The tee in play is the one chosen at setup.
-3. **"Finish round" on the last hole saves and closes**, as Done did. The round still ends when every card is full, or by the owner's own Finish round button (with its confirmation).
+3. **"Finish round" on the last hole saves and closes**, as Done did. The round still ends when every card is full, or by the owner's own Finish round button (with its confirmation). When the round is finished its creator lands on the draft page, which is the final preview for a golf round since Nov 30 2026 (`golf-round-setup.md`, Part 6).
 
 ## What did not change
 
