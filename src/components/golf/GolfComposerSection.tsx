@@ -29,11 +29,14 @@ import { formatKm, nearbyOffer, NEAR_RADIUS_KM } from '@/lib/golf/near-me';
 import { UUID_RE as UUID_SHAPE } from '@/lib/uuid';
 import { useAuth } from '@/lib/auth';
 import { hasAnyEnteredScore, resizePlayerScores, withoutEnteredScores } from '@/lib/golf/score-entry';
-import { fixedPutts, mergeCardSave, playedCard, playedCardLine, playedDateLabel, withPuttingRule } from '@/lib/golf/played-scores';
+import { fixedPutts, mergeCardSave, playedCard, playedCardLine, withPuttingRule } from '@/lib/golf/played-scores';
+import { finalPreviewModel } from '@/lib/golf/final-preview';
+import { deriveRecordedRound } from '@/lib/golf/derive-round';
+import GolfFinalPreview from '@/components/golf/final/GolfFinalPreview';
 import { patchPlayedHole } from '@/lib/golf/played-entry';
 import PlayedScoresStep from '@/components/golf/round-steps/played/PlayedScoresStep';
 import { localDayKey } from '@/lib/calendar/grid';
-import { courseTeeOptions, teeLabel, FALLBACK_TEES, roundTeeKeys, ratingEntryNeeded } from '@/lib/golf/tees';
+import { courseTeeOptions, teeDotColour, teeLabel, FALLBACK_TEES, roundTeeKeys, ratingEntryNeeded } from '@/lib/golf/tees';
 import { DEFAULT_PUTTING_MODE, GIMME_DEFAULT, clampGimmeFeet, puttingInfoLine, puttingModeOr, puttingSummary, type PuttingMode, type PuttingRule as PuttingRuleValue } from '@/lib/golf/putting-rule';
 import { useDebouncedCallback } from '@/hooks/useDebouncedCallback';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
@@ -71,6 +74,7 @@ import ScoresStep from '@/components/golf/round-steps/ScoresStep';
 import ScoreEntryModal from '@/components/golf/ScoreEntryModal';
 import StartStep, { type StartRow } from '@/components/golf/round-steps/StartStep';
 import SlideToConfirm from '@/components/mech/SlideToConfirm';
+import { slideWords } from '@/lib/posts/composer-rules';
 import {
   FIRST_ROUND_STEP,
   conditionsLine,
@@ -90,7 +94,6 @@ import { faGlobe } from '@/lib/icons/fa/globe';
 import { faLocationCrosshairs } from '@/lib/icons/fa/location-crosshairs';
 import { faLocationDot } from '@/lib/icons/fa/location-dot';
 import { faMagnifyingGlass } from '@/lib/icons/fa/magnifying-glass';
-import { faPaperPlane } from '@/lib/icons/fa/paper-plane';
 import { faPenToSquare } from '@/lib/icons/fa/pen-to-square';
 import { faSpinner } from '@/lib/icons/fa/spinner';
 
@@ -287,7 +290,9 @@ export default function GolfComposerSection({
   busy = false,
   busyLabel,
   finishSlot,
-  mediaRowSlot,
+  coverItems,
+  uploading = false,
+  posted = false,
   lead,
   onFrame,
 }: SportComposerExtraProps) {
@@ -1004,7 +1009,7 @@ export default function GolfComposerSection({
   }, [active, currentStep.id, composingAsSelf]);
 
   // The composer's dialog follows the step (480 → 760 px on a desktop).
-  const frame = roundFrame(currentStep.id, courseShown, coursePanel === 'scorecard', scoresOnStep);
+  const frame = roundFrame(currentStep.id, courseShown, coursePanel === 'scorecard', scoresOnStep, sharedRoundDetails.alreadyPlayed);
   useEffect(() => {
     if (active) onFrame?.(frame);
   }, [active, frame, onFrame]);
@@ -1164,7 +1169,6 @@ export default function GolfComposerSection({
   // the label: "Round" was "Round type" until the part 2 spec (Nov 24 2026).
   const summaryRows: StartRow[] = [
     { key: 'course', label: 'Course', value: sharedRoundDetails.courseName.trim() || null },
-    ...(sharedRoundDetails.alreadyPlayed ? [{ key: 'date', label: 'Date', value: sharedRoundDetails.date ? playedDateLabel(sharedRoundDetails.date) : null }] : []),
     { key: 'round-type', label: 'Round', value: indoor ? 'Indoor' : 'Outdoor' },
     { key: 'format', label: 'Format', value: gameFormatLabel(sharedRoundDetails.gameFormat) },
     { key: 'tee', label: 'Tee', value: teeInPlay },
@@ -1217,6 +1221,55 @@ export default function GolfComposerSection({
     : null;
   const scoringRow = scoring ? scoreRows.find(r => r.id === scoring.playerId) ?? null : null;
 
+  // ── The final preview (Nov 30 2026): an already-played round's last step ──
+  // The round as it will be sent: its size is derived from the holes scored
+  // (a front nine alone is a 9-hole round), and an Auto 2 round's putts are
+  // the rule's.
+  const previewLogo = selectedCourse ? logoUrl(websiteDomain(selectedCourse.website) ?? undefined, 36) : null;
+  const previewModel = (() => {
+    if (!sharedRoundDetails.alreadyPlayed || currentStep.id !== 'finish') return null;
+    const derived = deriveRecordedRound(playerScores, sharedRoundDetails.holesPlayed);
+    const holeNumbers = Array.from({ length: derived.endHole - derived.startHole + 1 }, (_, i) => derived.startHole + i);
+    const wholeCard = holeNumbers.length === sharedRoundDetails.holesPlayed;
+    const yardages = holeNumbers.map(hole => cardHoleData?.find(h => h.hole === hole)?.yardage);
+    const summedYards = yardages.every(y => typeof y === 'number' && y > 0) ? yardages.reduce((sum: number, y) => sum + (y as number), 0) : null;
+    const ruled = withPuttingRule(playerScores, fixedPutts(playedRule));
+    const rating = Number(sharedRoundDetails.courseRating);
+    const slope = Number(sharedRoundDetails.slopeRating);
+    const tempF = sharedRoundDetails.temperature.trim() === '' ? NaN : Number(sharedRoundDetails.temperature);
+    return finalPreviewModel({
+      course: {
+        name: sharedRoundDetails.courseName.trim() || selectedCourse?.name || '',
+        clubName: selectedCourse?.clubName ?? null,
+        // A two-nine combination is named by the round, not by one section.
+        sectionName: sharedRoundDetails.courseComposition ? null : selectedCourse?.sectionName ?? null,
+        city: selectedCourse?.city ?? null,
+        region: selectedCourse?.state ?? null,
+        country: selectedCourse?.country ?? null,
+        logoUrl: previewLogo,
+      },
+      indoor,
+      formatLabel: gameFormatLabel(sharedRoundDetails.gameFormat),
+      par: wholeCard ? courseFacts.par : null,
+      date: sharedRoundDetails.date,
+      tee: sharedRoundDetails.teeColor
+        ? {
+            name: teeLabel(sharedRoundDetails.teeColor),
+            colour: teeDotColour(sharedRoundDetails.teeColor),
+            yards: summedYards ?? (wholeCard ? teeYards : null),
+            rating: sharedRoundDetails.courseRating.trim() !== '' && Number.isFinite(rating) && rating > 0 ? rating : null,
+            slope: sharedRoundDetails.slopeRating.trim() !== '' && Number.isFinite(slope) && slope > 0 ? slope : null,
+          }
+        : null,
+      conditions: indoor ? null : { weather: sharedRoundDetails.weather, tempF: Number.isFinite(tempF) ? tempF : null, windBand: sharedRoundDetails.wind },
+      putting: playedRule ? { mode: playedRule.mode, gimmeFeet: clampGimmeFeet(sharedRoundDetails.gimmeFeet) } : null,
+      units: unitSys,
+      holeNumbers,
+      parOf: parOfHole,
+      players: roundPlayers.map(p => ({ id: p.id, name: p.name, avatarUrl: p.avatar_url ?? null, holes: ruled.find(r => r.participant_id === p.id)?.hole_scores ?? [] })),
+    });
+  })();
+
   return (
     <>
       {active && (
@@ -1225,19 +1278,9 @@ export default function GolfComposerSection({
           steps={steps}
           index={stepIndex}
           onIndex={i => setStepId(steps[i]?.id ?? FIRST_ROUND_STEP)}
-          finishLabel={
-            sharedRoundDetails.alreadyPlayed ? (
-              <>
-                <FaIcon icon={faPaperPlane} className="mr-2" />
-                {roundFinishLabel(true)}
-              </>
-            ) : (
-              <>
-                <span className="inline-block w-2 h-2 bg-surface rounded-full mr-2 animate-pulse align-middle"></span>
-                {roundFinishLabel(false)}
-              </>
-            )
-          }
+          // Both finishes are slides (`finishControl` below); the label is
+          // the frame's fallback and is not drawn.
+          finishLabel={roundFinishLabel(sharedRoundDetails.alreadyPlayed)}
           finishTone={sharedRoundDetails.alreadyPlayed ? 'brand' : 'live'}
           onFinish={() => onFinish?.()}
           busy={busy}
@@ -1248,7 +1291,8 @@ export default function GolfComposerSection({
           refusal={currentStep.id === 'scores' && scoresOnStep ? undefined : refusal ?? undefined}
           // Go Live is a slide, not a tap (Nov 24 2026): the last step of a
           // LIVE round hands the frame its own finish control. An
-          // already-played round keeps the Create Post button.
+          // already-played round's is the slide to post (Nov 30 2026, the
+          // final preview): it waits while a file uploads and says so.
           finishControl={!sharedRoundDetails.alreadyPlayed ? (
             <SlideToConfirm
               label={roundFinishLabel(false)}
@@ -1258,7 +1302,20 @@ export default function GolfComposerSection({
               disabled={refusal !== null}
               busy={busy}
             />
-          ) : undefined}
+          ) : (
+            <SlideToConfirm
+              tone="post"
+              label={slideWords({ uploading, posting: false, posted: false })}
+              busyLabel="Posting"
+              doneLabel="Posted"
+              ariaLabel="Slide to post"
+              onConfirm={() => onFinish?.()}
+              disabled={refusal !== null || uploading}
+              busy={busy}
+              done={posted}
+            />
+          )}
+          finishControlTone={sharedRoundDetails.alreadyPlayed ? 'post' : 'live'}
           // The mechanical dialect (Nov 23 2026): the composer wears the
           // `.ea-mech` scope while golf is the post type and hands over its
           // sport row; the frame fills the dialog, so the footer sits at
@@ -1761,7 +1818,6 @@ export default function GolfComposerSection({
               })}
               teeKey={sharedRoundDetails.teeColor || null}
               onPatch={(playerId, hole, patch) => setPlayerScores(prev => patchPlayedHole(prev, playerId, hole, patch))}
-              media={mediaRowSlot}
             />
           )}
 
@@ -1773,20 +1829,26 @@ export default function GolfComposerSection({
             />
           )}
 
-          {currentStep.id === 'finish' && (
-            <StartStep
-              alreadyPlayed={sharedRoundDetails.alreadyPlayed}
-              rows={summaryRows}
-              players={roundPlayers}
-              handicaps={handicaps}
-              scores={sharedRoundDetails.alreadyPlayed
-                ? Object.fromEntries(scoreRows.map(r => [r.id, playedCardLine(r.card, sharedRoundDetails.holesPlayed)]))
-                : undefined}
-            >
-              {/* The story: caption + media belong to an already-played
-                  round's post (a live round tells its story at the finish). */}
-              {sharedRoundDetails.alreadyPlayed ? finishSlot : null}
-            </StartStep>
+          {/* A live round's last step says what is about to start. An
+              already-played round's is the final preview (Nov 30 2026): the
+              round plate, each player's card, then the composer's media and
+              caption (`finishSlot`), which stay the composer's own. */}
+          {currentStep.id === 'finish' && !sharedRoundDetails.alreadyPlayed && (
+            <StartStep rows={summaryRows} players={roundPlayers} handicaps={handicaps} />
+          )}
+          {currentStep.id === 'finish' && previewModel && (
+            <GolfFinalPreview
+              model={previewModel}
+              cover={coverItems ?? []}
+              onEdit={() => setStepId('course')}
+              date={{
+                value: sharedRoundDetails.date,
+                max: localDayKey(new Date()),
+                onChange: date => setSharedRoundDetails(prev => ({ ...prev, date })),
+              }}
+              story={finishSlot}
+              credit={previewLogo ? <LogoDevAttribution className="text-[11px] text-[color:var(--mech-label)]" /> : null}
+            />
           )}
         </StepFlow>
       )}

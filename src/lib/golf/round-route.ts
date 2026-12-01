@@ -55,6 +55,19 @@ export function afterCreatePath(round: CreatedRoundLike | null | undefined): str
 }
 
 /**
+ * Where the composer goes after an already-played round's slide to post (the
+ * final preview, Nov 30 2026). The slide saves the round AND posts it: a
+ * round that went out lands on the feed with its post in view. A round that
+ * was saved but not posted (the post call failed, or some scores or photos
+ * did not save) is still a draft, so it lands where `afterCreatePath` says:
+ * the draft's own page, where it can be fixed and posted.
+ */
+export function afterPublishPath(round: CreatedRoundLike | null | undefined, published: boolean): string | null {
+  if (published && round?.post_id) return `/feed?post=${round.post_id}`;
+  return afterCreatePath(round);
+}
+
+/**
  * The path to send the user to after creating a round, or null to stay put.
  *
  * Live rounds (pending/active) go straight to the scorer — that is the whole

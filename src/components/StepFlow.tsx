@@ -30,6 +30,10 @@ import type { ReactNode } from 'react';
  * the place of the finish button and fills the row; Back narrows to 72 × 56
  * beside it, and a refusal is said on a line above the row. The control
  * carries `data-step-finish` itself and calls the caller's own finish.
+ *
+ * Nov 30 2026 (the golf final preview): `finishControlTone="post"` is the
+ * slide to post, a 48 px track. Back keeps its 92 × 48 beside it, and from
+ * 900 px the slide is 320 px wide at the right of the row.
  */
 export interface StepFlowStep {
   id: string;
@@ -63,6 +67,9 @@ interface StepFlowProps {
   footerCenter?: ReactNode;
   /** mech only, last step: the caller's own finish control, in place of the finish button. */
   finishControl?: ReactNode;
+  /** mech only: which control `finishControl` is. 'live' (default): the 56 px
+   *  slide to go live. 'post': the 48 px slide to post. */
+  finishControlTone?: 'live' | 'post';
   children: ReactNode;
   className?: string;
 }
@@ -78,16 +85,17 @@ function segmentColour(i: number, index: number): string {
   return i < index ? 'var(--mech-progress-done)' : 'var(--mech-progress-empty)';
 }
 
-export default function StepFlow({ id, steps, index, onIndex, finishLabel, onFinish, busy = false, busyLabel = 'Saving…', canAdvance = true, refusal, finishTone = 'brand', variant = 'default', lead, footerCenter, finishControl, children, className = '' }: StepFlowProps) {
+export default function StepFlow({ id, steps, index, onIndex, finishLabel, onFinish, busy = false, busyLabel = 'Saving…', canAdvance = true, refusal, finishTone = 'brand', variant = 'default', lead, footerCenter, finishControl, finishControlTone = 'live', children, className = '' }: StepFlowProps) {
   const step = steps[index] ?? steps[0];
   const last = index >= steps.length - 1;
   const back = () => onIndex(Math.max(0, index - 1));
   const next = () => onIndex(Math.min(steps.length - 1, index + 1));
   const mech = variant === 'mech';
   const ownFinish = mech && last && !!finishControl;
+  const postFinish = ownFinish && finishControlTone === 'post';
 
   const backClass = mech
-    ? ownFinish ? 'ea-mech-back h-14 w-[72px] shrink-0 !rounded-2xl' : 'ea-mech-back min-h-[44px] h-12 w-[92px] max-[359px]:w-[72px] shrink-0'
+    ? ownFinish && !postFinish ? 'ea-mech-back h-14 w-[72px] shrink-0 !rounded-2xl' : 'ea-mech-back min-h-[44px] h-12 w-[92px] max-[359px]:w-[72px] shrink-0'
     : 'ea-interactive min-h-[44px] rounded-lg border border-border-strong px-4 text-sm font-medium text-secondary disabled:opacity-50';
   const skipClass = mech
     ? 'ea-mech-btn min-h-[44px] h-12 rounded-[14px] px-3 text-[15px] font-medium text-[color:var(--mech-text-soft)] disabled:opacity-50'
@@ -176,7 +184,7 @@ export default function StepFlow({ id, steps, index, onIndex, finishLabel, onFin
         {/* The reason Next is grey, in the space between the buttons; a
             calm line, not a red error before anything was tried. */}
         {ownFinish ? (
-          <div className="min-w-0 flex-1">{finishControl}</div>
+          <div className={postFinish ? 'min-w-0 flex-1 min-[900px]:ml-auto min-[900px]:w-80 min-[900px]:flex-none' : 'min-w-0 flex-1'}>{finishControl}</div>
         ) : (
         <span className={`flex-1 min-w-0 text-xs ${mech ? 'text-center text-[color:var(--mech-text-soft)]' : 'text-secondary'}`} data-step-refusal={!canAdvance && refusal ? '' : undefined} aria-live="polite">
           {!canAdvance && refusal ? refusal : null}

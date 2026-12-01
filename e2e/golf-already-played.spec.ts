@@ -8,10 +8,13 @@ import { cleanup } from './helpers/cleanup';
 // date to the course step and a Scores step after Players. Outdoor (Nov 28
 // 2026, Tom's played-round spec): the round is entered on the step itself, as
 // a scorecard or hole by hole. Indoor: the live scoring card in its batch
-// mode, for every player. Create Post makes the round
-// finished, as a draft post, and lands on its review. A finished round
-// without scores can never be left behind: the Scores step and the Create
-// wait for one hole, and a round whose scores could not be saved is removed.
+// mode, for every player. The last step is the final preview (Nov 30 2026):
+// the round plate, each player's card, media and caption, and a slide that
+// saves the round finished AND posts it, landing on the feed. A round that
+// is saved but cannot be posted stays a draft and opens on its page. A
+// finished round without scores can never be left behind: the Scores step
+// and the slide wait for one hole, and a round whose scores could not be
+// saved is removed.
 
 const FLOW = '[data-step-flow="golf-round"]';
 const CARD = '[data-score-card]';
@@ -30,6 +33,12 @@ function daysAgo(days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** "Nov 28" from YYYY-MM-DD, as the plate's date tile reads. */
+function shortDate(day: string): string {
+  const [, m, d] = day.split('-').map(Number);
+  return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${d}`;
+}
+
 /** Golf's flow, Already played pressed; indoor when asked. */
 async function openPlayed(page: Page, indoor: boolean): Promise<Locator> {
   await page.goto('/feed?create=1&sport=golf');
@@ -41,6 +50,14 @@ async function openPlayed(page: Page, indoor: boolean): Promise<Locator> {
   await flow.getByRole('button', { name: 'Already played', exact: true }).click();
   if (indoor) await flow.getByRole('button', { name: 'Indoor' }).click();
   return flow;
+}
+
+/** Post from the final preview through the slide key's keyboard path. */
+async function slideToPost(flow: Locator) {
+  const key = flow.locator('[data-slide-key]');
+  await expect(key).toHaveAttribute('aria-label', 'Slide to post');
+  await key.focus();
+  await key.press('Enter');
 }
 
 /** A typed course, added by hand, on the course step. */
@@ -71,7 +88,7 @@ async function holesOf(groupPostId: string, profileId: string) {
 
 // Both on a large screen and on the phone projects (a title ending @mobile).
 for (const tag of ['', ' @mobile']) {
-  test(`already played, outdoor: the date, the Scores step (scorecard and hole by hole on one set of holes), Create Post to the review, Post${tag}`, async ({ page }) => {
+  test(`already played, outdoor: the date, the Scores step (scorecard and hole by hole on one set of holes), the final preview, the slide posts it${tag}`, async ({ page }) => {
     test.setTimeout(150_000);
     const me = loadQaUser('user.json');
     const api = await apiAs('state.json');
@@ -113,20 +130,9 @@ for (const tag of ['', ' @mobile']) {
       await expect(flow.locator('[data-step-refusal]')).toHaveCount(0);
       await expect(step.locator(`[data-played-player="${me.id}"]`)).toContainText('You');
       await expect(step.locator('[data-played-total]')).toHaveText('');
-      await expect(step.locator('[data-round-media] [data-round-media-empty]')).toHaveText('Round media');
-      await expect(step.locator('[data-round-media-key]')).toHaveCount(2);
-      // The row's inputs take a file from the library (no `capture`), and a
-      // pick is a thumbnail at once: no editor in between. Both are stored.
-      for (const kind of ['photo', 'video']) await expect(step.locator(`[data-round-media-input="${kind}"]`)).not.toHaveAttribute('capture', /.*/);
-      await step.locator('[data-round-media-input="photo"]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
-      await step.locator('[data-round-media-input="video"]').setInputFiles(path.join(__dirname, 'fixtures', 'clip-h264.mp4'));
-      const roundThumbs = step.locator('[data-round-media-thumbs] > li');
-      await expect(roundThumbs).toHaveCount(2, { timeout: 10_000 });
-      await expect(page.getByRole('heading', { name: 'Edit media' })).toHaveCount(0);
-      for (let i = 0; i < 2; i += 1) await expect(roundThumbs.nth(i)).toHaveAttribute('data-media-upload', 'stored', { timeout: 90_000 });
-      // The video goes again (one photo rides the round to the Create step).
-      await step.getByRole('button', { name: 'Remove video 2' }).click();
-      await expect(roundThumbs).toHaveCount(1);
+      // Media is asked for once, on the final preview: no media row here (R6).
+      await expect(step.locator('[data-round-media]')).toHaveCount(0);
+      await expect(step.locator('input[type="file"]')).toHaveCount(0);
       const editor = step.locator('[data-played-editor]');
       await expect(editor).toHaveAttribute('data-played-editor', '1');
 
@@ -204,25 +210,96 @@ for (const tag of ['', ' @mobile']) {
       await expect(step.locator('[data-played-cell="10"]')).toBeVisible();
       await expect(step.locator('[data-played-total]')).toHaveText('13');
 
-      // Create: the summary carries the date and the card; the finish is a button, not the slide.
+      // The final preview: the round plate, the player's card, media, caption, the slide.
       await next(flow, /Step 7 of 7 · Create/);
-      await expect(flow.locator('[data-round-summary-row="date"]')).toContainText(played.slice(0, 4));
-      await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('3 of 18 holes · 13 · +1');
-      await expect(flow.locator('[data-slide-track]')).toHaveCount(0);
+      const preview = flow.locator('[data-final-round]');
+      await expect(flow.locator('[data-round-summary]')).toHaveCount(0);
       await expect(flow.locator('[data-round-lamp]')).toHaveCount(0);
-      const finish = flow.locator('[data-step-finish]');
-      await expect(finish).toContainText('Create Post');
-      await finish.click();
+      await expect(preview.getByText('Your round')).toHaveCount(0);
+      const plate = preview.locator('[data-final-plate]');
+      await expect(plate.locator('[data-final-course]')).toHaveText(course);
+      await expect(plate.locator('[data-final-badge]')).toHaveAttribute('data-final-badge', 'initials');
+      await expect(plate.locator('[data-final-round-kind]')).toHaveText('Outdoor · Stroke Play');
+      // Only front-nine holes were entered: the round is a nine, par 36 on a typed course.
+      await expect(plate.locator('[data-final-par]')).toHaveText('Par 36');
+      await expect(plate.locator('[data-final-date]')).toHaveText(shortDate(played));
+      // No tee was picked: the date stands alone. Nothing recorded: no conditions row.
+      await expect(plate.locator('[data-final-tile]')).toHaveCount(1);
+      await expect(plate.locator('[data-final-conditions]')).toHaveCount(0);
+      await expect(plate.locator('[data-final-cover]')).toHaveCount(0);
 
-      // The review of a finished round, with its scorecard.
-      await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 40_000 });
-      await expect(page.locator('[data-draft-review]')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText(course).first()).toBeVisible({ timeout: 20_000 });
+      // The date is changed on the plate, never to a day after today.
+      const plateDate = plate.locator('[data-final-date-input]');
+      await expect(plateDate).toHaveAttribute('max', daysAgo(0));
+      await plateDate.fill(daysAgo(4));
+      await expect(plate.locator('[data-final-date]')).toHaveText(shortDate(daysAgo(4)));
+      await plateDate.fill(played);
+      await expect(plate.locator('[data-final-date]')).toHaveText(shortDate(played));
+
+      // Edit goes back to the round's details; the way forward returns here with everything kept.
+      await plate.locator('[data-final-edit]').click();
+      await expect(header(flow)).toHaveText(/Step 2 of 7 · Course/);
+      await expect(page.locator('#golf-round-date')).toHaveValue(played);
+      for (const reached of [/Step 3 of 7/, /Step 4 of 7/, /Step 5 of 7/, /Step 6 of 7/, /Step 7 of 7 · Create/]) await next(flow, reached);
+
+      // One player: the card is open, with no chevron. Three of nine holes: "Thru 3".
+      const mine = preview.locator(`[data-final-player="${me.id}"]`);
+      await expect(preview.locator('[data-final-player]')).toHaveCount(1);
+      await expect(mine).toHaveAttribute('data-final-open', '');
+      await expect(mine.locator('button[data-final-player-line]')).toHaveCount(0);
+      await expect(mine.locator('[data-final-thru]')).toHaveText('Thru 3');
+      await expect(mine.locator('[data-final-to-par]')).toHaveText('+1');
+      await expect(mine.locator('[data-final-strokes]')).toHaveText('13');
+      await expect(mine.locator('[data-final-nine]')).toHaveCount(1);
+      await expect(mine.locator('[data-final-nine]')).toHaveAttribute('data-final-nine', 'out');
+      await expect(mine.locator('[data-final-cell="1"]')).toHaveAttribute('data-scored', '5');
+      await expect(mine.locator('[data-final-cell="1"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'square');
+      await expect(mine.locator('[data-final-cell="2"] [data-score-mark]')).toHaveCount(0);
+      await expect(mine.locator('[data-final-cell="3"]')).not.toHaveAttribute('data-scored', /./);
+      await expect(mine.locator('[data-final-nine-total="out"]')).toHaveText('13');
+      // Stats over the holes PLAYED: three holes, each with a fairway on this card.
+      await expect(mine.locator('[data-final-stat="putts"]')).toContainText('7');
+      await expect(mine.locator('[data-final-stat="fir"]')).toContainText('1/3');
+      await expect(mine.locator('[data-final-stat="gir"]')).toContainText('0/3');
+      await expect(mine.locator('[data-final-stat="drops"]')).toContainText('2');
+
+      // Media is added here: the first item opens the cover on the plate.
+      const slide = flow.locator('[data-slide-key]');
+      await expect(slide).toHaveAttribute('aria-label', 'Slide to post');
+      await expect(flow.locator('[data-slide-label]')).toHaveText('Slide to post');
+      await preview.locator('input[type="file"][accept="image/*"]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
+      const thumbs = preview.locator('[data-compose-thumbs] > li');
+      await expect(thumbs).toHaveCount(1, { timeout: 10_000 });
+      await expect(page.getByRole('heading', { name: 'Edit media' })).toHaveCount(0);
+      const cover = plate.locator('[data-final-cover]');
+      await expect(cover).toHaveAttribute('data-final-cover-count', '1');
+      await expect(cover.locator('[data-final-cover-tag]')).toHaveCSS('opacity', '1');
+      await expect(cover.locator('[data-final-cover-counter]')).toHaveCount(0);
+      await expect(thumbs.first().locator('[data-compose-cover]')).toHaveText('COVER');
+      await preview.locator('input[type="file"][accept="video/*"]').setInputFiles(path.join(__dirname, 'fixtures', 'clip-h264.mp4'));
+      await expect(thumbs).toHaveCount(2, { timeout: 10_000 });
+      await expect(cover.locator('[data-final-cover-counter]')).toHaveText('1/2');
+      await expect(cover.locator('[data-final-cover-item]')).toHaveCount(2);
+      for (let i = 0; i < 2; i += 1) await expect(thumbs.nth(i)).toHaveAttribute('data-media-upload', 'stored', { timeout: 90_000 });
+      // The second item comes into view: the count follows and the COVER tag fades.
+      await cover.locator('[data-final-cover-item]').nth(1).scrollIntoViewIfNeeded();
+      await expect(cover.locator('[data-final-cover-counter]')).toHaveText('2/2');
+      await expect(cover.locator('[data-final-cover-tag]')).toHaveCSS('opacity', '0');
+      // The video goes again; the photo stays the cover.
+      await thumbs.nth(1).getByRole('button', { name: 'Remove media' }).click();
+      await expect(thumbs).toHaveCount(1);
+      await expect(cover).toHaveAttribute('data-final-cover-count', '1');
+      await preview.locator('[data-compose-caption] textarea').fill('Front nine before the rain');
+
+      // The slide posts it: the round is saved finished and its post goes out.
+      await slideToPost(flow);
+      await page.waitForURL(/\/feed\?post=/, { timeout: 60_000 });
 
       const round = await roundOf(course, me.id);
       expect(round).not.toBeNull();
       groupPostId = round!.id;
       expect(round).toMatchObject({ status: 'completed', date: played });
+      expect(page.url()).toContain(`post=${round!.post_id}`);
       expect(await holesOf(groupPostId, me.id)).toEqual([
         { hole_number: 1, strokes: 5, putts: 3, penalties: null, penalty_strokes: null },
         { hole_number: 2, strokes: 4, putts: 2, penalties: ['drop', 'water'], penalty_strokes: null },
@@ -234,14 +311,15 @@ for (const tag of ['', ' @mobile']) {
         const { data } = await admin.from('golf_rounds').select('date, holes, gross_score, round_type').eq('group_post_id', groupPostId).eq('profile_id', me.id).maybeSingle();
         return data;
       }, { timeout: 15_000 }).toMatchObject({ date: played, holes: 9, gross_score: 13, round_type: 'outdoor' });
-      const { data: draft } = await admin.from('posts').select('status').eq('id', round!.post_id!).single();
-      expect(draft!.status).toBe('draft');
-
-      // Post it.
-      await page.locator('[data-draft-post]').click();
-      await page.waitForURL(/\/feed\?post=/, { timeout: 30_000 });
-      const { data: posted } = await admin.from('posts').select('status').eq('id', round!.post_id!).single();
-      expect(posted!.status).toBe('published');
+      const { data: posted } = await admin.from('posts').select('status, caption').eq('id', round!.post_id!).single();
+      expect(posted).toMatchObject({ status: 'published', caption: 'Front nine before the rain' });
+      // The photo is on the round and on its post; the removed video is on neither.
+      const { data: roundMedia } = await admin.from('group_post_media').select('media_type').eq('group_post_id', groupPostId);
+      expect(roundMedia).toEqual([{ media_type: 'image' }]);
+      await expect.poll(async () => {
+        const { data } = await admin.from('post_media').select('media_type').eq('post_id', round!.post_id!);
+        return data;
+      }, { timeout: 15_000 }).toEqual([{ media_type: 'image' }]);
     } finally {
       await cleanup('golf-already-played-outdoor', [
         async () => { if (!groupPostId) groupPostId = (await roundOf(course, me.id))?.id ?? ''; },
@@ -336,10 +414,40 @@ for (const tag of ['', ' @mobile']) {
       await expect(flow.locator(`[data-round-score-row="${me.id}"] [data-round-score-line]`)).toHaveText('1 of 18 holes · 6 · +2');
       await expect(flow.locator(`[data-round-score-row="${partner.id}"] [data-round-score-line]`)).toHaveText('1 of 18 holes · 4 · E');
 
+      // The final preview of an indoor round: the putting rule where the weather would be.
       await next(flow, /Step 6 of 6 · Create/);
-      await expect(flow.locator('[data-round-summary-row="putting"]')).toContainText('Auto 2');
-      await flow.locator('[data-step-finish]').click();
-      await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 40_000 });
+      const preview = flow.locator('[data-final-round]');
+      await expect(preview.locator('[data-final-round-kind]')).toHaveText('Indoor · Stroke Play');
+      await expect(preview.locator('[data-final-putting]')).toHaveText('Auto 2 putt');
+      await expect(preview.locator('[data-final-conditions]')).toHaveCount(0);
+      await expect(preview.locator('[data-final-tile="tee"]')).toContainText('White');
+      await expect(preview.locator('[data-final-tile]')).toHaveCount(4);
+      // Two players, in the order added: mine is open, one card at a time.
+      const lines = preview.locator('[data-final-player]');
+      await expect(lines).toHaveCount(2);
+      const mineLine = preview.locator(`[data-final-player="${me.id}"]`);
+      const theirLine = preview.locator(`[data-final-player="${partner.id}"]`);
+      await expect(lines.first()).toHaveAttribute('data-final-player', me.id);
+      await expect(mineLine).toHaveAttribute('data-final-open', '');
+      await expect(theirLine).not.toHaveAttribute('data-final-open', /.*/);
+      await expect(mineLine.locator('[data-final-to-par]')).toHaveText('+2');
+      await expect(mineLine.locator('[data-final-strokes]')).toHaveText('6');
+      await expect(mineLine.locator('[data-final-thru]')).toHaveText('Thru 1');
+      // Auto 2: the putts are the rule's. The penalty is a drop.
+      await expect(mineLine.locator('[data-final-stat="putts"]')).toContainText('2');
+      await expect(mineLine.locator('[data-final-stat="drops"]')).toContainText('1');
+      await expect(theirLine.locator('[data-final-to-par]')).toHaveText('E');
+      await theirLine.locator('button[data-final-player-line]').click();
+      await expect(theirLine).toHaveAttribute('data-final-open', '');
+      await expect(mineLine).not.toHaveAttribute('data-final-open', /.*/);
+      await expect(theirLine.locator('button[data-final-player-line]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(theirLine.locator('[data-final-cell="1"]')).toHaveAttribute('data-scored', '4');
+      await expect(theirLine.locator('[data-final-cell="1"]')).toBeVisible();
+      // A tap on the open line closes it.
+      await theirLine.locator('button[data-final-player-line]').click();
+      await expect(theirLine).not.toHaveAttribute('data-final-open', /.*/);
+      await slideToPost(flow);
+      await page.waitForURL(/\/feed\?post=/, { timeout: 60_000 });
 
       const round = await roundOf(course, me.id);
       expect(round).not.toBeNull();
@@ -449,10 +557,23 @@ for (const tag of ['', ' @mobile']) {
       await expect(step.locator('[data-played-to-par]')).toHaveText('−1');
 
       await next(flow, /Step 7 of 7 · Create/);
-      await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('1 of 18 holes · 3 · −1');
-      await expect(flow.locator(`[data-round-player="${partner.id}"] [data-round-player-score]`)).toHaveText('2 of 18 holes · 11 · +3');
-      await flow.locator('[data-step-finish]').click();
-      await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 40_000 });
+      // The preview: the person posting first, never ranked; under par in a real minus.
+      const preview = flow.locator('[data-final-round]');
+      const mineLine = preview.locator(`[data-final-player="${me.id}"]`);
+      const theirLine = preview.locator(`[data-final-player="${partner.id}"]`);
+      await expect(preview.locator('[data-final-player]').first()).toHaveAttribute('data-final-player', me.id);
+      await expect(mineLine.locator('[data-final-to-par]')).toHaveText('−1');
+      await expect(mineLine.locator('[data-final-strokes]')).toHaveText('3');
+      await expect(mineLine.locator('[data-final-thru]')).toHaveText('Thru 1');
+      await expect(mineLine.locator('[data-final-cell="1"] [data-score-mark]')).toHaveAttribute('data-score-mark', 'circle');
+      // Scores with no stat recorded: the card has no stats row.
+      await expect(mineLine.locator('[data-final-stats]')).toHaveCount(0);
+      await expect(theirLine.locator('[data-final-to-par]')).toHaveText('+3');
+      await expect(theirLine.locator('[data-final-strokes]')).toHaveText('11');
+      await expect(theirLine.locator('[data-final-thru]')).toHaveText('Thru 2');
+      await expect(preview.getByText(/index/i)).toHaveCount(0);
+      await slideToPost(flow);
+      await page.waitForURL(/\/feed\?post=/, { timeout: 60_000 });
 
       const round = await roundOf(course, me.id);
       expect(round).not.toBeNull();
@@ -497,25 +618,76 @@ test('already played: scores that cannot be saved leave no round behind, and the
     await flow.locator('[data-played-hole] [data-scorer-next]').click();
     await expect(flow.locator('[data-played-hole]')).toHaveAttribute('data-played-hole', '2');
     await next(flow, /Step 7 of 7/);
-    await flow.locator('[data-step-finish]').click();
+    await slideToPost(flow);
 
     // Three tries, then the round is taken away and the person is told.
     await expect(page.getByText(/the round was not created/i)).toBeVisible({ timeout: 30_000 });
     expect(attempts).toBe(3);
     await expect(flow).toBeVisible();
-    await expect(flow.locator('[data-step-finish]')).toBeEnabled();
-    await expect(flow.locator(`[data-round-player="${me.id}"] [data-round-player-score]`)).toHaveText('1 of 18 holes · 4 · E');
+    // The slide is back at rest, ready for another try; the card is still here.
+    await expect(flow.locator('[data-slide-track]')).toHaveAttribute('data-slide-state', 'rest');
+    await expect(flow.locator('[data-slide-key]')).toBeEnabled();
+    const mineLine = flow.locator(`[data-final-player="${me.id}"]`);
+    await expect(mineLine.locator('[data-final-to-par]')).toHaveText('E');
+    await expect(mineLine.locator('[data-final-strokes]')).toHaveText('4');
     await expect.poll(async () => roundOf(course, me.id), { timeout: 15_000 }).toBeNull();
 
-    // With the save working again, the same Create succeeds.
+    // With the save working again, the same slide posts it.
     await page.unroute('**/api/golf/participant-scores');
-    await flow.locator('[data-step-finish]').click();
-    await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 40_000 });
+    await slideToPost(flow);
+    await page.waitForURL(/\/feed\?post=/, { timeout: 60_000 });
     const round = await roundOf(course, me.id);
     expect(round!.status).toBe('completed');
     expect(await holesOf(round!.id, me.id)).toHaveLength(1);
+    const { data: post } = await admin.from('posts').select('status').eq('id', round!.post_id!).single();
+    expect(post!.status).toBe('published');
   } finally {
     await cleanup('golf-already-played-lost', [
+      async () => {
+        const round = await roundOf(course, me.id);
+        if (!round) return;
+        await api.delete(`/api/group-posts/${round.id}?mode=delete`);
+        await admin.from('golf_rounds').delete().eq('group_post_id', round.id);
+        await admin.from('group_posts').delete().eq('id', round.id);
+      },
+      () => api.dispose(),
+    ]);
+  }
+});
+
+test('already played: a round that is saved but cannot be posted stays a draft and opens on its own page', async ({ page }) => {
+  test.setTimeout(120_000);
+  const me = loadQaUser('user.json');
+  const api = await apiAs('state.json');
+  const admin = adminClient();
+  const course = `QA Played Unposted ${Date.now()}`;
+  try {
+    // The post call fails once: the round and its scores are saved, the post is not out.
+    await page.route('**/api/posts', async route => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Failed to post' }) });
+    });
+    const flow = await openPlayed(page, false);
+    await next(flow, /Step 2 of 7/);
+    await nameCourse(page, course);
+    await next(flow, /Step 3 of 7/);
+    await next(flow, /Step 4 of 7/);
+    await next(flow, /Step 5 of 7/);
+    await next(flow, /Step 6 of 7/);
+    await flow.locator('[data-played-editor] [data-played-score-key="4"]').click();
+    await next(flow, /Step 7 of 7/);
+    await slideToPost(flow);
+
+    await page.waitForURL(/\/athlete\/drafts\/[0-9a-f-]+/, { timeout: 60_000 });
+    await expect(page.getByText('Saved as a draft')).toBeVisible();
+    const round = await roundOf(course, me.id);
+    expect(round!.status).toBe('completed');
+    expect(await holesOf(round!.id, me.id)).toHaveLength(1);
+    const { data: post } = await admin.from('posts').select('status').eq('id', round!.post_id!).single();
+    expect(post!.status).toBe('draft');
+    await expect(page.locator('[data-draft-review]')).toBeVisible({ timeout: 20_000 });
+  } finally {
+    await cleanup('golf-already-played-unposted', [
       async () => {
         const round = await roundOf(course, me.id);
         if (!round) return;

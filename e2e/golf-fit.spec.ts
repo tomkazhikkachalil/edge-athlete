@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect, type Page, type Locator } from './helpers/test';
 import { adminClient, apiAs, createQaUser, deleteQaUser, readErrorBody, type QaUser } from './helpers/qa-user';
 import { cleanup } from './helpers/cleanup';
@@ -311,7 +312,7 @@ for (const tag of ['', ' @mobile']) {
 
 // An ALREADY-PLAYED round (Nov 27 2026): the course step with its date, the
 // Scores step, the scoring card with the putts set by the rule, and the
-// Create step with the caption and photos block, at every size. A catalog
+// final preview (plate, card, media, caption, slide), at every size. A catalog
 // course, as the two walks above use (a hand-typed course's own par table is
 // not measured by this spec).
 for (const tag of ['', ' @mobile']) {
@@ -372,9 +373,17 @@ for (const tag of ['', ' @mobile']) {
 
       await flow.locator('[data-step-next]').click();
       await expect(flow).toHaveAttribute('data-step', 'finish');
-      await fits(page, 'Played: Create', FRAME, found);
+      // The final preview (Nov 30 2026): the plate with its four readouts and
+      // the putting rule, the open card, the media keys, the caption, the slide.
+      await expect(flow.locator('[data-final-tile]')).toHaveCount(4);
+      await fits(page, 'Played: the final preview', FRAME, found);
+      // With media: the cover on the plate and the thumbnails under the keys.
+      await flow.locator('[data-final-round] input[type="file"][accept="image/*"]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
+      await expect(flow.locator('[data-final-cover]')).toBeVisible({ timeout: 10_000 });
+      await expect(flow.locator('[data-compose-thumbs] > li').first()).toHaveAttribute('data-media-upload', 'stored', { timeout: 90_000 });
+      await fits(page, 'Played: the final preview with a cover', FRAME, found);
       expect(found, `\n${found.join('\n')}\n`).toEqual([]);
-      // Nothing was created: the flow is left without Create Post.
+      // Nothing was created: the flow is left without the slide.
     } finally {
       await cleanup('golf-fit-played', [
         () => courseId && admin.from('golf_courses').delete().eq('id', courseId),

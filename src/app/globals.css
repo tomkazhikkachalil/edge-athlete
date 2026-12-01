@@ -1313,6 +1313,16 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-gold-dash: rgb(180 83 9 / 0.55);
   --mech-gold-text: #92400e;
   --mech-cover-tag: rgb(0 0 0 / 0.62);
+  /* The final preview (Nov 30 2026): its tinted panel is Ink's panel here. */
+  --mech-tint-panel: #ffffff;
+  --mech-tint-line: var(--ink);
+  --mech-tint-depth: var(--mech-panel-depth);
+  --mech-final-line: var(--mech-divider);
+  --mech-final-rule: var(--mech-divider);
+  --mech-cell-line: var(--mech-well-ring);
+  --mech-badge-ring: rgb(106 47 240 / 0.35);
+  --mech-final-dim: #605c6c;
+  --mech-upload-text: #0f766e;
   --mech-drop: rgb(0 0 0 / 0.14);
   --mech-avatar-ring: rgb(20 16 40 / 0.14);
   --mech-check-ring: #b9b5c4;
@@ -1441,6 +1451,16 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-gold-dash: rgb(245 179 1 / 0.55);
   --mech-gold-text: #ffd466;
   --mech-cover-tag: rgb(0 0 0 / 0.62);
+  /* The final preview (Nov 30 2026): the spec's tinted panel, lines and dim text. */
+  --mech-tint-panel: #201f28;
+  --mech-tint-line: rgb(155 123 255 / 0.22);
+  --mech-tint-depth: 0 0 0 3px #0a090c, inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --mech-final-line: rgb(155 123 255 / 0.12);
+  --mech-final-rule: rgb(155 123 255 / 0.16);
+  --mech-cell-line: rgb(155 123 255 / 0.14);
+  --mech-badge-ring: rgb(155 123 255 / 0.35);
+  --mech-final-dim: #7e7a8a;
+  --mech-upload-text: #2dd4bf;
   --mech-drop: rgb(0 0 0 / 0.7);
   --mech-avatar-ring: rgb(255 255 255 / 0.18);
   --mech-check-ring: #4a4753;
@@ -1807,7 +1827,60 @@ html:has(.org-scope[data-theme="dark"]) body {
   .ea-mech-played[data-played-mode="hole"] .ea-mech-played-cardcol { display: flex; }
   .ea-mech-played-holekeys { display: none; }
   .ea-mech-played-editorcol { grid-column: 2; grid-row: 1 / span 2; }
-  .ea-mech-played-media { grid-column: 1; }
+}
+/* ── The final preview of a golf round (Tom's spec, Nov 30 2026) ────────────
+ * One preview before every golf round is posted: the round plate, the
+ * players, then the host's media keys and caption. A phone stacks them; from
+ * 900 px the plate and the story share a 440 px column and the players take
+ * the rest, scrolling on their own when they are taller than the dialog
+ * (`--final-side-max` is the host's: a page sets its own). Everything that
+ * opens or closes here uses one easing (`--mech-ease`, 320 ms). */
+.ea-mech-final { --mech-ease: cubic-bezier(0.3, 1, 0.4, 1); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 3px; }
+.ea-mech-final-panel { background-color: var(--mech-tint-panel); border: 1px solid var(--mech-tint-line); box-shadow: var(--mech-tint-depth); }
+.ea-mech-final-players { overflow: hidden; }
+.ea-mech-final-rule { border-top: 1px solid var(--mech-final-line); }
+.ea-mech-final-divider { background-color: var(--mech-final-rule); }
+.ea-mech-final-rivet { background-color: var(--mech-tick); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.ea-mech-final-badge { box-shadow: inset 0 0 0 1px var(--mech-badge-ring); }
+.ea-mech-final-teedot { box-shadow: 0 0 0 1px var(--mech-dot-ring); }
+.ea-mech-final-thru { color: var(--mech-danger-text); box-shadow: inset 0 0 0 1px var(--mech-danger-ring); }
+.ea-mech-final-cell { box-shadow: inset 0 0 0 1px var(--mech-cell-line); }
+.ea-mech-final-nine { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) 30px; gap: 3px; align-items: center; }
+.ea-mech-final-line { transition: filter 120ms var(--ea-ease); }
+.ea-mech-final-chevron { display: inline-flex; transition: transform 320ms var(--mech-ease); }
+.ea-mech-final-chevron[data-open] { transform: rotate(180deg); }
+/* The fold: the block grows from nothing and its content fades in while
+ * rising 8 px into place; closing reverses it. A closed fold is out of the
+ * tab order and the reading order. An engine that cannot animate grid rows
+ * (before Safari 16) opens and closes at once. */
+.ea-mech-final-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 320ms var(--mech-ease); }
+.ea-mech-final-fold[data-open] { grid-template-rows: 1fr; }
+.ea-mech-final-fold-in { min-height: 0; overflow: hidden; opacity: 0; transform: translateY(8px); visibility: hidden; transition: opacity 320ms var(--mech-ease), transform 320ms var(--mech-ease), visibility 0s linear 320ms; }
+.ea-mech-final-fold[data-open] > .ea-mech-final-fold-in { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
+.ea-mech-final-cover { height: 156px; }
+.ea-mech-final-cover-track { scrollbar-width: none; }
+.ea-mech-final-cover-track::-webkit-scrollbar { display: none; }
+.ea-mech-final-cover-fade { background: linear-gradient(to bottom, rgb(0 0 0 / 0), var(--mech-tint-panel)); }
+.ea-mech-final-cover-arrow { position: absolute; top: 50%; display: none; height: 32px; width: 32px; margin-top: -16px; align-items: center; justify-content: center; border-radius: 9999px; background-color: var(--mech-cover-tag); color: #ffffff; opacity: 0; transition: opacity 150ms var(--ea-ease); }
+.ea-mech-final-date { opacity: 0; -webkit-appearance: none; appearance: none; }
+@media (hover: hover) {
+  .ea-mech-final-cover-arrow:not(:disabled) { display: inline-flex; }
+  .ea-mech-final-cover:hover .ea-mech-final-cover-arrow,
+  .ea-mech-final-cover-arrow:focus-visible { opacity: 1; }
+}
+@media (min-width: 900px) {
+  .ea-mech-final { grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 20px; align-items: start; }
+  .ea-mech-final-plate { grid-column: 1; grid-row: 1; }
+  .ea-mech-final-story { grid-column: 1; grid-row: 2; }
+  /* The players stay in view while the left column scrolls under the header. */
+  .ea-mech-final-side { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 3px; }
+  .ea-mech-final-players { max-height: var(--final-side-max, calc(90vh - 236px)); overflow-y: auto; }
+  .ea-mech-final-cover { height: 220px; }
+}
+@supports (height: 1dvh) {
+  @media (min-width: 900px) {
+    .ea-mech-final-players { max-height: var(--final-side-max, calc(90dvh - 236px)); }
+  }
 }
 /* A round key: the grey raised circle (dial and putts keys, map keys). */
 .ea-mech-round {
@@ -1949,6 +2022,7 @@ html:has(.org-scope[data-theme="dark"]) body {
   .ea-mech-chip:hover,
   .ea-mech-slide-key:hover,
   .ea-mech-range:hover .ea-mech-range-key,
+  .ea-mech-final-line:hover,
   .ea-mech-tintkey:not(:disabled):hover,
   .ea-mech-flatkey:not(:disabled):hover,
   .ea-mech-suggest:not(:disabled):hover,
