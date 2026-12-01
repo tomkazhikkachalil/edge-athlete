@@ -17,10 +17,28 @@ test('a live notification from a private account shows the person, on the screen
   let rowId: string | null = null;
 
   try {
-    // A's list read and realtime channel are live BEFORE the row exists.
+    // A's list read and realtime channel are live BEFORE the row exists. "Live"
+    // is the server's own word for it: the channel's join is answered first,
+    // and the database listener a moment later ("Subscribed to PostgreSQL" on
+    // the person's topic). The first production run of this test waited for
+    // the first read only, wrote the row at once and saw nothing for 20 s
+    // (it passed on the retry); the likely cause, not proven, is a row
+    // written between the two. The test waits for the listener.
+    const listening = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the realtime database listener did not report ready in 30 s')), 30_000);
+      page.on('websocket', ws => {
+        ws.on('framereceived', frame => {
+          const text = typeof frame.payload === 'string' ? frame.payload : '';
+          if (text.includes(`user:${userA.id}`) && text.includes('Subscribed to PostgreSQL')) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      });
+    });
     const firstRead = page.waitForResponse(r => new URL(r.url()).pathname === '/api/notifications' && r.request().method() === 'GET', { timeout: 20_000 });
     await page.goto('/app/notifications');
-    await firstRead;
+    await Promise.all([firstRead, listening]);
 
     const { data, error } = await admin
       .from('notifications')
