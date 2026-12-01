@@ -1980,6 +1980,14 @@ html:has(.org-scope[data-theme="dark"]) body {
   .live-stage-title { top: 52px; }
   .live-stage-number { font-size: 36px; line-height: 38px; }
 }
+/* A large screen: the round options are a small menu under the three dot
+ * key (its place comes from the key, as two custom properties). */
+@media (min-width: 900px) {
+  .live-stage-sheet { left: auto; bottom: auto; top: var(--options-top, 120px); right: var(--options-right, 24px); margin: 0; width: 264px; border-radius: 18px; padding: 10px; border: 1px solid var(--mech-tint-line); box-shadow: 0 18px 48px rgb(0 0 0 / 0.5); animation: live-stage-menu-in 160ms ease-out both; }
+  .live-stage-sheet .live-stage-grab { display: none; }
+  .live-stage-scrim { background-color: transparent; }
+}
+@keyframes live-stage-menu-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (hover: hover) {
   .live-stage-cheer:not([aria-disabled="true"]):hover,
   .live-stage-row:hover,

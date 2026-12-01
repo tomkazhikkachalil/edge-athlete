@@ -34,10 +34,12 @@ const GEAR = 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 2.5v3M12 18.5v3M2.
 const TRASH = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5';
 const TABLE = 'M4 5.5h16v13H4zM4 10h16M4 14.5h16M9.5 5.5v13';
 
-export default function RoundOptions({ scorecard, owner, open, onClose, onManage, onFinished, onDeleted }: {
+export default function RoundOptions({ scorecard, owner, anchor, open, onClose, onManage, onFinished, onDeleted }: {
   scorecard: CompleteGolfScorecard;
   /** The round's owner: Finish, Manage, Delete. Otherwise (a playing partner): the full scorecard only. */
   owner: boolean;
+  /** Where the three dot key is (px from the window's top and right): from 900 px the menu opens under it. */
+  anchor?: { top: number; right: number } | null;
   open: boolean;
   onClose: () => void;
   /** Opens the full scorecard dialog. */
@@ -71,7 +73,7 @@ export default function RoundOptions({ scorecard, owner, open, onClose, onManage
       {open && (
         <div className="live-stage-sheet-wrap fixed inset-0 z-[55]" data-live-options-open="">
           <button type="button" aria-label="Close the round options" className="live-stage-scrim absolute inset-0 h-full w-full cursor-default" onClick={onClose} tabIndex={-1} />
-          <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Round options" className="live-stage-sheet ea-mech absolute flex flex-col gap-2 px-4 pb-6">
+          <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Round options" className="live-stage-sheet ea-mech absolute flex flex-col gap-2 px-4 pb-6" style={anchor ? { ['--options-top' as string]: `${anchor.top}px`, ['--options-right' as string]: `${anchor.right}px` } : undefined}>
             <span aria-hidden="true" className="live-stage-grab mx-auto mb-1 mt-2 h-1 w-10 rounded-full" />
             {canFinish && (
               <button type="button" className={row} disabled={ending} onClick={() => { onClose(); setAsk('finish'); }} aria-label="Finish round" data-round-finish="">

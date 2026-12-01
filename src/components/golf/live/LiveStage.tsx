@@ -7,17 +7,20 @@ import { AvatarImage } from '@/components/OptimizedImage';
 import MediaLightbox from '@/components/media/MediaLightbox';
 import { RoundBadge } from '@/components/golf/scoring/ScoreControls';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/golf/scoring/icons';
+import { useCheers } from '@/hooks/useCheers';
+import { useRoundWatchers } from '@/hooks/useRoundWatchers';
 import { useUnitSystem } from '@/hooks/useUnitSystem';
 import { getInitials } from '@/lib/formatters';
 import { finalPreviewModel } from '@/lib/golf/final-preview';
 import { savedRoundPreviewInput } from '@/lib/golf/final-preview-saved';
 import { asGameFormat, calcMatchStatus, calcStablefordTotal } from '@/lib/golf/formats';
 import { holeHeaderFacts, type TeeSheetSource } from '@/lib/golf/hole-detail';
-import { buildLiveFeed } from '@/lib/golf/live-feed';
+import { buildLiveFeed, type FeedCheer } from '@/lib/golf/live-feed';
 import { holeTitleLine, liveStageModel, stepFollowed } from '@/lib/golf/live-stage';
 import { playerColour } from '@/lib/golf/player-colour';
 import { toCollageItems } from '@/lib/golf/round-media';
 import { isActiveParticipant, isRoundLive } from '@/lib/golf/round-status';
+import { watchersLabel } from '@/lib/play/watchers';
 import { segmentLabel } from '@/lib/sports/segment-schemas';
 import type { GolfCourse } from '@/types/golf';
 import type { CompleteGolfScorecard } from '@/types/group-posts';
@@ -101,6 +104,7 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
   const [tab, setTab] = useState<StageTab>('feed');
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
+  const [optionsAt, setOptionsAt] = useState<{ top: number; right: number } | null>(null);
 
   const { group_post, golf_data } = scorecard;
   const groupPostId = group_post.id;
@@ -122,13 +126,28 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
     ? holeHeaderFacts({ hole: stageHole, holeData: golf_data.hole_data ?? null, teeInPlay: golf_data.tee_color, line: geoHole?.line ?? null, fallbackPar: geoHole?.par ?? null })
     : null;
 
-  // The Feed: what the page already holds. (Cheers join it from their own read.)
+  // The round's cheers: ONE read for the rail and the Feed. The list is the
+  // same for every viewer (a public round's is a shared copy, up to 10 s
+  // old), so this page's own cheers are added from what it sent until the
+  // list has them. Who "You" is, is worked out here.
+  const contextKey = `group_post:${groupPostId}`;
+  const cheers = useCheers(contextKey, true, { history: true });
+  const listed = new Set(cheers.history.map(c => c.id));
+  const feedCheers: FeedCheer[] = [
+    ...cheers.history,
+    ...(viewerId ? cheers.mine.filter(c => !listed.has(c.id)).map(c => ({ id: c.id, cheer: c.cheer, at: c.at, by: { id: viewerId, name: 'You' } })) : []),
+  ];
+  const sentKeys = new Set<string>([...cheers.mine.map(c => c.cheer), ...(viewerId ? cheers.history.filter(c => c.by?.id === viewerId).map(c => c.cheer) : [])]);
+  // Who is watching now (a count; nothing about who).
+  const watching = useRoundWatchers(groupPostId, !final);
+
+  // The Feed: what the page already holds, and the cheers.
   const parOf = (hole: number) => golf_data.hole_data?.find(h => h.hole === hole)?.par ?? 4;
   const feed = buildLiveFeed({
     players: model.players.map(p => ({ id: p.id, name: p.name, index: p.index, avatarUrl: p.avatarUrl, holes: playing.find(x => x.participant.profile_id === p.id)?.scores?.hole_scores ?? [] })),
     parOf,
     media: scorecard.media ?? [],
-    cheers: [],
+    cheers: feedCheers,
     startedAt: group_post.created_at,
     viewerId,
   });
@@ -208,6 +227,14 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
             <span className="live-stage-glass inline-flex h-[40px] w-[40px] items-center justify-center rounded-full"><ChevronLeftIcon size={20} /></span>
           </Link>
           {final ? <RoundBadge status="final" scope="live" /> : live ? <RoundBadge status="live" scope="live" /> : null}
+          {watching !== null && watching > 0 && (
+            <span className="live-stage-glass ea-mech-readout inline-flex h-[28px] shrink-0 items-center gap-[5px] rounded-full px-[9px] text-[11px]" aria-label={`${watching} watching now`} data-live-watching={watching}>
+              <svg viewBox="0 0 24 24" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" />
+              </svg>
+              {watchersLabel(watching)}
+            </span>
+          )}
           {stale && !final && <span className="live-stage-glass ea-mech-micro inline-flex h-[28px] items-center rounded-full px-[10px]" role="status" data-live-stale="">Updates paused</span>}
           <span className="min-w-0 flex-1" />
           {onOpenMap && (
@@ -221,7 +248,15 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
             </button>
           )}
           {showOptions && (
-            <button type="button" onClick={() => setOptionsOpen(true)} aria-label="Round options" aria-haspopup="dialog" aria-expanded={optionsOpen} className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-live-options="">
+            <button
+              type="button"
+              onClick={e => {
+                // A large screen opens a small menu under this key (the sheet's own style places it there).
+                const r = e.currentTarget.getBoundingClientRect();
+                setOptionsAt({ top: Math.round(r.bottom + 6), right: Math.round(window.innerWidth - r.right) });
+                setOptionsOpen(true);
+              }}
+              aria-label="Round options" aria-haspopup="dialog" aria-expanded={optionsOpen} className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center" data-live-options="">
               <span className="live-stage-glass inline-flex h-[40px] w-[40px] items-center justify-center rounded-full">
                 <svg viewBox="0 0 24 24" width={20} height={20} fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
               </span>
@@ -238,7 +273,7 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
           </div>
         )}
 
-        <CheerRail contextKey={`group_post:${groupPostId}`} signedIn={viewerId !== null} onNeedsLogin={() => router.push(`/?next=${encodeURIComponent(`/live/${groupPostId}`)}`)} />
+        <CheerRail contextKey={contextKey} cheers={cheers} signedIn={viewerId !== null} sent={sentKeys} hotkeys={!quiet} onNeedsLogin={() => router.push(`/?next=${encodeURIComponent(`/live/${groupPostId}`)}`)} />
 
         {/* C5: the scoreboard. A tap follows the player. */}
         <div className="live-stage-board live-stage-glass ea-mech-scroll absolute z-[2] overflow-y-auto rounded-2xl" data-live-scoreboard="">
@@ -330,7 +365,7 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
         )}
       </div>
 
-      <RoundOptions scorecard={scorecard} owner={owner} open={optionsOpen} onClose={() => setOptionsOpen(false)} onManage={onFullCard} onFinished={onFinished} onDeleted={onDeleted} />
+      <RoundOptions scorecard={scorecard} owner={owner} anchor={optionsAt} open={optionsOpen} onClose={() => setOptionsOpen(false)} onManage={onFullCard} onFinished={onFinished} onDeleted={onDeleted} />
 
       {lightbox !== null && gallery[lightbox] && (
         <MediaLightbox

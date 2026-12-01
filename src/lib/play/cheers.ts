@@ -54,7 +54,7 @@ export interface CheerFeed {
 // round stays anonymous. The name is the app's masked one (cheers-server).
 
 /** Cheers sent from this moment on a casual round carry their sender's name. */
-export const CHEER_NAMES_SINCE = '2026-12-02T12:00:00Z';
+export const CHEER_NAMES_SINCE = '2026-12-01T07:10:13Z';
 
 /** How many cheers the history carries (newest first). The totals are exact whatever this is. */
 export const CHEER_HISTORY_CAP = 100;
