@@ -1323,6 +1323,13 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-badge-ring: rgb(106 47 240 / 0.35);
   --mech-final-dim: #605c6c;
   --mech-upload-text: #0f766e;
+  /* The live stage (Dec 1 2026). The stage itself is a picture, the same in
+     both themes (as the satellite map is); these follow the theme. */
+  --mech-stage-top: #0e2a1e;
+  --mech-stage-bottom: #0a1712;
+  --mech-map-mint: #7ee2a0;
+  --mech-strip-cell: #ece9f4;
+  --mech-sheet: #ffffff;
   --mech-drop: rgb(0 0 0 / 0.14);
   --mech-avatar-ring: rgb(20 16 40 / 0.14);
   --mech-check-ring: #b9b5c4;
@@ -1461,6 +1468,12 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-badge-ring: rgb(155 123 255 / 0.35);
   --mech-final-dim: #7e7a8a;
   --mech-upload-text: #2dd4bf;
+  /* The live stage (Dec 1 2026): the spec's values. */
+  --mech-stage-top: #0e2a1e;
+  --mech-stage-bottom: #0a1712;
+  --mech-map-mint: #7ee2a0;
+  --mech-strip-cell: #1b1a22;
+  --mech-sheet: #1b1a22;
   --mech-drop: rgb(0 0 0 / 0.7);
   --mech-avatar-ring: rgb(255 255 255 / 0.18);
   --mech-check-ring: #4a4753;
@@ -1888,6 +1901,90 @@ html:has(.org-scope[data-theme="dark"]) body {
   @media (min-width: 900px) {
     .ea-mech-final-players { max-height: var(--final-side-max, calc(90dvh - 236px)); }
   }
+}
+/* ── The live stage (Tom's spec, Dec 1 2026) ────────────────────────────────
+ * The page of a casual golf round in progress. A phone stacks the stage, the
+ * hole strip, the tabs and the foot inside the page's own height; from 900 px
+ * (and on a phone held sideways) the stage and its strip take the left 60 %
+ * and the tabs the right 40 %. The STAGE is a picture: dark in both themes,
+ * as the satellite map is, with its own glass and white text; everything
+ * under it follows the theme. Sizes that sit beside the picture are px. */
+.live-stage-shell { display: flex; flex-direction: column; min-height: 0; background-color: var(--mech-surface); color: var(--mech-text); }
+.live-stage { height: clamp(260px, 47vh, 396px); color: #f4f3f7; }
+.live-stage-map { background: linear-gradient(to bottom, var(--mech-stage-top), var(--mech-stage-bottom)); }
+.live-stage-drawing { animation: live-stage-in 300ms ease-out both; }
+@keyframes live-stage-in { from { opacity: 0; } to { opacity: 1; } }
+.live-stage-band { stroke: var(--mech-map-mint); stroke-opacity: 0.16; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; }
+.live-stage-line { stroke: var(--mech-map-mint); stroke-opacity: 0.6; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 5; }
+.live-stage-green { fill: var(--mech-map-mint); fill-opacity: 0.4; stroke: var(--mech-map-mint); stroke-width: 1.5; }
+.live-stage-tee { fill: #f4f3f7; fill-opacity: 0.9; }
+.live-stage-cup { fill: #ffffff; }
+.live-stage-pin { stroke: #ffffff; stroke-width: 1.5; stroke-linecap: round; }
+.live-stage-flag { fill: #ff4d5e; }
+.live-stage-credit { background-color: rgb(11 10 13 / 0.6); color: rgb(255 255 255 / 0.78); }
+.live-stage-fade-top { height: 90px; background: linear-gradient(to bottom, rgb(4 10 8 / 0.72), rgb(4 10 8 / 0)); }
+.live-stage-fade-bottom { height: 120px; background: linear-gradient(to top, rgb(4 10 8 / 0.78), rgb(4 10 8 / 0)); }
+.live-stage-glass { background-color: rgb(16 15 20 / 0.78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); color: #f4f3f7; }
+.live-stage-top { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+.live-stage-mint { color: var(--mech-map-mint); }
+.live-stage-title { top: calc(66px + env(safe-area-inset-top, 0px)); }
+.live-stage-title-label { color: rgb(255 255 255 / 0.7); }
+.live-stage-number { font-size: 54px; line-height: 56px; color: #ffffff; text-shadow: 0 2px 10px rgb(0 0 0 / 0.6); }
+.live-stage-rail { top: calc(62px + env(safe-area-inset-top, 0px)); display: grid; grid-auto-flow: column; grid-template-rows: repeat(6, 44px); }
+.live-stage-cheer { background-color: rgb(16 15 20 / 0.78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); transition: transform 200ms var(--mech-spring), background-color 160ms var(--ea-ease); }
+.live-stage-cheer[data-cheer-pop] { transform: scale(1.18); }
+.live-stage-cheer[data-cheer-sent] { background-color: rgb(109 58 240 / 0.55); box-shadow: inset 0 0 0 1.5px #bba6ff; }
+.live-stage-cheer[aria-disabled="true"] { cursor: default; }
+.live-stage-cheer-count { background-color: #34323c; color: #ffffff; }
+.live-stage-cheer[data-cheer-sent] .live-stage-cheer-count { background-color: #6d3af0; }
+.live-stage-board { left: 12px; right: 66px; bottom: 18px; max-height: 176px; }
+.live-stage-row { color: #f4f3f7; }
+.live-stage-row[data-followed] { background-color: rgb(109 58 240 / 0.3); box-shadow: inset 3px 0 0 #9b7bff; }
+.live-stage-thru { color: rgb(255 255 255 / 0.6); }
+.live-stage-row .ea-mech-readout { color: #f4f3f7; }
+.live-stage-strip { height: 52px; align-items: center; background-color: var(--mech-surface); border-bottom: 1px solid var(--mech-final-line); scrollbar-width: none; }
+.live-stage-strip::-webkit-scrollbar { display: none; }
+.live-stage-cell { background-color: var(--mech-strip-cell); box-shadow: inset 0 0 0 1px var(--mech-cell-line); }
+.live-stage-cell[data-current], .ea-mech-final-cell[data-current] { box-shadow: inset 0 0 0 2px var(--mech-live); animation: live-stage-pulse 1.6s ease-in-out infinite; }
+@keyframes live-stage-pulse { 0%, 100% { box-shadow: inset 0 0 0 2px var(--mech-live); } 50% { box-shadow: inset 0 0 0 2px var(--mech-live-ring); } }
+.live-stage-feed-row { border-bottom: 1px solid var(--mech-final-line); }
+.live-stage-foot { background-color: var(--mech-surface); border-top: 1px solid var(--mech-final-line); padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.live-stage-continue { background-color: var(--mech-accent); color: #ffffff; box-shadow: var(--mech-cta-depth); transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease); }
+.live-stage-continue:active { transform: scale(0.98); }
+.live-stage-scrim { background-color: var(--mech-overlay); }
+.live-stage-sheet { left: 0; right: 0; bottom: 0; margin-inline: auto; max-width: 520px; background-color: var(--mech-sheet); color: var(--mech-text); border-radius: 24px 24px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); animation: live-stage-sheet-up 300ms cubic-bezier(0.3, 1, 0.4, 1) both; }
+@keyframes live-stage-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+.live-stage-grab { background-color: var(--mech-tick); }
+.live-stage-option { background-color: var(--mech-key); color: var(--mech-text); box-shadow: inset 0 0 0 1px var(--mech-tint-line); transition: filter 120ms var(--ea-ease); }
+.live-stage-option:disabled { opacity: 0.5; }
+.live-stage-option-delete { color: var(--mech-bad-text); box-shadow: inset 0 0 0 1px var(--mech-bad); }
+/* A short screen: the rail is two columns of three, the scoreboard two rows. */
+@media (max-height: 760px) {
+  .live-stage-rail { grid-template-rows: repeat(3, 44px); }
+  .live-stage-board { right: 116px; max-height: 88px; }
+}
+@supports (height: 1dvh) {
+  .live-stage { height: clamp(260px, 47dvh, 396px); }
+}
+@media (min-width: 900px), (max-height: 480px) and (orientation: landscape) {
+  .live-stage-shell { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .live-stage { grid-column: 1; grid-row: 1; height: auto; min-height: 0; }
+  .live-stage-strip { grid-column: 1; grid-row: 2; border-bottom: 0; }
+  .live-stage-panel { grid-column: 2; grid-row: 1 / span 2; border-left: 1px solid var(--mech-final-line); }
+  .live-stage-board { right: 66px; max-height: 176px; max-width: 420px; }
+  .live-stage-rail { grid-template-rows: repeat(6, 44px); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .live-stage-rail { grid-template-rows: repeat(2, 44px); }
+  .live-stage-board { right: 164px; max-height: 88px; bottom: 16px; }
+  .live-stage-title { top: 52px; }
+  .live-stage-number { font-size: 36px; line-height: 38px; }
+}
+@media (hover: hover) {
+  .live-stage-cheer:not([aria-disabled="true"]):hover,
+  .live-stage-row:hover,
+  .live-stage-option:not(:disabled):hover,
+  .live-stage-continue:hover { filter: brightness(1.12); }
 }
 /* A round key: the grey raised circle (dial and putts keys, map keys). */
 .ea-mech-round {

@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import { test, expect, type Page } from './helpers/test';
+import { openFullScorecard } from './helpers/live-stage';
 import { cleanup } from './helpers/cleanup';
 import { expectScorerOnHole, strokesDial, typeStrokes } from './helpers/score-card';
 import { fitsViewportWidth } from './helpers/layout';
@@ -133,7 +134,7 @@ async function holeMediaBelowTheScorecard(page: Page) {
     expect((await api.post(`/api/golf/scorecards/${row}/scores`, { data: { scores: nineOf(4) } })).status()).toBe(201);
 
     await page.goto(`/live/${id}`);
-    await page.getByRole('button', { name: /View Full Scorecard/i }).first().click({ timeout: 30_000 });
+    await openFullScorecard(page);
     const tab = page.getByRole('tab', { name: /Full Scorecard/i });
     if (await tab.count()) await tab.first().click();
     const panel = page.locator('#round-panel-scorecard');

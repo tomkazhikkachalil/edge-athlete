@@ -167,6 +167,8 @@ describe('the feed', () => {
   it('the viewer\'s own rows say You', () => {
     expect(feedWords(feed('tom')[0], clock).name).toBe('You');
     expect(feedWords(feed('tom')[2], clock).name).toBe('Sam');
+    // The row keeps the player's own name (their picture's initials come from it).
+    expect(feed('tom')[0]).toMatchObject({ name: 'Tom', you: true });
   });
   it('cheers in a row from one sender with one emoji are one row with a count', () => {
     const cheers = [

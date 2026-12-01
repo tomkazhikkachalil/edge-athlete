@@ -234,12 +234,12 @@ test('gps: the map opens on the hole the scorer is ON, with a flag on the green 
     await scorecardTab.click();
     await expectScorerOnHole(page, 2, 15_000);
 
-    // Closing THAT one shows the live leaderboard, Continue scoring still on
-    // it — and the Scorecard tab is the same door from there.
+    // Closing THAT one shows the live stage, Continue scoring at its foot.
     await closeScorer.click();
     await expect(continueScoring).toBeVisible({ timeout: 15_000 });
-    await expect(scorecardTab).toHaveAttribute('aria-selected', 'true');
-    await scorecardTab.click();
+    // The stage is in front now (Dec 1 2026): Continue scoring is the door back.
+    await expect(page.locator('[data-live-stage]')).toBeVisible();
+    await continueScoring.click();
     await expectScorerOnHole(page, 2, 15_000);
 
     // ── Far from the course (M1): Follow decides OFF and nothing pans ───

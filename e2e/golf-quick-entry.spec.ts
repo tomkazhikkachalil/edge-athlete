@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from './helpers/test';
+import { openFullScorecard } from './helpers/live-stage';
 import { adminClient, apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
 import { cleanup } from './helpers/cleanup';
 import { goLive } from './helpers/go-live';
@@ -407,7 +408,7 @@ test('the live path look: purple selection, Show Map | Official Scorecard one at
 
 // Oct 31 2026 (Tom: scorecards missing while playing): a course with NO sheet
 // still has a card before any score. Holeless row seeded; Go Live, close the
-// scorer, View Full Scorecard shows all 18 holes. (The composer's Preview is
+// scorer, the full scorecard shows all 18 holes. (The composer's Preview is
 // gone since Nov 24 2026 — the Start step is the preview.)
 test('a course with no sheet: the full scorecard before any score @mobile', async ({ page }) => {
   test.setTimeout(120_000);
@@ -439,10 +440,7 @@ test('a course with no sheet: the full scorecard before any score @mobile', asyn
     await page.waitForURL(/\/live\/[0-9a-f-]+/, { timeout: 30_000 });
     groupPostId = page.url().match(/\/live\/([0-9a-f-]+)/)?.[1] ?? '';
     // The scorer opens over the page on arrival; close it to reach the card.
-    await page.waitForTimeout(2500);
-    const closeScorer = page.getByRole('button', { name: /^close/i }).last();
-    if (await closeScorer.count()) await closeScorer.click();
-    await page.getByRole('button', { name: /View Full Scorecard/i }).first().click();
+    await openFullScorecard(page);
     const tab = page.getByRole('tab', { name: /Full Scorecard/i });
     if (await tab.count()) await tab.first().click();
     const panel = page.locator('#round-panel-scorecard');
@@ -503,10 +501,7 @@ test('a course with map lines and no card: the scorecard comes from the map and 
     expect(stored.find(h => h.hole === 2)?.par).toBe(5);
     // Nov 19 2026 (Tom: the posted card showed no yardages): the full scorecard
     // draws the round's yardage on each nine, with its sum.
-    await page.waitForTimeout(2500);
-    const closeScorer = page.getByRole('button', { name: /^close/i }).last();
-    if (await closeScorer.count()) await closeScorer.click();
-    await page.getByRole('button', { name: /View Full Scorecard/i }).first().click();
+    await openFullScorecard(page);
     const tab = page.getByRole('tab', { name: /Full Scorecard/i });
     if (await tab.count()) await tab.first().click();
     const panel = page.locator('#round-panel-scorecard');
@@ -585,7 +580,7 @@ test('a course with map lines and NO pars: the card is shown with estimated pars
     });
     expect(filled.ok(), await readErrorBody(filled)).toBe(true);
     await page.goto(`/live/${groupPostId}`);
-    await page.getByRole('button', { name: /View Full Scorecard/i }).first().click({ timeout: 30_000 });
+    await openFullScorecard(page);
     const tab = page.getByRole('tab', { name: /Full Scorecard/i });
     if (await tab.count()) await tab.first().click();
     const estPanel = page.locator('#round-panel-scorecard');

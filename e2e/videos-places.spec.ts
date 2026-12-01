@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test';
+import { openFullScorecard } from './helpers/live-stage';
 import { E2E_TARGET, adminClient, apiAs, loadQaUser, readErrorBody, resetRateBucket } from './helpers/qa-user';
 import { liveWire } from './helpers/activities';
 import { seedOwnChannel, withOwnChannel } from './helpers/own-channel';
@@ -103,9 +104,7 @@ test('videos on a round, an activity and a workout: the place\'s manager attache
     res = await apiA.patch(`/api/group-posts/${groupPostId}`, { data: { status: 'completed' } });
     expect(res.ok(), await readErrorBody(res)).toBe(true);
     await page.goto(`/live/${groupPostId}`);
-    const open = page.getByRole('button', { name: 'View Full Scorecard' });
-    await open.waitFor({ state: 'visible', timeout: 20_000 });
-    await open.click();
+    await openFullScorecard(page);
     await page.getByRole('tab', { name: /^Media/ }).click({ timeout: 20_000 });
     const roundStrip = page.locator('[data-round-videos]');
     await expect(roundStrip.locator(`[data-video-card="${roundVideo.id}"]`)).toBeVisible({ timeout: 20_000 });
