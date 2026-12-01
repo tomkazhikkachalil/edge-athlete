@@ -1,5 +1,33 @@
 # Development Log
 
+## December 1, 2026 (03:49) — The live stage: a casual round's page is a broadcast; cheers are named in its Feed; a watching count; the maintenance pass after it, every gate green
+
+**Why.** Tom's spec (`live-round-stage-spec.md`, Dec 1): the page of a round in progress was a scrolling stack of cards. It becomes a stage (the hole being played, the scores and cheers over it), a hole strip, and three tabs (Feed, Scorecard, Course), with every old function kept. Rules in the new `docs/specs/golf-live-stage.md`.
+
+**Tom's decisions (Dec 1).** The stage DRAWS what the map data holds (a line of play and usually a green; the data has no fairway, bunkers, water, pin or shots). Cheers in the Feed SHOW NAMES (the reverse of "anonymous by design"). A watching count is BUILT. A round that belongs to an EVENT keeps the page it had.
+
+**What changed (zero DDL).**
+- #1668 `6b919685`: the rules (`live-stage.ts`, `hole-stage-svg.ts`, `live-feed.ts`, `watchers.ts`) and `GET /api/live/cheers?history=1` (the newest 100 cheers, the sender's masked name on a casual round for a cheer sent since `CHEER_NAMES_SINCE`).
+- #1670 `2f60ea1e`: the stage (`src/components/golf/live/`), forked in `live/[groupPostId]/page.tsx` for casual rounds; the app top bar hidden under 900 px while it is in front; seven specs moved to the new doors.
+- #1671 `550d5f28`: the Feed's cheer rows with names and "You", the lit key, the watching count (Realtime presence, one key per browser, never the account id), and on a large screen the options as a menu under their key and 1 to 6 for the cheers.
+- #1669 `be88ddba` (maintenance, found on the way): two advisories published Dec 1 failed the guardrail on every branch: `cross-spawn` GHSA-ghv9-86vm-4v8m (critical) and `glob` GHSA-qxr8-q827-836c. `npm audit fix`, lockfile only; audit back to 0.
+
+**Not as the spec words it.** No fairway, bunkers, water, pin, ball or shot line (no data). The stage is dark in both themes (a picture, as the satellite map is) and what is under it follows the theme. Its height shrinks below the spec's 396 px on a short phone, where the rail is two columns. Targets are 44 px around the spec's 40 and 36. On a large screen the strip sits under the stage. A door the spec removed is kept as a line: "All players and media" under the Scorecard tab opens the full scorecard dialog (every player side by side, the round's media and videos, fixing a score), and a playing partner has it behind the options key. Only cheers sent since names began are named.
+
+**Found by the tests, fixed before shipping.**
+- Enlarged text pushed the top row onto the cheer rail and the rail onto the scoreboard: the overlays were sized in rem. Everything over the picture is px now (the ladder's 125 % and 150 % rows).
+- A viewer's own Feed rows showed a "Y" picture (initials of the word "You"): the row keeps the player's own name.
+- Two faults of my own tests, not the page: a "signed-out" browser that had inherited the signed-in session, and a signed-out step run against production, where the launch gate shows "coming soon". The step runs where the gate is off.
+
+**Proof.**
+- Gates on the final tree: `npm run verify` exit 0 (7,337 tests; lint 0 warnings; build; 360 client chunks inside the iOS 15 floor); `npm audit --omit=dev` 0; guardrails exit 0; blocklists clean; `check:schema` and `check:schema:prod` pass.
+- Staging, paced, one project at a time, all six projects. #1670, four areas each (the stage; map and scorecard specs; scoring card, resume, tab bar, drafts; event rounds, unchanged): 22 of 24 runs exit 0; the other two were an empty desktop set (the event specs are phone-only) and one `group-round-layout` test on webkit-mobile whose own API upload to staging storage failed before the page opened (3 of 3 on rerun). #1671, two areas each: 12 of 12, no failure, no flake.
+- The size ladder (`live-stage-fit.spec.ts`: 21 sizes from 320 px to 2560 px, sideways phones, enlarged text) on each tab, on a mapped course, on all six projects.
+- Production, one project at a time. #1670 on `2f60ea1e`: desktop 19/19, mobile 18/18. #1671 on `550d5f28`: `live-stage`, `live-stage-fit`, `play-cheers`, `live-score-arrival`, `sport-events-group-card` desktop 3/3, mobile 6/6, webkit-mobile 6/6. `/api/health` ok on `550d5f28`.
+- The installed app: there is no native iOS or Android project in the repository; the downloaded app is the web app on a home screen. On production `/manifest.webmanifest` (standalone, starts at `/feed`) and `/sw.js` answer 200, and the worker's cache is named by build, so an installed copy takes this release as a browser does.
+
+**Not proven.** The look against Tom's mockup (only the written spec was at hand). The stage on a real phone and on a real mapped course (the tests draw a seeded one). A signed-out visitor on production (gated). The watching count under many viewers: presence traffic grows with the square of the watchers, and nothing here measured it.
+
 ## November 30, 2026 (23:01) — Live notifications show the person: the avatar no longer waits for a reload
 
 **Why.** Tom: in the bell, a notification showed without the person's picture; a reload fixed it.

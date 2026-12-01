@@ -259,6 +259,10 @@ Tom's spec (pasted, refined): *"Reduce visual clutter by hiding descriptive or i
 
 The golf final preview (`golf-round-setup.md`, Part 6) has its own panel, `.ea-mech-final-panel`: in dark, the spec's tinted panel (`--mech-tint-panel` #201f28, a violet line at 22 %, a 3 px outer rim); in light, Ink's panel and line. It is the one place a mech panel does not wear the Ink line in dark, because that spec names its values. The fold (`.ea-mech-final-fold`) is the dialect's first height animation: grid rows 0fr to 1fr at 320 ms on `--mech-ease`.
 
+### A picture is the same in both themes: the live stage (Dec 1 2026)
+
+The live stage (`golf-live-stage.md`) is drawn like the satellite map: its gradient, its glass and its white text are the same in light and dark (`.live-stage*` in `globals.css`), and only what sits UNDER the picture follows the theme. Everything laid over the picture is sized in px, never rem: enlarged text must not push one overlay onto another (the size ladder's 125 % and 150 % rows found exactly that).
+
 ## Ink: one line colour, a hard edge (Nov 27 2026, Tom)
 
 Tom found the light theme underwhelming beside the dark one. After four rounds of real-screenshot options he chose **Ink** for light and **Dark + ink** for dark, for the whole app.
