@@ -16,7 +16,7 @@ import {
   type PreviewHole,
 } from '../final-preview';
 import { WIND_RANGE } from '../round-steps';
-import { roundMediaOrder } from '../round-mirror';
+import { roundMediaOrder } from '../round-media-order';
 import { GROUP_SCORECARD_SELECT } from '../scorecard-transform';
 
 const PARS: Record<number, number> = { 1: 4, 2: 3, 3: 5, 4: 4, 5: 4, 6: 3, 7: 4, 8: 5, 9: 4, 10: 4, 11: 3, 12: 5, 13: 4, 14: 4, 15: 3, 16: 4, 17: 5, 18: 4 };
@@ -51,6 +51,9 @@ describe('the course is named once (X1)', () => {
   it('takes the club off the front of "Club, Course" and "Club - Course"', () => {
     expect(courseTitle({ name: 'The Marshes, Blue', clubName: 'The Marshes', city: 'Kanata' }).sub).toBe('Blue · Kanata');
     expect(courseTitle({ name: 'The Marshes - Red', clubName: 'The Marshes' })).toEqual({ title: 'The Marshes', sub: 'Red' });
+  });
+  it('a two-nine combination, saved as "Club (Front & Back)", reads its nines under the club', () => {
+    expect(courseTitle({ name: 'The Marshes (Blue & Red)', clubName: 'The Marshes', city: 'Kanata', region: 'ON' })).toEqual({ title: 'The Marshes', sub: 'Blue & Red · Kanata, ON' });
   });
   it('a course with another name than its club keeps both', () => {
     expect(courseTitle({ name: 'Championship', clubName: 'Eagle Creek', region: 'ON' })).toEqual({ title: 'Eagle Creek', sub: 'Championship · ON' });

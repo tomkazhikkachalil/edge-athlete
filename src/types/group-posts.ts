@@ -190,6 +190,10 @@ export interface GolfScorecardData {
   /** Two-nine combo at a multi-course club (migration 125): which nine is
    *  holes 1–9 and which is 10–18. Null/absent for single-course rounds. */
   course_composition?: { course_id: string; section_name: string | null; holes: '1-9' | '10-18' }[] | null;
+  /** An indoor round's putting rule (322): 'putt_out' | 'gimme' | 'auto_2', and
+   *  the gimme distance in feet. Null on an outdoor round and on older rows. */
+  putting_rule?: string | null;
+  gimme_feet?: number | null;
   weather_conditions: string | null;
   temperature: number | null;
   wind_speed: number | null;

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { test, expect } from './helpers/test';
 import { adminClient, apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
 import { cardRowFor, readScorecard, scoreHoles } from './helpers/sport-events';
@@ -7,6 +8,11 @@ import { cardRowFor, readScorecard, scoreHoles } from './helpers/sport-events';
 // creator) or Resume alone (a partner); Finish lands on the review screen;
 // notes are saved as you type and Keep as draft keeps them; the draft is off
 // the owner's own profile grid; Post puts it on the feed and empties Drafts.
+//
+// Nov 30 2026: a finished golf round's review is the final preview (the same
+// one an already-played round ends on in the composer): the round plate, each
+// player's card, the round's media, the notes as its caption, and a slide
+// that posts. A live round lands here when it is finished.
 
 const stamp = () => Date.now();
 
@@ -58,12 +64,45 @@ test('drafts: in progress → Finish → review → Keep as draft → Post', { t
     await row.locator('[data-draft-finish]').click();
     await page.waitForURL(`**/athlete/drafts/${made.postId}`, { timeout: 20_000 });
     await expect(page.locator('[data-draft-review]')).toBeVisible();
-    await expect(page.locator('[data-post-draft="draft"]')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(course).first()).toBeVisible();
+    const preview = page.locator('[data-draft-preview]');
+    await expect(preview).toBeVisible({ timeout: 15_000 });
+    await expect(preview.locator('[data-final-course]')).toHaveText(course);
+    await expect(preview.locator('[data-final-round-kind]')).toHaveText('Outdoor · Stroke Play');
+    // A finished live round: the day it was played, not changed here; nothing to go back to.
+    await expect(preview.locator('[data-final-date-input]')).toHaveCount(0);
+    await expect(preview.locator('[data-final-edit]')).toHaveCount(0);
+    // The creator first, with two of nine holes; the partner has no hole and does not open.
+    const lines = preview.locator('[data-final-player]');
+    await expect(lines).toHaveCount(2);
+    await expect(lines.first()).toHaveAttribute('data-final-player', alpha.id);
+    await expect(lines.first()).toHaveAttribute('data-final-open', '');
+    await expect(lines.first().locator('[data-final-thru]')).toHaveText('Thru 2');
+    await expect(lines.first().locator('[data-final-strokes]')).toHaveText('9');
+    await expect(lines.first().locator('[data-final-nine]')).toHaveCount(1);
+    const partnerLine = preview.locator(`[data-final-player="${bravo.id}"]`);
+    await expect(partnerLine.locator('button[data-final-player-line]')).toHaveCount(0);
+    await expect(partnerLine.locator('[data-final-to-par]')).toHaveCount(0);
+
+    // Media is added to the round here: it uploads and attaches at once, and the first is the cover.
+    await expect(preview.locator('[data-final-cover]')).toHaveCount(0);
+    await preview.locator('input[type="file"][accept="image/*"]').setInputFiles(path.join(__dirname, 'fixtures', 'photo.png'));
+    await expect(preview.locator('[data-final-cover]')).toHaveAttribute('data-final-cover-count', '1', { timeout: 90_000 });
+    await preview.locator('input[type="file"][accept="video/*"]').setInputFiles(path.join(__dirname, 'fixtures', 'clip-h264.mp4'));
+    await expect(preview.locator('[data-final-cover]')).toHaveAttribute('data-final-cover-count', '2', { timeout: 90_000 });
+    const thumbs = preview.locator('[data-compose-thumbs] > li');
+    await expect(thumbs).toHaveCount(2);
+    for (let i = 0; i < 2; i += 1) await expect(thumbs.nth(i)).toHaveAttribute('data-media-upload', 'stored');
+    // Nothing is arranged or edited on a saved round.
+    await expect(preview.locator('[data-compose-select]')).toHaveCount(0);
+    // A remove is asked first; then the video is off the round.
+    await thumbs.nth(1).getByRole('button', { name: 'Remove media' }).click();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(thumbs).toHaveCount(1, { timeout: 20_000 });
+    await expect(preview.locator('[data-final-cover]')).toHaveAttribute('data-final-cover-count', '1');
 
     // Notes are saved as you type; Keep as draft goes back to the list, where
     // the round is now ready to post — and it is still off the owner's grid.
-    await page.locator('[data-draft-notes]').fill(`Windy back nine ${stamp()}`);
+    await page.locator('[data-draft-notes] textarea').fill(`Windy back nine ${stamp()}`);
     await expect(page.locator('[data-draft-saved="saved"]')).toBeVisible({ timeout: 10_000 });
     await page.locator('[data-draft-keep]').click();
     await page.waitForURL('**/athlete/drafts', { timeout: 20_000 });
@@ -78,10 +117,15 @@ test('drafts: in progress → Finish → review → Keep as draft → Post', { t
     // in Stats, not on the feed — and Drafts is empty of it.
     await row.locator('[data-draft-review]').click();
     await page.waitForURL(`**/athlete/drafts/${made.postId}`, { timeout: 20_000 });
-    await expect(page.locator('[data-draft-notes]')).toHaveValue(/Windy back nine/);
+    await expect(page.locator('[data-draft-notes] textarea')).toHaveValue(/Windy back nine/);
+    await expect(page.locator('[data-final-cover]')).toHaveAttribute('data-final-cover-count', '1');
     await expect(page.locator('[data-feed-toggle]')).toHaveAttribute('aria-checked', 'true');
     await page.locator('[data-feed-toggle="on"]').click();
-    await page.locator('[data-draft-post]').click();
+    // The slide posts it (its key's keyboard path).
+    const slide = page.locator('[data-draft-footer] [data-slide-key]');
+    await expect(slide).toHaveAttribute('aria-label', 'Slide to post');
+    await slide.focus();
+    await slide.press('Enter');
     await page.waitForURL(/\/feed\?post=/, { timeout: 20_000 });
     await page.evaluate(() => localStorage.removeItem('ea:post:feed:v1'));
     await expect.poll(async () => {
@@ -91,6 +135,9 @@ test('drafts: in progress → Finish → review → Keep as draft → Post', { t
     const { data: postedRow } = await adminClient().from('posts').select('status, on_feed, caption').eq('id', made.postId).single();
     expect(postedRow).toMatchObject({ status: 'published', on_feed: false });
     expect(postedRow!.caption).toMatch(/Windy back nine/);
+    // The photo added on the preview is on the post; the removed video is not.
+    const { data: postMedia } = await adminClient().from('post_media').select('media_type').eq('post_id', made.postId);
+    expect(postMedia).toEqual([{ media_type: 'image' }]);
     const feedAfter = await apiA.get('/api/posts?limit=50');
     expect(((await feedAfter.json()).posts as Array<{ id: string }>).map(p => p.id)).not.toContain(made.postId);
     const own = await apiA.get(`/api/posts?userId=${alpha.id}&limit=50`);

@@ -55,6 +55,9 @@ interface MediaSectionProps {
   onVideoMeta: (id: string, el: HTMLVideoElement) => void;
   /** The info panel's lines: the app's real limits. */
   infoLines: string[];
+  /** False where the order is not the person's to change and nothing is
+   *  edited (a saved round's media): no selection, no drag, no edit keys. */
+  arrange?: boolean;
 }
 
 const RING = 2 * Math.PI * 12.5;
@@ -84,7 +87,7 @@ function TintKey({ label, colour, fill, ring, onClick, hook, children }: {
   );
 }
 
-export default function MediaSection({ items, uploadOf, onFiles, selectedId, onSelect, onRemove, onRetry, onEdit, onCover, onMove, onVideoMeta, infoLines }: MediaSectionProps) {
+export default function MediaSection({ items, uploadOf, onFiles, selectedId, onSelect, onRemove, onRetry, onEdit, onCover, onMove, onVideoMeta, infoLines, arrange = true }: MediaSectionProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -167,8 +170,8 @@ export default function MediaSection({ items, uploadOf, onFiles, selectedId, onS
             return (
               <li
                 key={item.id}
-                draggable
-                onDragStart={() => setDragged(index)}
+                draggable={arrange}
+                onDragStart={() => { if (arrange) setDragged(index); }}
                 onDragOver={e => {
                   if (dragged === null) return;
                   e.preventDefault();
@@ -192,15 +195,17 @@ export default function MediaSection({ items, uploadOf, onFiles, selectedId, onS
                 </div>
 
                 {/* Select: the whole thumbnail. */}
-                <button
-                  type="button"
-                  onClick={() => onSelect(isSelected ? null : item.id)}
-                  aria-pressed={isSelected}
-                  aria-label={`${item.type === 'video' ? 'Video' : 'Photo'} ${index + 1}${index === 0 ? ', cover' : ''}`}
-                  className="ea-mech-thumb-ring absolute inset-0 rounded-xl"
-                  data-selected={isSelected ? '' : undefined}
-                  data-compose-select=""
-                />
+                {arrange && (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(isSelected ? null : item.id)}
+                    aria-pressed={isSelected}
+                    aria-label={`${item.type === 'video' ? 'Video' : 'Photo'} ${index + 1}${index === 0 ? ', cover' : ''}`}
+                    className="ea-mech-thumb-ring absolute inset-0 rounded-xl"
+                    data-selected={isSelected ? '' : undefined}
+                    data-compose-select=""
+                  />
+                )}
 
                 <span aria-hidden="true" className="ea-mech-readout pointer-events-none absolute left-1 top-1 rounded px-1 text-[9px] leading-[14px] text-white" style={{ backgroundColor: 'var(--mech-cover-tag)' }}>
                   {index + 1}
@@ -277,7 +282,7 @@ export default function MediaSection({ items, uploadOf, onFiles, selectedId, onS
         </p>
       )}
 
-      {selected && (
+      {selected && arrange && (
         <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label={`Edit ${selected.type === 'video' ? 'video' : 'photo'} ${selectedIndex + 1}`} data-compose-edit="">
           {selected.type === 'image' ? (
             <>
