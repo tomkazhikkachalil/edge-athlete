@@ -76,6 +76,21 @@ test('a spectator cheers a live round: the API, the player\'s live page floats i
     await expect.poll(async () => ((await (await feed(s.apiP)).json()) as { recent: unknown[] }).recent.length, { timeout: 15_000 }).toBe(1);
     const recent = await (await feed(s.apiP)).json();
     expect(JSON.stringify(recent)).not.toContain(s.fan.id);
+    // The default read carries no history (Dec 2026). `?history=1` adds the
+    // round's cheers as a list: each is an id, a key, a time and `by`, which
+    // is null or an id with a masked name, and nothing else about anyone.
+    expect(recent.history).toBeUndefined();
+    const withHistory = await (await s.apiP.get(`/api/live/cheers?context=${encodeURIComponent(context)}&history=1`)).json() as { history: Array<{ id: string; cheer: string; at: string; by: { id: string; name: string } | null }>; total: number };
+    expect(withHistory.total).toBe(1);
+    expect(withHistory.history).toHaveLength(1);
+    expect(Object.keys(withHistory.history[0]).sort()).toEqual(['at', 'by', 'cheer', 'id']);
+    expect(withHistory.history[0].cheer).toBe('fire');
+    const by = withHistory.history[0].by;
+    if (by !== null) {
+      expect(Object.keys(by).sort()).toEqual(['id', 'name']);
+      expect(by.id).toBe(s.fan.id);
+      expect(by.name.length).toBeGreaterThan(0);
+    }
 
     // The player's live page: the bar, then a fresh cheer floats in without a reload.
     const ctx = await browser.newContext({ storageState: await mintStorageState(s.player), extraHTTPHeaders: bypassHeaders() });

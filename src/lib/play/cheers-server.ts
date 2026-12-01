@@ -3,7 +3,8 @@ import { canViewSharedRound } from '@/lib/golf/round-access';
 import { readSportEventAccess } from '@/lib/sport-events/access-server';
 import { resolveSportEventAccess } from '@/lib/sport-events/access';
 import { isMissingTableError } from '@/lib/orgs/validate';
-import { CHEER_KEYS, emptyTotals, parseCheerContext, type CheerEvent, type CheerFeed, type CheerKey } from './cheers';
+import { publicDisplayName, type MaskableProfile } from '@/lib/orgs/public-names';
+import { CHEER_HISTORY_CAP, CHEER_KEYS, cheerIsNamed, emptyTotals, parseCheerContext, type CheerEvent, type CheerFeed, type CheerHistoryItem, type CheerKey } from './cheers';
 
 /**
  * Live cheers — the Play program (244). Server-only; the ONE writer of
@@ -28,6 +29,9 @@ export interface CheerGate {
    *  is then the same for every viewer and the route may let the CDN hold
    *  one copy (scale round 2, Nov 7 2026). A private round is never cached. */
   publicView: boolean;
+  /** A casual golf round (no stat event behind it): its cheers may carry a
+   *  name in the history (Dec 2026). A stat event's round never does. */
+  named: boolean;
 }
 
 export async function cheerGate(admin: Admin, contextKey: string, viewerId: string | null): Promise<CheerGate | null> {
@@ -46,7 +50,7 @@ export async function cheerGate(admin: Admin, contextKey: string, viewerId: stri
     const g = gp as { creator_id: string | null; visibility: string | null; status: string | null; sport_event_round_id: string | null };
     const round = { creatorId: g.creator_id, visibility: g.visibility, participantProfileIds: ids };
     if (!canViewSharedRound({ viewerId, ...round })) return null;
-    return { live: await groupPostLive(admin, g), players: new Set(ids), publicView: canViewSharedRound({ viewerId: null, ...round }) };
+    return { live: await groupPostLive(admin, g), players: new Set(ids), publicView: canViewSharedRound({ viewerId: null, ...round }), named: !g.sport_event_round_id };
   }
   const { data: round } = await admin.from('sport_event_rounds').select('id, sport_event_id, status').eq('id', ctx.id).maybeSingle();
   if (!round) return null;
@@ -63,7 +67,7 @@ export async function cheerGate(admin: Admin, contextKey: string, viewerId: stri
     participant: null,
     viewerHoldsAuthority: true,
   }) !== null;
-  return { live: r.status === 'live', players: new Set(((parts ?? []) as Array<{ profile_id: string }>).map(p => p.profile_id)), publicView };
+  return { live: r.status === 'live', players: new Set(((parts ?? []) as Array<{ profile_id: string }>).map(p => p.profile_id)), publicView, named: false };
 }
 
 /** A golf round is live when its EVENT round is (an event's round owns its
@@ -121,6 +125,45 @@ export async function readCheerFeed(admin: Admin, contextKey: string): Promise<C
     at: r.created_at,
   }));
   return { totals, total, recent: events, now };
+}
+
+/**
+ * The round's cheers as a list, newest first, for the live stage's Feed (Dec
+ * 2026): the last `CHEER_HISTORY_CAP` rows on idx_live_cheers_context, then
+ * ONE read of their senders. A sender's name is the app's masked one
+ * (`publicDisplayName`: "First L." for a supervised, private or stub
+ * account), and only where `cheerIsNamed` allows it: a casual round, a cheer
+ * sent since names began. Nothing but an id and that name leaves here: no
+ * picture, no handle, no email. The list is the same for every viewer (who
+ * "You" is, the page works out), so a public round's copy can be shared.
+ */
+export async function readCheerHistory(admin: Admin, contextKey: string, named: boolean): Promise<CheerHistoryItem[]> {
+  const ctx = parseCheerContext(contextKey);
+  if (!ctx) return [];
+  const { data, error } = await admin
+    .from('live_cheers')
+    .select('id, cheer, profile_id, created_at')
+    .eq('context_key', contextKey)
+    .order('created_at', { ascending: false })
+    .limit(CHEER_HISTORY_CAP);
+  if (error) {
+    if (!isMissingTableError(error.code)) console.warn('[cheers] history failed:', error.message);
+    return [];
+  }
+  const rows = ((data ?? []) as Array<{ id: string; cheer: string; profile_id: string; created_at: string }>).filter(r => (CHEER_KEYS as readonly string[]).includes(r.cheer));
+  const senders = [...new Set(rows.filter(r => cheerIsNamed(ctx.kind, named, r.created_at)).map(r => r.profile_id))];
+  const names = new Map<string, string>();
+  if (senders.length > 0) {
+    const { data: profiles } = await admin
+      .from('profiles')
+      .select('id, first_name, last_name, full_name, email, visibility, supervision_state, departed_at')
+      .in('id', senders);
+    for (const p of (profiles ?? []) as Array<MaskableProfile & { id: string }>) names.set(p.id, publicDisplayName(p));
+  }
+  return rows.map(r => {
+    const name = cheerIsNamed(ctx.kind, named, r.created_at) ? names.get(r.profile_id) : undefined;
+    return { id: r.id, cheer: r.cheer as CheerKey, at: r.created_at, by: name ? { id: r.profile_id, name } : null };
+  });
 }
 
 export async function addCheer(admin: Admin, contextKey: string, profileId: string, cheer: CheerKey, targetProfileId: string | null): Promise<{ id: string; at: string } | null> {

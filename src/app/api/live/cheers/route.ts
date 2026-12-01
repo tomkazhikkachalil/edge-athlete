@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { isUuid } from '@/lib/uuid';
 import { isCheerKey } from '@/lib/play/cheers';
-import { addCheer, cheerGate, readCheerFeed } from '@/lib/play/cheers-server';
+import { addCheer, cheerGate, readCheerFeed, readCheerHistory } from '@/lib/play/cheers-server';
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
@@ -14,9 +14,16 @@ import { reportRouteError } from '@/lib/observability/report';
  * watch the round (signed out too, on a public round). POST { context,
  * cheer, target? }: a signed-in watcher cheers a LIVE round; the target,
  * when named, must be one of its players. The context's own gate runs on
- * both; a refusal is the 404 an unknown round gets. Anonymous by design (no
- * name rides a cheer), so — like a like — no write gate; the `cheer` bucket
- * (with `write-general`, one trip) keeps a held finger from being a flood.
+ * both; a refusal is the 404 an unknown round gets. No write gate, like a
+ * like; the `cheer` bucket (with `write-general`, one trip) keeps a held
+ * finger from being a flood.
+ *
+ * Names (Dec 2026, Tom): the default read carries no name, as before. GET
+ * `?history=1` adds `history`: the round's newest cheers, each with its
+ * sender's MASKED name where `cheerIsNamed` allows (a casual round, a cheer
+ * sent since names began; cheers-server's readCheerHistory). The live
+ * stage's Feed reads it. Still no viewer field, so a public round's history
+ * is one more shared copy, never one per watcher.
  *
  * The read of a PUBLIC round is one CDN copy for 10 s (scale round 2, Nov 7
  * 2026 — SCALE_AUDIT hole 5's second half): the payload carries no viewer
@@ -37,8 +44,12 @@ export async function GET(request: NextRequest) {
     const admin = getSupabaseAdmin();
     const gate = await cheerGate(admin, context, user?.id ?? null);
     if (!gate) return notFound();
-    const feed = await readCheerFeed(admin, context);
-    return NextResponse.json({ ...feed, live: gate.live }, { headers: gate.publicView ? PUBLIC_ROUND : PRIVATE });
+    const wantsHistory = request.nextUrl.searchParams.get('history') === '1';
+    const [feed, history] = await Promise.all([
+      readCheerFeed(admin, context),
+      wantsHistory ? readCheerHistory(admin, context, gate.named) : Promise.resolve(null),
+    ]);
+    return NextResponse.json({ ...feed, live: gate.live, ...(history ? { history } : {}) }, { headers: gate.publicView ? PUBLIC_ROUND : PRIVATE });
   } catch (error) {
     reportRouteError('GET cheers error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

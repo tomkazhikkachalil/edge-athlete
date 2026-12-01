@@ -26,3 +26,19 @@ describe('live cheers (pure)', () => {
     expect(freshEvents(recent, new Set(['c'])).map(e => e.id)).toEqual(['a', 'b']);
   });
 });
+
+describe('which cheers may show their sender (Dec 2026)', () => {
+  it('a casual golf round, from the moment names began', async () => {
+    const { cheerIsNamed, CHEER_NAMES_SINCE } = await import('../cheers');
+    const since = '2026-12-02T12:00:00Z';
+    expect(cheerIsNamed('group_post', true, '2026-12-02T12:00:00Z', since)).toBe(true);
+    expect(cheerIsNamed('group_post', true, '2026-12-03T09:00:00Z', since)).toBe(true);
+    // Sent while cheers were anonymous: never named afterwards.
+    expect(cheerIsNamed('group_post', true, '2026-12-02T11:59:59Z', since)).toBe(false);
+    // A stat event's round, and a golf round that belongs to an event.
+    expect(cheerIsNamed('sport_event_round', true, '2026-12-03T09:00:00Z', since)).toBe(false);
+    expect(cheerIsNamed('group_post', false, '2026-12-03T09:00:00Z', since)).toBe(false);
+    expect(cheerIsNamed('group_post', true, 'nonsense', since)).toBe(false);
+    expect(Number.isFinite(Date.parse(CHEER_NAMES_SINCE))).toBe(true);
+  });
+});
