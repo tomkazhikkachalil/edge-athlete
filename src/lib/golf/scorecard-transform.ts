@@ -34,11 +34,14 @@ export const GROUP_SCORECARD_SELECT = `
     course_rating,
     putting_rule,
     gimme_feet,
+    weather_conditions,
+    temperature,
+    wind_speed,
     hole_data,
     course_composition,
     course:golf_courses (
-      id, name, city, region, lat, lng, description, description_attribution,
-      architect, year_built, course_type, website
+      id, name, club_name, section_name, city, region, country, total_par, lat, lng,
+      description, description_attribution, architect, year_built, course_type, website
     )
   ),
   round_media:group_post_media (
