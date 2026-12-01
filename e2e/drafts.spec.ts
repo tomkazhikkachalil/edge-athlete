@@ -190,3 +190,59 @@ test('drafts: Discard an unscored round from the list; Delete a finished draft f
     await apiA.dispose();
   }
 });
+
+// A large screen (Nov 30 2026): the Messages pill is fixed to the bottom-right
+// corner and the preview's foot is pinned to the bottom too. The foot rests
+// above the pill's lane, so the pill never covers the slide, and a real mouse
+// drag of the key to the end of its track posts the round.
+test('drafts, large screen: the Messages pill is clear of the slide, and a mouse drag to the end posts', async ({ page }) => {
+  test.setTimeout(120_000);
+  const alpha = loadQaUser('user.json');
+  const apiA = await apiAs('state.json');
+  let groupPostId = '';
+  try {
+    const made = await startRound(apiA, `QA Drafts Dock ${stamp()}`);
+    groupPostId = made.groupPostId;
+    const card = await readScorecard(apiA, groupPostId);
+    await scoreHoles(apiA, cardRowFor(card, alpha.id), Array.from({ length: 9 }, (_, i) => ({ hole_number: i + 1, strokes: 4 })));
+    const end = await apiA.patch(`/api/group-posts/${groupPostId}`, { data: { status: 'completed' } });
+    expect(end.ok(), await readErrorBody(end)).toBe(true);
+
+    for (const width of [1280, 1100, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/athlete/drafts/${made.postId}`);
+      const track = page.locator('[data-draft-footer] [data-slide-track]');
+      const pill = page.locator('[data-testid="chat-widget"]');
+      await expect(track).toBeVisible({ timeout: 20_000 });
+      await expect(pill).toBeVisible({ timeout: 20_000 });
+      const t = (await track.boundingBox())!;
+      const back = (await page.locator('[data-draft-back]').boundingBox())!;
+      const p = (await pill.boundingBox())!;
+      const apart = (a: { x: number; y: number; width: number; height: number }) => a.x + a.width <= p.x || p.x + p.width <= a.x || a.y + a.height <= p.y || p.y + p.height <= a.y;
+      expect(apart(t), `the slide and the pill at ${width} px`).toBe(true);
+      expect(apart(back), `Back and the pill at ${width} px`).toBe(true);
+      // The foot is still pinned inside the screen.
+      expect(t.y + t.height).toBeLessThanOrEqual(800);
+    }
+
+    // The gesture itself, at the width where the pill used to reach the track.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/athlete/drafts/${made.postId}`);
+    const key = page.locator('[data-draft-footer] [data-slide-key]');
+    const track = page.locator('[data-draft-footer] [data-slide-track]');
+    await expect(key).toBeVisible({ timeout: 20_000 });
+    const k = (await key.boundingBox())!;
+    const t = (await track.boundingBox())!;
+    const y = k.y + k.height / 2;
+    await page.mouse.move(k.x + k.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(t.x + t.width - 4, y, { steps: 14 });
+    await page.mouse.up();
+    await page.waitForURL(/\/feed\?post=/, { timeout: 30_000 });
+    const { data: posted } = await adminClient().from('posts').select('status').eq('id', made.postId).single();
+    expect(posted!.status).toBe('published');
+  } finally {
+    if (groupPostId) await apiA.delete(`/api/group-posts/${groupPostId}?mode=delete`);
+    await apiA.dispose();
+  }
+});

@@ -26,7 +26,7 @@
 - Production, one project at a time. #1662 on `cfce5fb8`: desktop 4/4. #1663 on `f55213bf`: `golf-already-played`, `golf-part2`, `golf-quick-entry`, `golf-fit` desktop 20/20, mobile 14/14. #1664 on `eb704af0`: `drafts`, `golf-already-played`, `round-lifecycle`, `live-score-card` desktop 9/9, mobile 8/8, webkit-mobile 8/8. `/api/health` ok on `eb704af0`.
 - Screenshots checked at phone and desktop size, composer in both themes, the draft page in dark.
 
-**Not proven.** The look against Tom's mockup (only the written spec was at hand); the slide, the cover's swipe and the date picker on a real phone (every browser here is an emulator on a Mac). At about 1280 px wide the Messages pill covers the last 10 px of the slide's track on the draft page.
+**Not proven.** The look against Tom's mockup (only the written spec was at hand); the slide, the cover's swipe and the date picker on a real phone (every browser here is an emulator on a Mac). At about 1280 px wide the Messages pill covers the last 10 px of the slide's track on the draft page. **Fixed November 30, 2026 (22:25):** the draft page's foot rests above the chat dock's lane (`--ea-dock-h`, as `OfflineBanner` does), CSS only; `drafts.spec.ts` gains a large-screen test (the pill clear of the slide and of Back at 1100, 1280 and 1440 px, and a real mouse drag to the end posts), which fails on the old stylesheet.
 
 ## November 28, 2026 (18:48) — Media on a real iPhone: all three parts on production, every gate green; the phone itself is still unmeasured
 
