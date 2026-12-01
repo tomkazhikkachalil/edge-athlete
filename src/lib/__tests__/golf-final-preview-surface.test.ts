@@ -165,7 +165,9 @@ describe('a finished live round gets the same preview on its draft page', () => 
     expect(code('src/lib/golf/final-preview-saved.ts')).not.toContain('round-mirror');
     expect(saved).not.toContain('round-mirror');
   });
-  it('the foot is pinned above the phone tab bar', () => {
-    expect(css).toMatch(/\.ea-mech-final-foot \{ position: sticky; bottom: var\(--ea-tabbar-h, 0px\);/);
+  it('the foot is pinned above the phone tab bar and the chat dock\'s lane (the Messages pill never covers the slide)', () => {
+    expect(css).toMatch(/\.ea-mech-final-foot \{ position: sticky; bottom: calc\(var\(--ea-tabbar-h, 0px\) \+ var\(--ea-dock-h, 0px\)\);/);
+    // The players column's own scroll ends above the same lane.
+    expect(css.split('- 200px - var(--ea-dock-h, 0px))').length - 1).toBe(2);
   });
 });

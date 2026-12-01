@@ -1878,11 +1878,13 @@ html:has(.org-scope[data-theme="dark"]) body {
   .ea-mech-final-cover { height: 220px; }
 }
 /* The same preview on a PAGE (a saved round's draft): the mech surface as a
- * block, and its foot pinned above the phone's tab bar. */
-.ea-mech-final-page { background-color: var(--mech-surface); color: var(--mech-text); --final-side-max: calc(100vh - 200px); }
-.ea-mech-final-foot { position: sticky; bottom: var(--ea-tabbar-h, 0px); z-index: 10; background-color: var(--mech-surface); border-radius: 0 0 24px 24px; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+ * block, and its foot pinned above the phone's tab bar and, on a desktop,
+ * above the chat dock's lane (`--ea-dock-h`, set only while the Messages pill
+ * is on screen): the pill never sits on the slide's track. */
+.ea-mech-final-page { background-color: var(--mech-surface); color: var(--mech-text); --final-side-max: calc(100vh - 200px - var(--ea-dock-h, 0px)); }
+.ea-mech-final-foot { position: sticky; bottom: calc(var(--ea-tabbar-h, 0px) + var(--ea-dock-h, 0px)); z-index: 10; background-color: var(--mech-surface); border-radius: 0 0 24px 24px; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
 @supports (height: 1dvh) {
-  .ea-mech-final-page { --final-side-max: calc(100dvh - 200px); }
+  .ea-mech-final-page { --final-side-max: calc(100dvh - 200px - var(--ea-dock-h, 0px)); }
   @media (min-width: 900px) {
     .ea-mech-final-players { max-height: var(--final-side-max, calc(90dvh - 236px)); }
   }
