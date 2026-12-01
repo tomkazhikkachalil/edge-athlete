@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { AvatarImage } from '@/components/OptimizedImage';
 import { useAuth } from '@/lib/auth';
 import { useNotifications, getNotificationText } from '@/lib/notifications';
 import NotificationActionRow from '@/components/NotificationActionRow';
@@ -268,8 +268,10 @@ export default function NotificationsPage() {
                       >
                         <div className="flex items-start gap-4">
                           {/* Actor Avatar or Icon */}
-                          {notification.actor?.avatar_url ? (
-                            <Image
+                          {notification.actor ? (
+                            // The shared avatar (the bell's): host-guarded and
+                            // falls back to initials on a failed load.
+                            <AvatarImage
                               src={notification.actor.avatar_url}
                               alt={formatDisplayName(
                                 notification.actor.first_name,
@@ -277,23 +279,17 @@ export default function NotificationsPage() {
                                 notification.actor.last_name,
                                 notification.actor.full_name
                               ) || 'User'}
-                              width={48}
-                              height={48}
-                              className="rounded-full object-cover flex-shrink-0"
+                              size={48}
+                              className="flex-shrink-0"
+                              fallbackInitials={getInitials(
+                                formatDisplayName(
+                                  notification.actor.first_name,
+                                  notification.actor.middle_name,
+                                  notification.actor.last_name,
+                                  notification.actor.full_name
+                                )
+                              )}
                             />
-                          ) : notification.actor ? (
-                            <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
-                              <span className="text-white text-sm font-semibold">
-                                {getInitials(
-                                  formatDisplayName(
-                                    notification.actor.first_name,
-                                    notification.actor.middle_name,
-                                    notification.actor.last_name,
-                                    notification.actor.full_name
-                                  )
-                                )}
-                              </span>
-                            </div>
                           ) : (
                             <div className="w-12 h-12 bg-violet-100 dark:bg-violet-950/60 rounded-full flex items-center justify-center flex-shrink-0">
                               <FaIcon icon={notificationGlyph(notification.type)} className="text-brand-fg" />

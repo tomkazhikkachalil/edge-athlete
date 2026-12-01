@@ -8,16 +8,32 @@ import { adminClient, loadQaUser } from './helpers/qa-user';
 test('follow request: A requests, B approves, A is notified', { tag: '@smoke' }, async ({ page, browser }) => {
   const userB = loadQaUser('user-b.json');
 
-  // A sends the request from B's (private) profile.
-  await page.goto(`/athlete/${userB.id}`);
-  await page.getByRole('button', { name: 'Become a Fan' }).click();
-  await page.getByRole('button', { name: 'Send Request' }).click();
-  await expect(page.getByRole('button', { name: 'Requested' })).toBeVisible({ timeout: 15_000 });
-
-  // B approves.
+  // B is ALREADY on the notifications page, its list read and its realtime
+  // channel live, before A acts — so the request can only reach this page
+  // LIVE. (Nov 30 2026: a live row from a private account showed the type
+  // icon and "Someone …" until a reload — the browser's own read of
+  // `profiles` answers nothing for a private person B does not follow.)
   const ctxB = await browser.newContext({ storageState: 'e2e/.auth/state-b.json' });
   try {
     const pageB = await ctxB.newPage();
+    const firstRead = pageB.waitForResponse(r => new URL(r.url()).pathname === '/api/notifications' && r.request().method() === 'GET', { timeout: 20_000 });
+    await pageB.goto('/app/notifications');
+    await firstRead;
+
+    // A sends the request from B's (private) profile.
+    await page.goto(`/athlete/${userB.id}`);
+    await page.getByRole('button', { name: 'Become a Fan' }).click();
+    await page.getByRole('button', { name: 'Send Request' }).click();
+    await expect(page.getByRole('button', { name: 'Requested' })).toBeVisible({ timeout: 15_000 });
+
+    // No reload on B: the live row names A and shows A's avatar (the picture
+    // or the initials), never the anonymous type icon.
+    const liveCard = pageB.locator('[data-notification-type="follow_request"]').filter({ hasText: 'Edge Alpha wants to become your fan' }).first();
+    await expect(liveCard).toBeVisible({ timeout: 20_000 });
+    await expect(liveCard.locator('img[alt="Edge Alpha"], div.bg-gradient-to-br').first()).toBeVisible();
+    await expect(pageB.getByText('Someone wants to become your fan')).toHaveCount(0);
+
+    // B approves.
     await pageB.goto('/app/followers?tab=requests');
     // Request rows render first+last ("Edge Alpha"), NOT display_name — most
     // non-messaging surfaces compose names via formatDisplayName(first, last).

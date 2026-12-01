@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { formatDisplayName } from '@/lib/formatters';
 import { decidedText } from '@/lib/notification-actions';
+import { resolveLiveRow, type LiveAnswer } from '@/lib/notification-live';
 import { celebratePR } from '@/lib/celebrate';
 import { celebrationFor } from '@/lib/play/celebration';
 import { useToast } from '@/components/Toast';
@@ -484,16 +485,24 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
         // Raw realtime rows carry actor_id but not the joined actor profile —
         // without it every live notification renders as "Someone ...".
-        // Fetch the actor before inserting (best effort).
-        let incoming = payload.new as Notification;
-        if (incoming.actor_id && !incoming.actor) {
-          const { data: actor } = await supabase
-            .from('profiles')
-            .select('id, first_name, last_name, full_name, avatar_url')
-            .eq('id', incoming.actor_id)
-            .maybeSingle();
-          if (actor) incoming = { ...incoming, actor: actor as NotificationActor };
+        // The person comes from the SERVER (the list read's own source), not
+        // from a browser read of `profiles`: RLS answers nothing there for a
+        // private account the viewer does not follow, and the row then showed
+        // the type icon until a reload (Nov 30 2026). Best effort — a failed
+        // ask keeps the raw row; a muted / blocked actor's row is dropped, as
+        // a reload would drop it (src/lib/notification-live.ts).
+        const raw = payload.new as Notification;
+        let answer: LiveAnswer<Notification> = null;
+        if (raw.actor_id && !raw.actor) {
+          try {
+            const res = await fetch(`/api/notifications/${raw.id}`, { credentials: 'include', cache: 'no-store' });
+            if (res.ok) answer = (await res.json()) as LiveAnswer<Notification>;
+          } catch {
+            // offline / aborted: the raw row stands
+          }
         }
+        const incoming = resolveLiveRow(raw, answer);
+        if (!incoming) return;
 
         // Add new notification to the beginning of the list (skip if already
         // present, e.g. delivered while a refetch was in flight)
