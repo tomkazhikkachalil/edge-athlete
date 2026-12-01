@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { adminClient, apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
+import { adminClient, apiAs, E2E_TARGET, loadQaUser, readErrorBody } from './helpers/qa-user';
 import { cleanup } from './helpers/cleanup';
 import { cardRowFor, readScorecard, scoreHoles } from './helpers/sport-events';
 import { closeScorerIfOpen, liveStage, openLiveMap, openRoundOptions, openStageTab } from './helpers/live-stage';
@@ -278,19 +278,23 @@ test('live stage, a partner and a spectator: what each sees; a cheer; the round 
     await secondTab.goto(`/live/${groupPostId}`);
     await expect(secondTab.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 40_000 });
     await secondTab.close();
-    // A signed-out visitor to a public round is counted too.
-    // An empty session: a new context would otherwise inherit the project's signed-in one.
-    const anonCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
-    const anon = await anonCtx.newPage();
-    await anon.goto(`/live/${groupPostId}`);
-    await expect(anon.locator('[data-live-stage]')).toBeVisible({ timeout: 25_000 });
-    await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '3', { timeout: 40_000 });
-    // …and a signed-out tap on a cheer goes to log in, with the way back.
-    await anon.locator('[data-cheer="clap"]').click({ timeout: 20_000 });
-    await anon.waitForURL(/\/\?next=/, { timeout: 20_000 });
-    await anonCtx.close();
-    // A closed browser leaves when its connection is seen to be gone (the service's own heartbeat).
-    await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 120_000 });
+    // Production is behind its launch gate: a signed-out visitor sees "coming soon", not a round.
+    // So the signed-out part is proven where the gate is off.
+    if (E2E_TARGET !== 'prod') {
+      // A signed-out visitor to a public round is counted too.
+      // An empty session: a new context would otherwise inherit the project's signed-in one.
+      const anonCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+      const anon = await anonCtx.newPage();
+      await anon.goto(`/live/${groupPostId}`);
+      await expect(anon.locator('[data-live-stage]')).toBeVisible({ timeout: 25_000 });
+      await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '3', { timeout: 40_000 });
+      // …and a signed-out tap on a cheer goes to log in, with the way back.
+      await anon.locator('[data-cheer="clap"]').click({ timeout: 20_000 });
+      await anon.waitForURL(/\/\?next=/, { timeout: 20_000 });
+      await anonCtx.close();
+      // A closed browser leaves when its connection is seen to be gone (the service's own heartbeat).
+      await expect(fan.locator('[data-live-watching]')).toHaveAttribute('data-live-watching', '2', { timeout: 120_000 });
+    }
 
     // A new score reaches the open page: the scoreboard and the feed move without a reload.
     await scoreHoles(apiA, cardRowFor(card, alpha.id), [{ hole_number: 2, strokes: 6 }]);

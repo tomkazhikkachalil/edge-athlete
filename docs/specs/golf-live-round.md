@@ -1,5 +1,7 @@
 # The live golf round: the scoring card and the map view
 
+> **Dec 1 2026:** the PAGE around the scoring card and the map view is the live stage for a casual round (`golf-live-stage.md`). This file still governs the scoring card and the map view, which did not change, and the page of a round that belongs to an event.
+
 Tom's doc "live golf round, scoring card and map view" (Nov 25 2026). The two screens a player uses during a live round, in the mechanical dialect (`.ea-mech`, `ui-conventions.md`). Three PRs: #1630 (migration 320), #1631 (the card), #1632 (the map).
 
 The data underneath (hole lines, greens, elevation, "plays like", the one position watcher) is `golf-course-data.md`, Conventions 34 to 36. Its paragraph on the old hole header (PR E) describes what this replaced.
