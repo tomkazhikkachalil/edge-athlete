@@ -1,5 +1,17 @@
 # Development Log
 
+## December 2, 2026 (00:25) — Maintenance pass on `8cef8ebc`: every gate green; production probe green on desktop, phone and Android; the iPhone-engine probe was stopped by Vercel’s Security Checkpoint again, not by the app
+
+**Why.** Tom asked for the full checklist again after the live stage. Since the pass of December 1 (03:49), main gained only #1673 and #1674 (a devlog entry, one spec line and one e2e spec); no app code. Production therefore still serves `550d5f28` (a merge with no app change is not deployed).
+
+**Gates, on `8cef8ebc`.** `npm run verify` exit 0 (732 files, 7,337 tests; lint 0 warnings; build; 360 client chunks inside the iOS 15 floor). `npm audit --omit=dev` 0. `hardening-guardrails.sh` exit 0. `check:blocklists` clean. `check:schema` and `check:schema:prod` pass. No migration.
+
+**Production probe** (`E2E_EXPECT_COMMIT=550d5f28`, one project at a time; `health`, `install-app`, `live-stage`, `live-stage-fit`, `drafts`, `play-cheers`, `golf-quick-entry`, `notification-live-avatar`): `desktop` 12 of 12, `mobile` 16 of 16, `android` 16 of 16. `/api/health` ok on `550d5f28`; `/manifest.webmanifest` and `/sw.js` answer 200 (the installed app is the web app on a home screen; there is no native project).
+
+**`webkit-mobile` on production: 6 passed, 10 failed, twice. NOT the app.** From the seventh test on (`golf-quick-entry`’s two-course club test, the same one as November 23), the page the browser received was Vercel’s own: "Vercel Security Checkpoint, Failed to verify your browser, Code 21" (read in each failure’s page snapshot). The headless WebKit browser cannot pass that challenge, so every later test failed on it. An ordinary request to `/` and `/api/health` afterwards answered normally with no mitigation header. Same event as November 11 and November 23. Probing WebKit stopped after the second run. What stands for the iPhone engine: the live-stage set passed on production `webkit-mobile` 13 of 13 on `550d5f28` earlier on December 1, before the checkpoint, and the full sweep passed on staging.
+
+**Not proven.** `install-app`, `golf-quick-entry` (from its seventh test), `play-cheers` and `notification-live-avatar` on production in the iPhone engine in this pass. Whether the checkpoint ever challenges a real iPhone (a real browser passes the challenge by itself; none was used here). No real phone, and the app was not installed on a device.
+
 ## December 1, 2026 (09:41) — Live notifications show the person: proven on production and at phone width
 
 **Why.** The entry of November 30, 2026 (23:01) was written before the production probe and left phone width unchecked. Tom asked for both to be closed.
