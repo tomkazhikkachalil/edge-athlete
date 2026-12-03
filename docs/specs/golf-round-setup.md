@@ -134,10 +134,10 @@ Tom, Nov 27 2026: the live round is done; rounds already played come next, outdo
 - **Course** carries the **date** (today by default, `max` today). Refused without a date and with a date after today (`REFUSAL_DATE`, `REFUSAL_DATE_FUTURE`); the server refuses the same on `POST /api/group-posts` for `already_played` (`playedDateAllowed`: a real day, not after the latest "today" anywhere, UTC+14). Indoor still waits for a tee and saves its putting rule. No "Playing at X?" offer.
 - **Conditions** (outdoor): typed by the person; no forecast key.
 - **Players:** "Round participants"; quick add and Tag People as live.
-- **Scores** (`round-steps/ScoresStep.tsx`): one row per player in the round's order, the picture ringed in the player's colour, and the row's line (`playedCardLine`: "18 holes · 82 · +10", "5 of 18 holes · 23 · +3", "No scores yet"). A row opens the **live scoring card** on that player. Not skippable: Next and Create wait for one scored hole on any card (`REFUSAL_SCORES`), because a finished round without scores draws no scorecard and has no door to add them.
+- **Scores, indoor until Dec 2 2026 (superseded by Part 7; `ScoresStep.tsx` is deleted)**: one row per player in the round's order, the picture ringed in the player's colour, and the row's line (`playedCardLine`: "18 holes · 82 · +10", "5 of 18 holes · 23 · +3", "No scores yet"). A row opens the **live scoring card** on that player. Not skippable: Next and Create wait for one scored hole on any card (`REFUSAL_SCORES`), because a finished round without scores draws no scorecard and has no door to add them.
 - **Create** (`StartStep`): the summary with the date in words and each player's card line, the caption and photos block (`finishSlot`), a **Create Post** button (never the slide). It creates the round `completed` with a draft post and lands on `/athlete/drafts/[postId]` to review and post (Convention 33), as before Nov 25. **Superseded Nov 30 2026: this step is the final preview and its slide posts the round (Part 6).**
 
-**The scoring card** is `ScoreEntryModal` in its batch mode (no `onSaveHole`): nothing is sent from the card; a save lands on the player's row in the composer (`mergeCardSave`) and the round is created with it.
+**The scoring card (until Dec 2 2026; the composer no longer mounts it, Part 7)** is `ScoreEntryModal` in its batch mode (no `onSaveHole`): nothing is sent from the card; a save lands on the player's row in the composer (`mergeCardSave`) and the round is created with it.
 
 - Same dial, putts, FIR / GIR, penalty stack (each penalty with its strokes), totals, hole keys and player tabs as live. Next records what is shown, par and 2 putts included, as live.
 - Not drawn: the Live / Final badge, Photo and Video (`mediaHidden`: there is no round to attach to yet; photos go on the last step, the final preview), the map.
@@ -153,7 +153,7 @@ Tom, Nov 27 2026: the live round is done; rounds already played come next, outdo
 
 **The switches** (`round-steps.ts`): `ALREADY_PLAYED_OFFERED = false` hides the key; `ALREADY_PLAYED_STEPS_BUILT = false` keeps the key and holds the path on step 1 ("Already played is not ready yet"), and a saved played draft comes back live. Neither touches live.
 
-**Known, not changed here:** a hand-typed course's par dropdowns are 36 px tall (below the 44 px target) on every round type; `MultiPlayerScorecardGrid` still has no renderer; rated indoor rounds count toward the handicap (Tom, Nov 27: leave as is).
+**Known, not changed here:** a hand-typed course's par dropdowns are 36 px tall (below the 44 px target) on every round type; `MultiPlayerScorecardGrid` still has no renderer; rated indoor rounds counted toward the handicap (Tom, Nov 27: leave as is; **reversed Dec 2 2026, Part 7: an indoor round never counts**).
 
 **Pinned by:** `round-steps.test.ts` (the four lists, the Scores and date rules, the server's date check, the switches), `played-scores.test.ts` (the merge, the lines, the rule, the save outcome), `golf-part2-surface.test.ts` and `live-score-card-surface.test.ts` (the card mounts for an already-played round only, in batch mode, with no draft; the live lines); e2e `golf-already-played.spec.ts` (outdoor to the review and Post with the database checked; indoor on Auto 2 with a partner scored from a tab and a two-stroke penalty; a failed save leaves no round and keeps the scores; a future date refused by the server; back to Live sends no score), `golf-quick-entry.spec.ts` (step 1's keys and counts), `golf-fit.spec.ts` (the played steps and the card on the size ladder).
 
@@ -172,7 +172,7 @@ Tom, Nov 27 2026: "remove the men and women option from the live rounds and alre
 
 Tom's played-round spec (Nov 28 2026, `played-round-scores-spec.md`): for an **outdoor** already-played round, step 6 of 7 is no longer a list of players with ENTER. The round is entered on the step, two ways that share one set of holes and switch freely. **Indoor keeps part 3's step** (the list, the card, the putting rule), and the live round and its scoring card are not touched.
 
-- **Which step:** `scoresOnStep = alreadyPlayed && !indoor` in the composer renders `round-steps/played/PlayedScoresStep.tsx`; otherwise `ScoresStep` + `ScoreEntryModal` as before.
+- **Which step:** `scoresOnStep = alreadyPlayed && !indoor` in the composer rendered `round-steps/played/PlayedScoresStep.tsx`; otherwise `ScoresStep` + `ScoreEntryModal` as before. **Since Dec 2 2026 (Part 7) `scoresOnStep = alreadyPlayed`: indoor is entered on the same step.**
 - **One writer:** every tap goes up as a patch to `patchPlayedHole` (`src/lib/golf/played-entry.ts`), which writes the composer's `playerScores`. Both modes read the same rows, so a hole entered in one shows in the other at once.
 - **Scorecard** (opens first): the card nine holes at a time (`ScorecardGrid`: hole, yards, par, score, putts; Front 9 / Back 9 keys with each nine's strokes; a nine-hole round has no switch) and the **quick editor** (`QuickEditor`) for the selected hole.
   - Score keys are the hole's own: par − 2 to par + 3, never under 1 (`scoreKeys`); − and + reach any score 1 to 15 (the card's and the server's range, not the spec's 20). A tap on the lit key clears the score.
@@ -230,3 +230,31 @@ Tom's spec (Nov 30 2026, `golf-final-preview-spec.md`): the screen before a golf
 **Gone from this step**: the table of rows, the "Your round" heading and its info key, each player's summary line, the handicap index, the Create Post button, "Not set" rows.
 
 **Pinned by:** `final-preview.test.ts`, `final-preview-saved.test.ts`, `golf-final-preview-surface.test.ts`, `round-steps.test.ts` (the labels, the card frame), `round-route.test.ts` (`afterPublishPath`); e2e `golf-already-played.spec.ts` (outdoor, indoor, a partner, a failed save, a failed publish), `drafts.spec.ts` (a finished live round: the preview, media added and removed, notes, Keep as draft, the slide), `golf-fit.spec.ts` (the preview at every size, with and without a cover).
+
+## Part 7: Indoor already played, the same Scores step; putts follow the putting rule; indoor never counts toward a handicap (Dec 2 2026; zero DDL)
+
+Tom (Dec 2 2026): an already-played indoor round is entered like an outdoor one, with quick entry and full entry, and it must make sense indoors (the gimme range). His answers to the two questions asked: the putts **adapt to the putting rule picked for the round**; indoor collects **every field outdoor does** (score, putts, FIR, GIR, drops). He added: **an indoor round does not count toward a handicap.**
+
+**The step.** `scoresOnStep = sharedRoundDetails.alreadyPlayed`. Step 5 of 6 of an indoor played round is `PlayedScoresStep` (Part 5) in the 960 px `'card'` frame: the same mode switch (**Scorecard** is quick entry and opens first, **Hole by hole** is full entry), player tabs, card, keyboard and stats strip. Part 3's indoor list (`ScoresStep.tsx`) is deleted and the composer mounts no `ScoreEntryModal`. The steps before and after are Part 3's and Part 6's, unchanged; a live round is not touched.
+
+**The rule is said on the step.** One line under the mode switch (`data-played-rule`, the mode in its attribute): "Putting · Gimme" and `puttingInfoLine` ("A ball that stops inside 6 ft is holed for 1 putt."), with "Each hole starts at 1 putt." added on Gimme. It is changed on the course step only. Outdoors the line is absent.
+
+**Putts by rule**, in both modes, applied by the ONE writer (`patchPlayedHole(players, id, hole, patch, rule)` → `patchedHole`), never by a component:
+
+| Rule | Scorecard (quick entry) | Hole by hole (full entry) |
+| --- | --- | --- |
+| Putt out | the tray 0, 1, 2, 3, 4+, by hand; a putts tap moves on | the capsule, by hand; an unscored hole shows 2 |
+| Gimme | the patch that first RECORDS a hole gives it **1 putt** (`startingPutts`); the tray lights 1 and stays on the hole; any key changes it and moves on | an unscored hole shows **1**, not 2; the capsule changes it |
+| Auto 2 | no tray: a read-only plate (`data-played-putts-fixed`: the number, "Auto 2") and a **Next hole** key in the keys' place (off before a score and on the last hole) | the live card's read-only plate (`PuttsFixed` in `ScoreControls`, the one `ScoreEntryModal` draws) |
+
+- **Gimme is a start, not a rule on the number.** It applies only when the hole had no score, had no putts, and the patch brings none. After that the golfer's number stands, **0 included** (holed from off the green), and a changed score never resets it. A hole without a score gets no putts, so nothing is invented (Part 5: recorded = it has strokes).
+- **Auto 2 is the rule.** A recorded hole's putts are `min(2, strokes)` whatever a patch says (`fixedPutts`); `withPuttingRule` still applies it at send time and in the preview, so a rule changed on the course step after holes were entered reaches them.
+- **Never above the strokes** under any rule: a hole in one is 1 stroke and 1 putt at most.
+- **Why Next hole on Auto 2 and not "a score moves on":** a score that moved on would leave no moment for FIR, GIR and drops.
+- The gimme range is the golfer's number. The app has no putt distances: "inside N ft" is said and stored (migration 322), and is the reason a hole starts at 1; it is not checked.
+
+**Handicap.** `countsTowardHandicap(roundType)` in `handicap.ts` is false for `'indoor'` only (a missing type is outdoor, the column's default). `buildHandicapSeries` skips such a round, and `fetchHandicapComputation` leaves it out IN THE QUERY (`.or('round_type.is.null,round_type.neq.indoor')`) so indoor rounds do not use up the 60-round window. That one fetch is behind every index the app shows (profile card, Career tile, trends, event and league handicaps, org sites, badges). The index is recomputed on read: no migration, and it moved at deploy for a golfer with rated indoor rounds. Said where it is chosen and read: step 1's indoor note gains "Indoor rounds do not count toward your handicap." (`INDOOR_HANDICAP_NOTE`), and an indoor round's page wears the chip "Not counted for handicap". Indoor rounds stay in the rounds list, the feed and every other stat.
+
+**Not built, known:** a LIVE indoor round's card still ignores the putting rule (Part 3: "still to be designed"), so live and played indoor rounds differ there. `mergeCardSave`, `playedCardLine` and `ScoreEntryModal`'s `draftless` / `puttingRule` props have no caller now; they are kept for that live card. A round's own "differential" metric (`performance/map.ts`) is still computed for an indoor round; it feeds no index.
+
+**Pinned by:** `played-entry.test.ts` ("the putting rule in the one writer"), `played-scores.test.ts` (`startingPutts`), `handicap.test.ts` ("indoor rounds and the handicap"), `round-steps.test.ts` (the frame), `golf-part2-surface.test.ts` (one step for every played round, the writer takes the rule, the plate in both places); e2e `golf-already-played.spec.ts` (indoor on Gimme; indoor on Auto 2 with a partner and a drop), `golf-fit.spec.ts` (the indoor Scores step on the size ladder), `golf-course-step.spec.ts` (the handicap note).
