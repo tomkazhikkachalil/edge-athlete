@@ -7,14 +7,15 @@ import KeySwitch from '@/components/mech/KeySwitch';
 import { PlayerTabs } from '@/components/golf/scoring/ScoreControls';
 import { playerColour } from '@/lib/golf/player-colour';
 import { playedCard, toParWord, type PlayedHole } from '@/lib/golf/played-scores';
+import { PUTTING_LABEL, puttingInfoLine, type PuttingMode } from '@/lib/golf/putting-rule';
 import { AUTO_ADVANCE_MS, cardKey, nextHole, nineHoles, nineOf, nineStrokes, roundStats, type HolePatch, type Nine } from '@/lib/golf/played-entry';
 import ScorecardGrid, { type CardHoleFacts } from './ScorecardGrid';
 import QuickEditor from './QuickEditor';
 import HoleByHole from './HoleByHole';
 
 /**
- * An OUTDOOR already-played round's Scores step (Tom's played-round spec,
- * Nov 28 2026). The round is entered ON the step, two ways that share one
+ * An already-played round's Scores step (Tom's played-round spec, Nov 28
+ * 2026; indoor rounds since Dec 2 2026). The round is entered ON the step, two ways that share one
  * set of holes and switch freely:
  *
  *  - Scorecard (opens first): the card, nine holes at a time, and a quick
@@ -24,8 +25,13 @@ import HoleByHole from './HoleByHole';
  * The step holds only what is being looked at (the mode, the player, the
  * hole). Every score goes up through `onPatch` — the composer's one writer
  * (`patchPlayedHole`) — so a hole entered in one mode shows in the other at
- * once. Indoor keeps its own step (`ScoresStep` + the card with the putting
- * rule); the live round is not touched.
+ * once. The live round is not touched.
+ *
+ * An INDOOR round is entered here too, and its putts follow the putting rule
+ * picked on the course step (`rule`): the rule is said in one line, Putt out
+ * is by hand, a Gimme hole starts at 1 putt when its score is entered, and
+ * on Auto 2 the putts are the rule's (no tray, no capsule). The writer
+ * applies it; this step only draws it.
  *
  * A phone shows one nine and one editor. From 900 px the card (both nines,
  * Out and In) holds the left column in BOTH modes and the editor the right;
@@ -51,12 +57,14 @@ interface PlayedScoresStepProps {
   /** The tee picked on the course step: shown, never changed here. */
   teeKey: string | null;
   onPatch: (playerId: string, hole: number, patch: HolePatch) => void;
+  /** An indoor round's putting rule; null outdoors. */
+  rule?: { mode: PuttingMode; gimmeFeet: number } | null;
 }
 
 const MODES = [{ value: 'card', label: 'Scorecard' }, { value: 'hole', label: 'Hole by hole' }] as const;
 const STAT = 'ea-mech-played-tray flex h-[30px] min-w-0 items-center justify-between gap-1 rounded-[9px] px-2';
 
-export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch }: PlayedScoresStepProps) {
+export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch, rule = null }: PlayedScoresStepProps) {
   const numbers = holeFacts.map(f => f.hole);
   const [mode, setMode] = useState<Mode>('card');
   const [playerId, setPlayerId] = useState(players[0]?.id ?? '');
@@ -98,6 +106,12 @@ export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch }
     setPicked(n);
   };
   const patch = (p: HolePatch) => onPatch(player.id, hole, p);
+  // Auto 2 has no putts key to move on from: its plate carries a Next key.
+  const toNext = () => {
+    cancelAdvance();
+    const to = nextHole(hole, numbers);
+    if (to !== null) setPicked(to);
+  };
   const afterPutts = () => {
     cancelAdvance();
     // Only a hole that has a score moves on; the last hole stays.
@@ -220,11 +234,18 @@ export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch }
         <KeySwitch options={MODES} value={mode} onChange={setMode} label="How to enter the round" size="sm" className="w-full self-end" keyClassName="flex-1" />
       </div>
 
+      {rule && (
+        <p className="ea-mech-played-rule ea-mech-played-tray flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-xl px-3 py-2 text-xs text-[color:var(--mech-text-soft)]" data-played-rule={rule.mode}>
+          <span className="ea-mech-micro shrink-0" style={{ color: 'var(--mech-media-text)' }}>Putting · {PUTTING_LABEL[rule.mode]}</span>
+          <span className="min-w-0" data-played-rule-line="">{puttingInfoLine(rule.mode, rule.gimmeFeet)}{rule.mode === 'gimme' ? ' Each hole starts at 1 putt.' : ''}</span>
+        </p>
+      )}
+
       <div className="ea-mech-played-grid">
         {scorecard}
         <div className="ea-mech-played-editorcol flex min-w-0 flex-col gap-3" data-played-editor-col="">
           {mode === 'card' ? (
-            <QuickEditor facts={factsOf(hole)} hole={holeData} teeKey={teeKey} onPatch={patch} onPutts={afterPutts} />
+            <QuickEditor facts={factsOf(hole)} hole={holeData} teeKey={teeKey} onPatch={patch} onPutts={afterPutts} rule={rule} onNext={nextHole(hole, numbers) === null ? null : toNext} />
           ) : (
             <HoleByHole
               key={`${player.id}-${hole}`}
@@ -234,6 +255,7 @@ export default function PlayedScoresStep({ players, holeFacts, teeKey, onPatch }
               holes={player.holes}
               parOf={parOf}
               teeKey={teeKey}
+              rule={rule}
               onPatch={patch}
               onHole={select}
             />

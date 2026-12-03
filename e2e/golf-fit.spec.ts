@@ -355,20 +355,22 @@ for (const tag of ['', ' @mobile']) {
       await flow.locator('[data-step-next]').click();
       await flow.locator('[data-step-next]').click();
       await expect(flow).toHaveAttribute('data-step', 'scores');
-      await fits(page, 'Played: Scores (nothing entered, Next refused)', FRAME, found);
-      await flow.getByRole('button', { name: 'More information about Scores' }).click();
-      await fits(page, 'Played: Scores (info open)', FRAME, found);
+      // Dec 2 2026: an indoor round is entered on the step; Auto 2 sets the putts.
+      const indoorStep = flow.locator('[data-round-step="scores"]');
+      await expect(indoorStep.locator('[data-played-rule="auto_2"]')).toBeVisible();
+      await fits(page, 'Played: Scores (nothing entered)', FRAME, found);
 
-      await flow.locator('[data-round-score-row]').first().click();
-      const card = page.locator('[data-score-card]');
-      await expect(card.locator('[data-putts-fixed]')).toBeVisible();
-      await fits(page, 'Played: the card, putts set by the rule', '[data-score-card] [role="dialog"]', found);
-      await card.locator('[data-scorer-actions] button').first().click();
-      await fits(page, 'Played: the card, penalty entry', '[data-score-card] [role="dialog"]', found);
-      await card.getByRole('button', { name: 'Cancel the penalty' }).click();
-      await card.locator('[data-scorer-next]').click();
-      await card.getByRole('button', { name: 'Close' }).click();
-      await expect(card).toHaveCount(0);
+      const indoorEditor = indoorStep.locator('[data-played-editor]');
+      await expect(indoorEditor.locator('[data-played-putts-fixed]')).toBeVisible();
+      await indoorEditor.locator('[data-played-score-key="4"]').click();
+      await fits(page, 'Played: the scorecard, putts set by the rule', FRAME, found);
+      await indoorStep.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+      await expect(indoorStep.locator('[data-played-hole] [data-putts-fixed]')).toBeVisible();
+      await fits(page, 'Played: hole by hole, putts set by the rule', FRAME, found);
+      await indoorStep.locator('[data-played-drops-key]').click();
+      await fits(page, 'Played: hole by hole, penalty entry', FRAME, found);
+      await indoorStep.getByRole('button', { name: 'Cancel the penalty' }).click();
+      await indoorStep.getByRole('button', { name: 'Scorecard', exact: true }).click();
       await fits(page, 'Played: Scores (a card entered)', FRAME, found);
 
       await flow.locator('[data-step-next]').click();

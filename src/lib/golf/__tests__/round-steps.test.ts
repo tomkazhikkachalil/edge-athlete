@@ -228,11 +228,11 @@ describe('roundFrame — the dialog width on a desktop', () => {
     expect(roundFrame('type', true, true)).toBe('narrow');
     expect(roundFrame('format', true, true)).toBe('narrow');
   });
-  it('the Scores step takes the card frame only when the round is entered on the step (outdoor, already played)', async () => {
+  it('the Scores step takes the card frame only when the round is entered on the step (already played, outdoor or indoor)', async () => {
     const { roundFrame } = await import('../round-steps');
     expect(roundFrame('scores', true, false, true)).toBe('card');
     expect(roundFrame('scores', false, false, true)).toBe('card');
-    // Indoor keeps its list at 480 px; no other step is ever the card frame.
+    // A live round has no Scores step; no other step is ever the card frame.
     expect(roundFrame('scores', true, false, false)).toBe('narrow');
     expect(roundFrame('scores', true)).toBe('narrow');
     expect(roundFrame('finish', true, false, true)).toBe('narrow');

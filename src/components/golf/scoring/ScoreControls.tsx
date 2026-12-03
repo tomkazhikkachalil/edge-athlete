@@ -108,6 +108,23 @@ export function PuttsCapsule({ putts, max, onChange, onConfirm, disabled }: { pu
   );
 }
 
+/** The capsule when the putting rule sets the putts (Auto 2): the same
+ *  shape, read only, with the rule's name under the number. */
+export function PuttsFixed({ putts, rule }: { putts: number; rule: string }) {
+  return (
+    <div
+      className="ea-mech-recess flex w-[76px] shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded-[38px] p-2.5 max-[389px]:w-[68px] max-[389px]:p-1.5"
+      role="group"
+      aria-label={`Putts: ${putts}, set by the putting rule`}
+      data-putts-fixed=""
+    >
+      <span className="ea-mech-readout text-[38px] leading-[40px] text-[color:var(--mech-text)]" data-putts-number="">{putts}</span>
+      <span className="ea-mech-micro">Putts</span>
+      <span className="ea-mech-micro text-center" data-putts-rule="">{rule}</span>
+    </div>
+  );
+}
+
 // ── C6 — FIR and GIR lamps ───────────────────────────────────────────────────
 export function StatLamp({ label, caption, on, onToggle, disabled }: { label: 'FIR' | 'GIR'; caption: string; on: boolean; onToggle: () => void; disabled?: boolean }) {
   return (

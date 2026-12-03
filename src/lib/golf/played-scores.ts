@@ -117,6 +117,16 @@ export function fixedPutts(rule: { mode: string } | null | undefined): number | 
   return rule?.mode === 'auto_2' ? 2 : null;
 }
 
+/** The putts a hole STARTS with under a rule, when its score is first
+ *  entered on an already-played card (Tom, Dec 2 2026: the putts adapt to
+ *  the rule the round was played under): 1 on a Gimme round (the gimme
+ *  putt), 2 on Auto 2, nothing on Putt out or outdoors. On Gimme it is only
+ *  a start: the golfer changes it. On Auto 2 it is the rule (`fixedPutts`). */
+export function startingPutts(rule: { mode: string } | null | undefined): number | null {
+  if (rule?.mode === 'gimme') return 1;
+  return fixedPutts(rule);
+}
+
 /** A score under the rule: with fixed putts, the putts are that number,
  *  never above the strokes (a hole in one is one stroke, one putt at most). */
 export function ruledScore<S extends { strokes: number; putts: number }>(score: S, fixed: number | null): S {

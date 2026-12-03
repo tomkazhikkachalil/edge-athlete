@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import StrokesDial from '@/components/golf/scoring/StrokesDial';
-import { HoleKeys, PuttsCapsule, ScoreFooter, StatLamp } from '@/components/golf/scoring/ScoreControls';
+import { HoleKeys, PuttsCapsule, PuttsFixed, ScoreFooter, StatLamp } from '@/components/golf/scoring/ScoreControls';
 import { PenaltyEntryRow, PenaltyStack } from '@/components/golf/scoring/PenaltyParts';
 import { WarningIcon } from '@/components/golf/scoring/icons';
 import { confirmedScore, holeKeyRows, isRecorded, maxPutts, shownScore, toneTextVar, toneVar, withPutts, withStrokes, type CardHole } from '@/lib/golf/score-card';
 import { DROPS_MAX, holeDrops, nextHoleLabel, playedScoreName, type HolePatch } from '@/lib/golf/played-entry';
-import type { PlayedHole } from '@/lib/golf/played-scores';
+import { fixedPutts, startingPutts, type PlayedHole } from '@/lib/golf/played-scores';
+import { PUTTING_LABEL, type PuttingMode } from '@/lib/golf/putting-rule';
 import type { CardHoleFacts } from './ScorecardGrid';
 import { TeeDot } from './QuickEditor';
 
@@ -23,6 +24,10 @@ import { TeeDot } from './QuickEditor';
  * nothing. Not carried over: the LIVE badge, the map, "plays like", the tee
  * selector, per-hole Photo / Video and the totals strip (the player bar has
  * the total).
+ *
+ * Indoors (Dec 2 2026) the putts follow the round's rule: an unscored hole
+ * shows 1 putt on a Gimme round (not 2), and on Auto 2 the capsule is the
+ * live card's read-only plate.
  */
 interface HoleByHoleProps {
   facts: CardHoleFacts;
@@ -34,6 +39,8 @@ interface HoleByHoleProps {
   /** A hole's par, for its key's colour and mark. */
   parOf: (hole: number) => number;
   teeKey: string | null;
+  /** An indoor round's putting rule; null outdoors. */
+  rule?: { mode: PuttingMode } | null;
   onPatch: (patch: HolePatch) => void;
   onHole: (hole: number) => void;
 }
@@ -47,10 +54,11 @@ function Stack({ label, value, dot }: { label: string; value: string; dot?: Reac
   );
 }
 
-export default function HoleByHole({ facts, hole, numbers, holes, parOf, teeKey, onPatch, onHole }: HoleByHoleProps) {
+export default function HoleByHole({ facts, hole, numbers, holes, parOf, teeKey, rule = null, onPatch, onHole }: HoleByHoleProps) {
   // Keyed by the hole from the step, so the entry closes when the hole changes.
   const [dropOpen, setDropOpen] = useState(false);
-  const card: CardHole = { strokes: typeof hole.strokes === 'number' && hole.strokes > 0 ? hole.strokes : null, putts: typeof hole.putts === 'number' ? hole.putts : null, par: facts.par };
+  const card: CardHole = { strokes: typeof hole.strokes === 'number' && hole.strokes > 0 ? hole.strokes : null, putts: typeof hole.putts === 'number' ? hole.putts : startingPutts(rule), par: facts.par };
+  const fixed = fixedPutts(rule);
   const shown = shownScore(card);
   const named = playedScoreName(shown.strokes, facts.par);
   const drops = holeDrops(hole);
@@ -92,7 +100,11 @@ export default function HoleByHole({ facts, hole, numbers, holes, parOf, teeKey,
         <div className="min-w-0 max-w-[190px] flex-1">
           <StrokesDial strokes={shown.strokes} par={facts.par} onChange={strokes => onPatch(withStrokes(card, strokes))} onConfirm={() => onPatch(confirmedScore(card))} />
         </div>
-        <PuttsCapsule putts={shown.putts} max={maxPutts(card)} onChange={putts => onPatch(withPutts(card, putts))} onConfirm={() => onPatch(confirmedScore(card))} />
+        {fixed === null ? (
+          <PuttsCapsule putts={shown.putts} max={maxPutts(card)} onChange={putts => onPatch(withPutts(card, putts))} onConfirm={() => onPatch(confirmedScore(card))} />
+        ) : (
+          <PuttsFixed putts={Math.min(fixed, shown.strokes)} rule={rule ? PUTTING_LABEL[rule.mode] : ''} />
+        )}
         <div className="flex shrink-0 flex-col items-center gap-3">
           <div className={par3 ? 'opacity-[0.35]' : undefined}>
             <StatLamp label="FIR" caption="Fairway" on={hole.fairway_hit === true} onToggle={() => onPatch({ fairway_hit: !(hole.fairway_hit === true) })} disabled={par3} />
