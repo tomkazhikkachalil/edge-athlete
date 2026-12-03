@@ -127,6 +127,20 @@ export function startingPutts(rule: { mode: string } | null | undefined): number
   return fixedPutts(rule);
 }
 
+/** The putts a hole is STORED with under the round's rule (Dec 3 2026: the
+ *  server applies the rule on every write, whatever sent it). Auto 2: the
+ *  rule's 2, never above the strokes, whatever was sent. Gimme: the number
+ *  sent stands (0 included); a hole sent WITHOUT putts gets the gimme putt,
+ *  so every hole of a Gimme round has its putts. Putt out and outdoors: as
+ *  sent, null included. */
+export function storedPutts(rule: { mode: string } | null | undefined, strokes: number, putts: number | null | undefined): number | null {
+  const fixed = fixedPutts(rule);
+  if (fixed !== null) return Math.min(fixed, strokes);
+  if (typeof putts === 'number') return putts;
+  const start = startingPutts(rule);
+  return start === null ? null : Math.min(start, strokes);
+}
+
 /** A score under the rule: with fixed putts, the putts are that number,
  *  never above the strokes (a hole in one is one stroke, one putt at most). */
 export function ruledScore<S extends { strokes: number; putts: number }>(score: S, fixed: number | null): S {

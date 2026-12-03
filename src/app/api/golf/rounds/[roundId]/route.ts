@@ -9,6 +9,8 @@ import { getSupabaseAdmin, requireAuth } from '@/lib/auth-server';
 import { canViewProfile } from '@/lib/privacy';
 import { syncGolfRoundPerformance } from '@/lib/performance/write-server';
 import { reportRouteError } from '@/lib/observability/report';
+import { storedPutts } from '@/lib/golf/played-scores';
+import { puttingRuleOf } from '@/lib/golf/putting-rule';
 
 // ── GET /api/golf/rounds/[roundId] ────────────────────────────────────────────
 // Round + hole-by-hole data. Visible to the owner, or to viewers permitted to
@@ -93,7 +95,7 @@ export async function PATCH(
 
     const { data: round } = await supabase
       .from('golf_rounds')
-      .select('id, profile_id, group_post_id')
+      .select('id, profile_id, group_post_id, round_type, putting_rule, gimme_feet')
       .eq('id', roundId)
       .maybeSingle();
 
@@ -216,7 +218,8 @@ export async function PATCH(
         round_id: roundId,
         hole_number: holeNumber,
         strokes,
-        putts,
+        // Dec 3 2026: an indoor round's putting rule is the server's too.
+        putts: storedPutts(puttingRuleOf(round), strokes, putts),
         ...(par !== null ? { par } : {}),
         fairway_hit: typeof h?.fairway_hit === 'boolean' ? h.fairway_hit : null,
         // null, not false — the column is nullable and null means "not

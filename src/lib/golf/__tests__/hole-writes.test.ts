@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectHoleConflict, holeRow, parseExpectedVersion, planHoleWrites, type HoleCurrent } from '../hole-writes';
+import { correctedHoleWrite, detectHoleConflict, holeRow, parseExpectedVersion, planHoleWrites, type HoleCurrent } from '../hole-writes';
 
 const row = (version: number, strokes = 4): HoleCurrent => ({ version, strokes, putts: null, fairway_hit: null, green_in_regulation: null, penalties: null });
 
@@ -92,5 +92,22 @@ describe('holeRow — penalty_strokes always rides with penalties', () => {
   it('clearing the penalties clears their strokes, even if some were sent', () => {
     expect(holeRow('gp1', { hole_number: 1, strokes: 4, penalties: [], penalty_strokes: [2] })).toMatchObject({ penalties: [], penalty_strokes: null });
     expect(holeRow('gp1', { hole_number: 1, strokes: 4, penalties: null })).toMatchObject({ penalties: null, penalty_strokes: null });
+  });
+});
+
+// Dec 3 2026: a correction names strokes only; the hole keeps what it had.
+describe('correctedHoleWrite — a corrected hole keeps its putts, fairway and green', () => {
+  it('carries what was recorded', () => {
+    expect(correctedHoleWrite({ hole_number: 7, strokes: 5 }, { putts: 2, fairway_hit: true, green_in_regulation: false })).toEqual({ hole_number: 7, strokes: 5, putts: 2, fairway_hit: true, green_in_regulation: false });
+  });
+  it('putts follow the strokes down, and 0 stays 0', () => {
+    expect(correctedHoleWrite({ hole_number: 7, strokes: 1 }, { putts: 3, fairway_hit: null, green_in_regulation: true }).putts).toBe(1);
+    expect(correctedHoleWrite({ hole_number: 7, strokes: 4 }, { putts: 0, fairway_hit: null, green_in_regulation: null }).putts).toBe(0);
+  });
+  it('a hole that had no row, or no putts, gets none invented, and never names penalties', () => {
+    const write = correctedHoleWrite({ hole_number: 7, strokes: 4 }, null);
+    expect(write).toEqual({ hole_number: 7, strokes: 4, putts: null, fairway_hit: null, green_in_regulation: null });
+    expect('penalties' in write).toBe(false);
+    expect('penalties' in holeRow('card', write)).toBe(false);
   });
 });

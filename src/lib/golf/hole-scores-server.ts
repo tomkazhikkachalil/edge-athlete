@@ -18,6 +18,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { holeRow, planHoleWrites, type HoleConflict, type HoleCurrent, type HoleWrite } from './hole-writes';
+import { storedPutts } from './played-scores';
+import { puttingRuleOf, type PuttingRule } from './putting-rule';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any, 'public', any>;
@@ -43,7 +45,39 @@ export interface HoleWriteOutcome {
   error: string | null;
 }
 
-export async function writeHoleScores(db: Db, golfParticipantId: string, scores: ReadonlyArray<HoleWrite>): Promise<HoleWriteOutcome> {
+const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+
+/**
+ * The putting rule of the round a card belongs to (migration 322), in one
+ * trip: card → participant → round → its golf data. Null for an outdoor
+ * round, and null when the read fails (the score is still saved: a rule
+ * that could not be read never blocks a golfer's hole; it is logged).
+ */
+export async function readCardPuttingRule(db: Db, golfParticipantId: string): Promise<PuttingRule | null> {
+  const { data, error } = await db
+    .from('golf_participant_scores')
+    .select('participant:group_post_participants!inner(group_post:group_posts!inner(golf:golf_scorecard_data(round_type, putting_rule, gimme_feet)))')
+    .eq('id', golfParticipantId)
+    .maybeSingle();
+  if (error) {
+    console.error('[hole-scores] putting rule read failed:', error);
+    return null;
+  }
+  const participant = one((data as { participant?: unknown } | null)?.participant) as { group_post?: unknown } | null;
+  const round = one(participant?.group_post) as { golf?: unknown } | null;
+  const golf = one(round?.golf) as { round_type?: string | null; putting_rule?: string | null; gimme_feet?: number | null } | null;
+  return golf ? puttingRuleOf(golf) : null;
+}
+
+/**
+ * Dec 3 2026 (Tom: enforce the putting rule on the server): EVERY write of a
+ * hole passes here, so the round's rule is applied here, whatever sent the
+ * score (the scoring card, the full scorecard's fix, a correction, an old
+ * cached client). `storedPutts` is the rule; an outdoor round is untouched.
+ */
+export async function writeHoleScores(db: Db, golfParticipantId: string, sent: ReadonlyArray<HoleWrite>): Promise<HoleWriteOutcome> {
+  const rule = await readCardPuttingRule(db, golfParticipantId);
+  const scores: ReadonlyArray<HoleWrite> = rule ? sent.map(s => ({ ...s, putts: storedPutts(rule, s.strokes, s.putts) })) : sent;
   const checked = scores.some(s => s.expected_version !== undefined);
   let current = new Map<number, HoleCurrent>();
   if (checked) {

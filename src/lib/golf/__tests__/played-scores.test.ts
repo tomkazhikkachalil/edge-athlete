@@ -4,6 +4,7 @@ import {
   SCORE_SAVE_ATTEMPTS,
   fixedPutts,
   startingPutts,
+  storedPutts,
   mergeCardSave,
   playedCard,
   playedCardLine,
@@ -116,6 +117,27 @@ describe('startingPutts — the putts a hole starts with under the rule (Dec 2 2
   });
   it('only Auto 2 FIXES the putts: a Gimme start can be changed', () => {
     expect(fixedPutts({ mode: 'gimme' })).toBeNull();
+  });
+});
+
+describe('storedPutts — the putting rule as the SERVER stores a hole (Dec 3 2026)', () => {
+  it('Auto 2: always the rule, whatever was sent, never above the strokes', () => {
+    for (const sent of [0, 1, 2, 5, null, undefined]) expect(storedPutts({ mode: 'auto_2' }, 5, sent)).toBe(2);
+    expect(storedPutts({ mode: 'auto_2' }, 1, 0)).toBe(1);
+  });
+  it('Gimme: the number sent stands, 0 included; a hole sent without putts gets the gimme putt', () => {
+    expect(storedPutts({ mode: 'gimme' }, 5, 3)).toBe(3);
+    expect(storedPutts({ mode: 'gimme' }, 5, 0)).toBe(0);
+    expect(storedPutts({ mode: 'gimme' }, 5, null)).toBe(1);
+    expect(storedPutts({ mode: 'gimme' }, 5, undefined)).toBe(1);
+  });
+  it('Putt out and outdoors: exactly as sent, nothing invented', () => {
+    for (const rule of [{ mode: 'putt_out' }, null, undefined]) {
+      expect(storedPutts(rule, 5, 3)).toBe(3);
+      expect(storedPutts(rule, 5, 0)).toBe(0);
+      expect(storedPutts(rule, 5, null)).toBeNull();
+      expect(storedPutts(rule, 5, undefined)).toBeNull();
+    }
   });
 });
 
