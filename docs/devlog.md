@@ -1,5 +1,21 @@
 # Development Log
 
+## December 3, 2026 (08:14) — Maintenance pass on `c9bcf19f`: every gate green; one moderate advisory (terser) patched in the lockfile, live on `3a7d6f45`
+
+**Why.** Tom asked for the full maintenance checklist after the putting-rule work (#1676–#1682).
+
+**Gates on `c9bcf19f`.** `npm run verify` exit 0 (7,356 tests in 732 files; lint 0 warnings; build; browser floor, 358 client chunks). The build did not hang this time (see December 3, 02:40); a watchdog on the log was armed and never fired. `scripts/hardening-guardrails.sh` passed. `npm run check:blocklists` passed. `check:schema` and `check:schema:prod` passed (153 tables on each).
+
+**Found: one advisory.** `npm audit --omit=dev` reported GHSA-6jpm-p5cq-9q44 (moderate) on terser 5.51.2, a transitive build tool under the Sentry bundler plugin and vite; the app build does not ship it. #1683 `3a7d6f45` moves the lockfile to 5.51.4 (three lines, no app code). Audit: 0 vulnerabilities.
+
+**A mistake on the way, mine.** `npm audit fix --omit=dev` also pruned the dev packages from the local install, so the next gate run failed in typecheck (`@types/web-push` missing). `npm ci` restored them; the lockfile diff stayed at the three terser lines; the gate then passed, exit 0. Next time: `npm audit fix` without `--omit=dev`, or `npm ci` straight after.
+
+**Phone width (staging).** `golf-fit` and `live-fit`: `mobile` 6 of 6, `webkit-mobile` 6 of 6.
+
+**Production probe** (`E2E_EXPECT_COMMIT=3a7d6f45`, the `@smoke` set, one project at a time). `desktop` 14 passed, 2 failed; `mobile` 3 passed, 1 failed; `android` 3 passed, 1 failed. All four failures are the launch gate, by design, the same ones classified before: `landing` (the coming-soon page), `org-site` (robots.txt has no sitemap line behind the gate), and `tab-bar`'s last, signed-out step (no "Log in" link) on both phones. `webkit-mobile`, kept short for Vercel's checkpoint: `install-app` 4 of 4. `/api/health` ok on `3a7d6f45`.
+
+**Not done.** `brave-android` and `firefox-mobile` were not run in this pass. The December 3 (02:40) open items stand: old holes are not rewritten and the production count of off-rule holes is unread.
+
 ## December 3, 2026 (02:40) — The putting rule is the server’s too; a results correction keeps the hole’s putts, fairway and green
 
 **Why.** The entry of December 3 (00:18) left the rule on the scoring card only: a score that did not come from the card was saved as sent. Tom: enforce it on the server too, and make sure all data is captured. Rules in `docs/specs/golf-round-setup.md` Part 7.
