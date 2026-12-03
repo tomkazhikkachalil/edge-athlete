@@ -260,9 +260,9 @@ export function conditionsLine(input: { weather: string; temperature: number | n
 // desktop gets a layout that fits — never a hidden sideways scroll (the
 // Oct 30 2026 rule).
 //
-// 'card' (960 px, Nov 28 2026) is an OUTDOOR already-played round's Scores
+// 'card' (960 px, Nov 28 2026) is an already-played round's Scores
 // step: the card on the left and the selected hole's editor on the right
-// (Tom's played-round spec, section G). Indoor keeps its list at 480 px.
+// (Tom's played-round spec, section G). Indoor takes it too since Dec 2 2026.
 // Nov 30 2026: an already-played round's LAST step, the final preview, takes
 // it too (the plate, media and caption on the left, the players on the
 // right). A live round's Start step stays at 480 px.

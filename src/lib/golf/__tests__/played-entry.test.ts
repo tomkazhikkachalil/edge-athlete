@@ -171,3 +171,58 @@ describe('moving between holes', () => {
     expect(cardKey('Enter', 4, eighteen)).toBeNull();
   });
 });
+
+// Dec 2 2026 (Tom): an indoor played round is entered on the same step, and
+// its putts adapt to the putting rule the round was played under.
+describe('the putting rule in the one writer', () => {
+  const blank = { hole_number: 4 };
+  const GIMME = { mode: 'gimme' };
+  const AUTO = { mode: 'auto_2' };
+  const PUTT_OUT = { mode: 'putt_out' };
+
+  it('outdoors and on Putt out nothing is added: putts are by hand', () => {
+    expect(patchedHole(blank, { strokes: 5 })).toEqual({ hole_number: 4, strokes: 5 });
+    expect(patchedHole(blank, { strokes: 5 }, null)).toEqual({ hole_number: 4, strokes: 5 });
+    expect(patchedHole(blank, { strokes: 5 }, PUTT_OUT)).toEqual({ hole_number: 4, strokes: 5 });
+  });
+
+  it('Gimme: the patch that first records a hole starts it at 1 putt', () => {
+    expect(patchedHole(blank, { strokes: 5 }, GIMME)).toEqual({ hole_number: 4, strokes: 5, putts: 1 });
+  });
+
+  it('Gimme: the golfer\'s own number stands, 0 included, before or after the score', () => {
+    // changed after the start
+    const started = patchedHole(blank, { strokes: 5 }, GIMME);
+    expect(patchedHole(started, { putts: 2 }, GIMME).putts).toBe(2);
+    expect(patchedHole(patchedHole(started, { putts: 0 }, GIMME), { strokes: 4 }, GIMME).putts).toBe(0);
+    // set before the score
+    expect(patchedHole({ hole_number: 4, putts: 3 }, { strokes: 5 }, GIMME).putts).toBe(3);
+    // brought by the same patch (Hole by hole writes both numbers)
+    expect(patchedHole(blank, { strokes: 5, putts: 2 }, GIMME).putts).toBe(2);
+    // a score changed later never resets the putts
+    expect(patchedHole({ hole_number: 4, strokes: 5, putts: 3 }, { strokes: 6 }, GIMME).putts).toBe(3);
+  });
+
+  it('Gimme: a hole without a score gets no putts, so nothing is invented', () => {
+    expect(patchedHole(blank, { fairway_hit: true }, GIMME)).toEqual({ hole_number: 4, fairway_hit: true });
+    expect(patchedHole({ hole_number: 4, strokes: 5, putts: 1 }, { strokes: null }, GIMME).strokes).toBeUndefined();
+  });
+
+  it('Auto 2: a recorded hole has 2 putts whatever is sent, never above its strokes', () => {
+    expect(patchedHole(blank, { strokes: 5 }, AUTO)).toEqual({ hole_number: 4, strokes: 5, putts: 2 });
+    expect(patchedHole(blank, { strokes: 5, putts: 4 }, AUTO).putts).toBe(2);
+    expect(patchedHole({ hole_number: 4, strokes: 5, putts: 2 }, { putts: 0 }, AUTO).putts).toBe(2);
+    expect(patchedHole(blank, { strokes: 1 }, AUTO).putts).toBe(1);
+    expect(patchedHole(blank, { green_in_regulation: true }, AUTO)).toEqual({ hole_number: 4, green_in_regulation: true });
+  });
+
+  it('a hole in one on a Gimme round is one stroke: the start never exceeds it', () => {
+    expect(patchedHole(blank, { strokes: 1 }, GIMME)).toEqual({ hole_number: 4, strokes: 1, putts: 1 });
+  });
+
+  it('patchPlayedHole hands the rule to the hole it patches, and to no other', () => {
+    const players = [{ participant_id: 'me', hole_scores: [{ hole_number: 1, strokes: 4, putts: 3 }, { hole_number: 2 }] }];
+    const next = patchPlayedHole(players, 'me', 2, { strokes: 4 }, AUTO);
+    expect(next[0].hole_scores).toEqual([{ hole_number: 1, strokes: 4, putts: 3 }, { hole_number: 2, strokes: 4, putts: 2 }]);
+  });
+});

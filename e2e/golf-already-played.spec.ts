@@ -7,8 +7,8 @@ import { cleanup } from './helpers/cleanup';
 // already played follow the live round. Step 1's Already played key adds a
 // date to the course step and a Scores step after Players. Outdoor (Nov 28
 // 2026, Tom's played-round spec): the round is entered on the step itself, as
-// a scorecard or hole by hole. Indoor: the live scoring card in its batch
-// mode, for every player. The last step is the final preview (Nov 30 2026):
+// a scorecard or hole by hole. Indoor (Dec 2 2026): the same step, with putts
+// that follow the round's putting rule. The last step is the final preview (Nov 30 2026):
 // the round plate, each player's card, media and caption, and a slide that
 // saves the round finished AND posts it, landing on the feed. A round that
 // is saved but cannot be posted stays a draft and opens on its page. A
@@ -332,9 +332,88 @@ for (const tag of ['', ' @mobile']) {
   });
 }
 
+// Dec 2 2026 (Tom): the putts adapt to the rule the indoor round was played
+// under. Gimme: a hole starts at 1 putt when its score is entered, and the
+// golfer's own number stands after that, 0 included.
+for (const tag of ['', ' @mobile']) {
+  test(`already played, indoor on Gimme: a hole starts at 1 putt, in both modes, and the golfer's number stands${tag}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const me = loadQaUser('user.json');
+    const admin = adminClient();
+    const course = `QA Played Gimme ${Date.now()}`;
+    let groupPostId = '';
+    try {
+      const flow = await openPlayed(page, true);
+      await expect(flow.locator('[data-indoor-handicap-note]')).toBeVisible();
+      await next(flow, /Step 2 of 6 · Course/);
+      await nameCourse(page, course);
+      await page.locator('[data-tee-row="white"]').click();
+      await page.locator('[data-putting-rule]').getByRole('button', { name: 'Gimme', exact: true }).click();
+      await expect(page.locator('[data-putting-rule="gimme"]')).toBeVisible();
+      await next(flow, /Step 3 of 6 · Game format/);
+      await next(flow, /Step 4 of 6 · Players/);
+      await next(flow, /Step 5 of 6 · Scores/);
+
+      const step = flow.locator('[data-round-step="scores"]');
+      await expect(step.locator('[data-played-rule="gimme"]')).toContainText('Gimme');
+      await expect(step.locator('[data-played-rule-line]')).toHaveText('A ball that stops inside 6 ft is holed for 1 putt. Each hole starts at 1 putt.');
+      const editor = step.locator('[data-played-editor]');
+      // Nothing is lit before the score; the score lights 1 and stays on the hole.
+      await expect(editor.locator('[data-played-putt-key][aria-pressed="true"]')).toHaveCount(0);
+      await editor.locator('[data-played-score-key="4"]').click();
+      await expect(editor.locator('[data-played-putt-key="1"]')).toHaveAttribute('aria-pressed', 'true');
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('1');
+      await expect(editor).toHaveAttribute('data-played-editor', '1');
+      // Changed by hand: 2 putts, and the card moves on.
+      await editor.locator('[data-played-putt-key="2"]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '2');
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('2');
+      // Hole 2: holed from off the green. 0 stands, and a changed score keeps it.
+      await editor.locator('[data-played-score-key="3"]').click();
+      await editor.locator('[data-played-putt-key="0"]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '3');
+      await step.locator('[data-played-cell="2"]').click();
+      await editor.locator('[data-played-score-key="4"]').click();
+      await expect(step.locator('[data-played-putts="2"]')).toHaveText('0');
+      // Hole 3, hole by hole: an unscored hole shows 1 putt here, not 2.
+      await step.locator('[data-played-cell="3"]').click();
+      await step.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+      const hbh = step.locator('[data-played-hole]');
+      await expect(hbh).toHaveAttribute('data-played-hole', '3');
+      await expect(hbh.locator('[data-putts-fixed]')).toHaveCount(0);
+      await expect(hbh.locator('[data-putts-capsule] [data-putts-number]')).toHaveText('1');
+      await hbh.locator('[data-scorer-next]').click(); // par, 1 putt
+      await expect(hbh).toHaveAttribute('data-played-hole', '4');
+      await step.getByRole('button', { name: 'Scorecard', exact: true }).click();
+      await expect(step.locator('[data-played-putts="3"]')).toHaveText('1');
+      await expect(step.locator('[data-played-stat="putts"]')).toHaveText('3');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+      await next(flow, /Step 6 of 6 · Create/);
+      await expect(flow.locator('[data-final-putting]')).toHaveText('Gimme inside 6 ft');
+      await slideToPost(flow);
+      await page.waitForURL(/\/feed\?post=/, { timeout: 60_000 });
+
+      const round = await roundOf(course, me.id);
+      expect(round).not.toBeNull();
+      groupPostId = round!.id;
+      const { data: setup } = await admin.from('golf_scorecard_data').select('round_type, putting_rule, gimme_feet').eq('group_post_id', groupPostId).single();
+      expect(setup).toEqual({ round_type: 'indoor', putting_rule: 'gimme', gimme_feet: 6 });
+      const mine = await holesOf(groupPostId, me.id);
+      expect(mine.map(h => [h.hole_number, h.strokes, h.putts])).toEqual([[1, 4, 2], [2, 4, 0], [3, 4, 1]]);
+    } finally {
+      await cleanup('golf-already-played-gimme', [
+        async () => { if (!groupPostId) groupPostId = (await roundOf(course, me.id))?.id ?? ''; },
+        () => groupPostId && admin.from('golf_rounds').delete().eq('group_post_id', groupPostId),
+        () => groupPostId && admin.from('group_posts').delete().eq('id', groupPostId),
+      ]);
+    }
+  });
+}
+
 // Both on a large screen and on the phone projects (a title ending @mobile).
 for (const tag of ['', ' @mobile']) {
-  test(`already played, indoor on Auto 2: the card fixes the putts; a partner is scored from a tab; a penalty keeps its strokes${tag}`, async ({ page }) => {
+  test(`already played, indoor on Auto 2: the step fixes the putts in both modes; a partner is scored from a tab; a penalty keeps its strokes${tag}`, async ({ page }) => {
     test.setTimeout(180_000);
     const me = loadQaUser('user.json');
     const api = await apiAs('state.json');
@@ -375,44 +454,64 @@ for (const tag of ['', ' @mobile']) {
       await expect(flow.locator(`[data-round-partner="${partner.id}"]`)).toBeVisible();
       await next(flow, /Step 5 of 6 · Scores/);
 
-      // Two rows, and the rule in words.
-      await expect(flow.locator('[data-round-score-row]')).toHaveCount(2);
-      await expect(flow.locator('[data-round-scores-rule]')).toHaveText('Any ball on the green is holed for 2 putts.');
+      // Dec 2 2026: an indoor round is entered ON the step, like an outdoor
+      // one: the scorecard opens first, two tabs, and the rule in words.
+      const step = flow.locator('[data-round-step="scores"]');
+      await expect(step).toHaveAttribute('data-played-mode', 'card');
+      await expect(flow.locator('[data-round-score-row]')).toHaveCount(0);
+      await expect(page.locator(CARD)).toHaveCount(0);
+      await expect(step.locator('[data-played-rule="auto_2"]')).toContainText('Auto 2');
+      await expect(step.locator('[data-played-rule-line]')).toHaveText('Any ball on the green is holed for 2 putts.');
+      const tabs = step.locator('[data-scorer-players] [data-scorer-player]');
+      await expect(tabs).toHaveCount(2);
 
-      // My card: the putts are the rule's, never above the strokes.
-      await flow.locator(`[data-round-score-row="${me.id}"]`).click();
-      const card = page.locator(CARD);
-      await expect(card.locator('[data-putts-capsule]')).toHaveCount(0);
-      const fixed = card.locator('[data-putts-fixed]');
+      // Quick entry: no putts tray. The rule's plate, never above the strokes.
+      const editor = step.locator('[data-played-editor]');
+      await expect(editor).toHaveAttribute('data-played-editor', '1');
+      await expect(editor.locator('[data-played-putt-key]')).toHaveCount(0);
+      const plate = editor.locator('[data-played-putts-fixed]');
+      await expect(plate.locator('[data-played-putts-number]')).toHaveText('2');
+      await expect(plate.locator('[data-played-putts-rule]')).toHaveText('Auto 2');
+      await expect(plate.locator('[data-played-next-hole]')).toBeDisabled(); // no score yet
+      for (let i = 0; i < 4; i++) await editor.locator('[data-played-score-minus]').click(); // par 4 … a hole in one
+      await expect(step.locator('[data-played-cell="1"]')).toHaveAttribute('data-scored', '1');
+      await expect(plate.locator('[data-played-putts-number]')).toHaveText('1');
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('1');
+      await editor.locator('[data-played-score-key="6"]').click();
+      await expect(step.locator('[data-played-cell="1"]')).toHaveAttribute('data-scored', '6');
+      await expect(plate.locator('[data-played-putts-number]')).toHaveText('2');
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('2');
+      await expect(editor).toHaveAttribute('data-played-editor', '1'); // a score alone never moves on
+
+      // Full entry: the live card's read-only plate where its capsule was.
+      await step.getByRole('button', { name: 'Hole by hole', exact: true }).click();
+      const hbh = step.locator('[data-played-hole]');
+      await expect(hbh).toHaveAttribute('data-played-hole', '1');
+      await expect(hbh.locator('[data-putts-capsule]')).toHaveCount(0);
+      const fixed = hbh.locator('[data-putts-fixed]');
       await expect(fixed.locator('[data-putts-number]')).toHaveText('2');
       await expect(fixed.locator('[data-putts-rule]')).toHaveText('Auto 2');
-      for (let i = 0; i < 3; i++) await card.locator('[data-strokes-minus]').click();
-      await expect(card.locator('[data-dial-number]')).toHaveText('1');
-      await expect(fixed.locator('[data-putts-number]')).toHaveText('1');
-      for (let i = 0; i < 5; i++) await card.locator('[data-strokes-plus]').click();
-      await expect(card.locator('[data-dial-number]')).toHaveText('6');
-      await expect(fixed.locator('[data-putts-number]')).toHaveText('2');
-      // A two-stroke penalty on the hole.
-      await card.locator('[data-scorer-actions] button').first().click();
-      const entry = card.locator('[data-penalty-entry]');
-      await entry.locator('select').selectOption({ index: 1 });
-      await entry.locator('input').fill('2');
-      await entry.getByRole('button', { name: /add/i }).click();
-      await expect(card.locator('[data-scorer-actions]')).toBeVisible();
+      await expect(hbh.locator('[data-dial-number]')).toHaveText('6');
+      // A penalty on the hole: the strokes stay the golfer's.
+      await hbh.locator('[data-played-drops-key]').click();
+      await hbh.locator('[data-penalty-type]').selectOption('water');
+      await hbh.locator('[data-penalty-add]').click();
+      await expect(hbh.locator('[data-penalty-row]')).toHaveCount(1);
+      await expect(hbh.locator('[data-dial-number]')).toHaveText('6');
+      await step.getByRole('button', { name: 'Scorecard', exact: true }).click();
 
-      // The partner's tab: my hole is kept, their card opens on the same hole.
-      const tabs = card.locator('[data-scorer-players] [data-scorer-player]');
-      await expect(tabs).toHaveCount(2);
+      // The partner, from a tab: a par, then the plate's Next hole key.
       await tabs.nth(1).click();
-      await expect(card.locator('[data-hole-key-score]')).toHaveCount(0);
-      await card.locator('[data-scorer-next]').click(); // hole 1: par, 2 putts
-      await expect(card.locator('[data-scorer-next]')).toContainText('Hole 3');
-      await expect(card.locator('[data-hole-group]')).toHaveCount(0); // I have no score on hole 2
-      await card.getByRole('button', { name: 'Close' }).click();
-      await expect(card).toHaveCount(0);
-
-      await expect(flow.locator(`[data-round-score-row="${me.id}"] [data-round-score-line]`)).toHaveText('1 of 18 holes · 6 · +2');
-      await expect(flow.locator(`[data-round-score-row="${partner.id}"] [data-round-score-line]`)).toHaveText('1 of 18 holes · 4 · E');
+      await expect(step.locator(`[data-played-player="${partner.id}"]`)).toBeVisible();
+      await expect(step.locator('[data-played-cell="1"]')).not.toHaveAttribute('data-scored', /./);
+      await editor.locator('[data-played-score-key="4"]').click();
+      await expect(step.locator('[data-played-putts="1"]')).toHaveText('2');
+      await plate.locator('[data-played-next-hole]').click();
+      await expect(editor).toHaveAttribute('data-played-editor', '2');
+      await expect(step.locator('[data-played-total]')).toHaveText('4');
+      await tabs.nth(0).click();
+      await expect(step.locator('[data-played-total]')).toHaveText('6');
+      await expect(step.locator('[data-played-to-par]')).toHaveText('+2');
 
       // The final preview of an indoor round: the putting rule where the weather would be.
       await next(flow, /Step 6 of 6 · Create/);
@@ -457,7 +556,7 @@ for (const tag of ['', ' @mobile']) {
       expect(setup).toEqual({ round_type: 'indoor', putting_rule: 'auto_2', gimme_feet: null, tee_color: 'white' });
       const mine = await holesOf(groupPostId, me.id);
       expect(mine).toHaveLength(1);
-      expect(mine[0]).toMatchObject({ hole_number: 1, strokes: 6, putts: 2, penalty_strokes: [2] });
+      expect(mine[0]).toMatchObject({ hole_number: 1, strokes: 6, putts: 2 });
       expect(mine[0].penalties).toHaveLength(1);
       expect(await holesOf(groupPostId, partner.id)).toEqual([{ hole_number: 1, strokes: 4, putts: 2, penalties: null, penalty_strokes: null }]);
       // Both players have the round on record.

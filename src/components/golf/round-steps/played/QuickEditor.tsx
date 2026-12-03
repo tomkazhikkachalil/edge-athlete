@@ -2,7 +2,8 @@
 
 import { CARD_STROKES_MAX, CARD_STROKES_MIN, puttTone, toneTextVar, toneVar } from '@/lib/golf/score-card';
 import { DROPS_MAX, PUTT_KEYS, holeDrops, puttKeyFor, puttKeyLabel, scoreKeys, withDropAdded, withDropRemoved, type HolePatch } from '@/lib/golf/played-entry';
-import type { PlayedHole } from '@/lib/golf/played-scores';
+import { fixedPutts, type PlayedHole } from '@/lib/golf/played-scores';
+import { PUTTING_LABEL, type PuttingMode } from '@/lib/golf/putting-rule';
 import { teeDotColour } from '@/lib/golf/tees';
 import { MinusIcon, PlusIcon } from '@/components/golf/scoring/icons';
 import type { CardHoleFacts } from './ScorecardGrid';
@@ -18,6 +19,8 @@ import ScoreMark from '@/components/golf/scoring/ScoreMark';
  *  - A putts tap on a hole that has a score moves on (`onPutts` decides).
  *  - Putts wear plain round keys in a recessed tray: never mistaken for the
  *    score keys above them.
+ *  - Indoors on Auto 2 (Dec 2 2026) the rule sets the putts: the tray is a
+ *    read-only plate with the number and a Next hole key in the keys' place.
  */
 interface QuickEditorProps {
   facts: CardHoleFacts;
@@ -27,6 +30,10 @@ interface QuickEditorProps {
   onPatch: (patch: HolePatch) => void;
   /** A putts key was tapped (after its patch): the step may move on. */
   onPutts: () => void;
+  /** An indoor round's putting rule; null outdoors. */
+  rule?: { mode: PuttingMode } | null;
+  /** Auto 2's Next hole key; null on the card's last hole. */
+  onNext?: (() => void) | null;
 }
 
 function FlagIcon() {
@@ -51,9 +58,10 @@ export function TeeDot({ teeKey, size = 8 }: { teeKey: string | null; size?: num
   );
 }
 
-export default function QuickEditor({ facts, hole, teeKey, onPatch, onPutts }: QuickEditorProps) {
+export default function QuickEditor({ facts, hole, teeKey, onPatch, onPutts, rule = null, onNext = null }: QuickEditorProps) {
   const strokes = typeof hole.strokes === 'number' && hole.strokes > 0 ? hole.strokes : null;
   const putts = puttKeyFor(hole.putts);
+  const fixed = fixedPutts(rule);
   const drops = holeDrops(hole);
   const par3 = facts.par === 3;
   const fir = hole.fairway_hit === true;
@@ -110,34 +118,54 @@ export default function QuickEditor({ facts, hole, teeKey, onPatch, onPutts }: Q
         })}
       </div>
 
-      {/* 3 — the putts tray */}
-      <div role="group" aria-label="Putts" className="ea-mech-played-tray flex items-center gap-1.5 rounded-[26px] p-1 pl-3" data-played-putts-tray="">
-        <span className="flex shrink-0 flex-col items-center" style={{ color: 'var(--mech-media-text)' }}>
-          <FlagIcon />
-          <span className="ea-mech-micro text-[9px] !text-inherit" style={{ letterSpacing: '0.12em' }}>Putts</span>
-        </span>
-        {PUTT_KEYS.map(key => {
-          const selected = putts === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                onPatch({ putts: key });
-                onPutts();
-              }}
-              aria-pressed={selected}
-              aria-label={`${puttKeyLabel(key)} putts`}
-              data-played-putt-key={key}
-              className="ea-mech-played-putt ea-mech-btn ea-mech-readout relative flex h-11 min-w-0 flex-1 items-center justify-center rounded-full text-[15px]"
-              style={selected ? { boxShadow: 'inset 0 0 0 2px var(--mech-selected-border), 0 0 10px var(--mech-selected-glow)', color: 'var(--mech-text)' } : undefined}
-            >
-              {selected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full" style={{ backgroundColor: toneVar(puttTone(key)), opacity: 0.25 }} />}
-              <span className="relative">{puttKeyLabel(key)}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 3 — the putts tray, or the rule's plate when the rule sets the putts */}
+      {fixed !== null ? (
+        <div role="group" aria-label={`Putts: ${strokes === null ? fixed : Math.min(fixed, strokes)}, set by the putting rule`} className="ea-mech-played-tray flex items-center gap-2.5 rounded-[26px] p-1 pl-3" data-played-putts-fixed="">
+          <span className="flex shrink-0 flex-col items-center" style={{ color: 'var(--mech-media-text)' }}>
+            <FlagIcon />
+            <span className="ea-mech-micro text-[9px] !text-inherit" style={{ letterSpacing: '0.12em' }}>Putts</span>
+          </span>
+          <span className="ea-mech-readout text-[22px] leading-none text-[color:var(--mech-text)]" data-played-putts-number="">{strokes === null ? fixed : Math.min(fixed, strokes)}</span>
+          <span className="ea-mech-micro min-w-0 truncate" data-played-putts-rule="">{rule ? PUTTING_LABEL[rule.mode] : ''}</span>
+          <button
+            type="button"
+            onClick={() => onNext?.()}
+            disabled={!onNext || strokes === null}
+            data-played-next-hole=""
+            className="ea-mech-played-putt ea-mech-btn ml-auto inline-flex h-11 shrink-0 items-center justify-center rounded-full px-4 text-[13px] font-semibold text-[color:var(--mech-text)] disabled:opacity-40"
+          >
+            Next hole
+          </button>
+        </div>
+      ) : (
+        <div role="group" aria-label="Putts" className="ea-mech-played-tray flex items-center gap-1.5 rounded-[26px] p-1 pl-3" data-played-putts-tray="">
+          <span className="flex shrink-0 flex-col items-center" style={{ color: 'var(--mech-media-text)' }}>
+            <FlagIcon />
+            <span className="ea-mech-micro text-[9px] !text-inherit" style={{ letterSpacing: '0.12em' }}>Putts</span>
+          </span>
+          {PUTT_KEYS.map(key => {
+            const selected = putts === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  onPatch({ putts: key });
+                  onPutts();
+                }}
+                aria-pressed={selected}
+                aria-label={`${puttKeyLabel(key)} putts`}
+                data-played-putt-key={key}
+                className="ea-mech-played-putt ea-mech-btn ea-mech-readout relative flex h-11 min-w-0 flex-1 items-center justify-center rounded-full text-[15px]"
+                style={selected ? { boxShadow: 'inset 0 0 0 2px var(--mech-selected-border), 0 0 10px var(--mech-selected-glow)', color: 'var(--mech-text)' } : undefined}
+              >
+                {selected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full" style={{ backgroundColor: toneVar(puttTone(key)), opacity: 0.25 }} />}
+                <span className="relative">{puttKeyLabel(key)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* 4 — fairway, green, drops */}
       <div className="flex items-center gap-1.5">

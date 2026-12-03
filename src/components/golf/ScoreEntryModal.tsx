@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import HolePlate from '@/components/golf/scoring/HolePlate';
 import StrokesDial from '@/components/golf/scoring/StrokesDial';
-import { HoleKeys, PlayerTabs, PuttsCapsule, RoundBadge, ScoreFooter, StatLamp, TotalsStrip, type PlayerTab } from '@/components/golf/scoring/ScoreControls';
+import { HoleKeys, PlayerTabs, PuttsCapsule, PuttsFixed, RoundBadge, ScoreFooter, StatLamp, TotalsStrip, type PlayerTab } from '@/components/golf/scoring/ScoreControls';
 import { ActionRow, PenaltyEntryRow, PenaltyStack } from '@/components/golf/scoring/PenaltyParts';
 import { CloseIcon } from '@/components/golf/scoring/icons';
 import { groupScoresForHole, holeHeaderFacts, liveLine, teeSheetForHole, type GroupPlayer, type TeeSheetSource } from '@/lib/golf/hole-detail';
@@ -854,17 +854,7 @@ export default function ScoreEntryModal({
                 {puttsFixed === null ? (
                   <PuttsCapsule putts={shown.putts} max={maxPutts(currentHoleData)} onChange={handlePutts} onConfirm={handleConfirm} disabled={busy} />
                 ) : (
-                  // The rule sets the putts (Auto 2): the same capsule, read only.
-                  <div
-                    className="ea-mech-recess flex w-[76px] shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded-[38px] p-2.5 max-[389px]:w-[68px] max-[389px]:p-1.5"
-                    role="group"
-                    aria-label={`Putts: ${shown.putts}, set by the putting rule`}
-                    data-putts-fixed=""
-                  >
-                    <span className="ea-mech-readout text-[38px] leading-[40px] text-[color:var(--mech-text)]" data-putts-number="">{shown.putts}</span>
-                    <span className="ea-mech-micro">Putts</span>
-                    <span className="ea-mech-micro text-center" data-putts-rule="">{puttingRule ? PUTTING_LABEL[puttingRule.mode] : ''}</span>
-                  </div>
+                  <PuttsFixed putts={shown.putts} rule={puttingRule ? PUTTING_LABEL[puttingRule.mode] : ''} />
                 )}
                 <div className="flex shrink-0 flex-col gap-4">
                   <StatLamp label="FIR" caption="Fairway" on={currentHoleData.fairway_hit === true} onToggle={() => toggleStat('fairway_hit')} disabled={busy} />

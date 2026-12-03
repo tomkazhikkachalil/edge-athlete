@@ -3,6 +3,7 @@ import {
   NO_SCORES_YET,
   SCORE_SAVE_ATTEMPTS,
   fixedPutts,
+  startingPutts,
   mergeCardSave,
   playedCard,
   playedCardLine,
@@ -102,6 +103,19 @@ describe('the putting rule on an already-played indoor card', () => {
     const players = [row('me', [{ hole_number: 1, strokes: 5, putts: 4 }, { hole_number: 2 }, { hole_number: 3, strokes: 1, putts: 0 }])];
     expect(withPuttingRule(players, 2)[0].hole_scores).toEqual([{ hole_number: 1, strokes: 5, putts: 2 }, { hole_number: 2 }, { hole_number: 3, strokes: 1, putts: 1 }]);
     expect(withPuttingRule(players, null)[0]).toBe(players[0]);
+  });
+});
+
+describe('startingPutts — the putts a hole starts with under the rule (Dec 2 2026)', () => {
+  it('1 on Gimme, 2 on Auto 2, nothing on Putt out or outdoors', () => {
+    expect(startingPutts({ mode: 'gimme' })).toBe(1);
+    expect(startingPutts({ mode: 'auto_2' })).toBe(2);
+    expect(startingPutts({ mode: 'putt_out' })).toBeNull();
+    expect(startingPutts(null)).toBeNull();
+    expect(startingPutts(undefined)).toBeNull();
+  });
+  it('only Auto 2 FIXES the putts: a Gimme start can be changed', () => {
+    expect(fixedPutts({ mode: 'gimme' })).toBeNull();
   });
 });
 

@@ -10,35 +10,37 @@ const composer = code('src/components/golf/GolfComposerSection.tsx');
 const modal = code('src/components/CreatePostModal.tsx');
 
 describe('A1 / A3 — a LIVE round enters no score and has no Preview in the golf flow', () => {
-  it('the old score grid and Quick entry are gone; the scoring card opens for an already-played round only', () => {
+  it('the old score grid and Quick entry are gone; the Scores step belongs to an already-played round only', () => {
     expect(composer).not.toMatch(/<MultiPlayerScorecardGrid/);
     expect(composer).not.toMatch(/Quick entry/);
     // Nov 27 2026: the Scores step exists for an already-played round (the
-    // step list gives it to no live round), and the card mounts for one only.
-    expect(composer).toMatch(/\{active && scoring && scoringRow && sharedRoundDetails\.alreadyPlayed && \(\s*<ScoreEntryModal/);
+    // step list gives it to no live round). Dec 2 2026: the composer mounts
+    // no scoring card at all; a played round is entered on the step.
+    expect(composer).not.toContain('ScoreEntryModal');
     expect(code('src/lib/golf/round-steps.ts')).toMatch(/if \(a\.alreadyPlayed\) steps\.push\(\{ id: 'scores', label: 'Scores' \}\);/);
   });
   it('a restored LIVE draft comes back with its holes blank, and a live round is never created with a score', () => {
     expect(composer).toMatch(/offeredAlreadyPlayed\(seed\?\.sharedRoundDetails\?\.alreadyPlayed\) \? seed\?\.playerScores \?\? \[\] : withoutEnteredScores\(seed\?\.playerScores \?\? \[\]\)/);
     expect(composer).toMatch(/: withoutEnteredScores\(playerScores\),/);
   });
-  it('the card over the Scores step sends nothing by itself: batch mode, no draft, the putting rule', () => {
-    const mount = composer.slice(composer.indexOf('<ScoreEntryModal'), composer.indexOf('{/* Participant Selection Modal'));
-    expect(mount).not.toContain('onSaveHole');
-    expect(mount).toContain('draftless');
-    expect(mount).toContain('puttingRule={playedRule}');
-    expect(mount).toContain('setPlayerScores(prev => mergeCardSave(prev, playerId, scores));');
-  });
-  it('an OUTDOOR played round is entered on the step; indoor keeps its list and the card (Nov 28 2026)', () => {
-    expect(composer).toContain('const scoresOnStep = sharedRoundDetails.alreadyPlayed && !indoor;');
+  it('EVERY played round is entered on the step, indoor too, and the writer takes the putting rule (Dec 2 2026)', () => {
+    expect(composer).toContain('const scoresOnStep = sharedRoundDetails.alreadyPlayed;');
     expect(composer).toMatch(/\{currentStep\.id === 'scores' && scoresOnStep && \(\s*<PlayedScoresStep/);
-    expect(composer).toMatch(/\{currentStep\.id === 'scores' && !scoresOnStep && \(\s*<ScoresStep/);
+    // The indoor list and the card over it are gone: one way to enter a played round.
+    expect(composer).not.toContain('<ScoresStep');
+    expect(composer).not.toContain('<ScoreEntryModal');
+    expect(composer).not.toContain('mergeCardSave');
+    expect(composer).toContain('rule={playedRule ? { mode: playedRule.mode, gimmeFeet: clampGimmeFeet(sharedRoundDetails.gimmeFeet) } : null}');
     // One writer for both modes, and nothing beside Next on that step.
-    expect(composer).toContain('onPatch={(playerId, hole, patch) => setPlayerScores(prev => patchPlayedHole(prev, playerId, hole, patch))}');
+    expect(composer).toContain('onPatch={(playerId, hole, patch) => setPlayerScores(prev => patchPlayedHole(prev, playerId, hole, patch, playedRule))}');
     expect(composer).toContain("refusal={currentStep.id === 'scores' && scoresOnStep ? undefined : refusal ?? undefined}");
     // Hole by hole is the live card's own controls, imported, never copied.
     const hbh = code('src/components/golf/round-steps/played/HoleByHole.tsx');
     for (const part of ['<StrokesDial', '<PuttsCapsule', '<StatLamp', '<HoleKeys', '<ScoreFooter', '<PenaltyEntryRow', '<PenaltyStack']) expect(hbh).toContain(part);
+    // Auto 2: the live card's own read-only plate, in both places it is drawn.
+    expect(hbh).toContain('<PuttsFixed');
+    expect(code('src/components/golf/ScoreEntryModal.tsx')).toContain('<PuttsFixed');
+    expect(code('src/components/golf/round-steps/played/QuickEditor.tsx')).toContain('data-played-putts-fixed');
     expect(hbh).toContain("from '@/components/golf/scoring/ScoreControls'");
     expect(hbh).not.toMatch(/role="slider"|<svg/);
     // A drop never changes the strokes.

@@ -1,4 +1,4 @@
-// ── An outdoor already-played round's Scores step (Tom's spec, Nov 28 2026) ──
+// ── An already-played round's Scores step (Tom's spec, Nov 28 2026; indoor Dec 2) ──
 // Pure. The step enters a round two ways on one screen — the SCORECARD (the
 // card and a quick editor) and HOLE BY HOLE (the live card's controls) — and
 // both read and write the same holes through `patchPlayedHole`, the one
@@ -11,10 +11,18 @@
 //     320) and NEVER changes the strokes: the golfer enters the hole's total;
 //   • the score keys are the hole's own: par − 2 to par + 3, never under 1;
 //   • a score's mark is the paper card's: circles under par, squares over.
+// Dec 2 2026: an INDOOR played round is entered on the same step, and its
+// putts follow the round's putting rule (the writer takes the rule):
+//   • Auto 2: a recorded hole's putts are 2 (never above the strokes),
+//     whatever the patch says;
+//   • Gimme: the patch that first RECORDS a hole gives it 1 putt, unless the
+//     hole already had putts or the patch brings its own. After that the
+//     golfer's number stands, 0 included;
+//   • Putt out, and outdoors (no rule): by hand, as before.
 
 import { CARD_PUTTS_MAX, CARD_PUTTS_MIN, CARD_STROKES_MAX, CARD_STROKES_MIN, scoreMark, scoreName, type ScoreMarkKind, type ScoreTone } from './score-card';
 import { PENALTY_STROKES_DEFAULT, penaltyColumns, penaltyEntries, type PenaltyEntry } from './penalties';
-import type { PlayedHole } from './played-scores';
+import { fixedPutts, startingPutts, type PlayedHole } from './played-scores';
 
 const scored = (h: { strokes?: number | null } | undefined): h is { strokes: number } => typeof h?.strokes === 'number' && h.strokes > 0;
 const whole = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
@@ -64,12 +72,23 @@ export interface HolePatch {
   drops?: readonly PenaltyEntry[];
 }
 
-/** One hole after a patch. */
-export function patchedHole(hole: PlayedHole, patch: HolePatch): PlayedHole {
+/** The round's putting rule as the writer reads it; null outdoors. */
+export type EntryRule = { mode: string } | null | undefined;
+
+/** One hole after a patch, under the round's putting rule. */
+export function patchedHole(hole: PlayedHole, patch: HolePatch, rule?: EntryRule): PlayedHole {
   const next: PlayedHole = { ...hole };
   if (patch.strokes === null) delete next.strokes;
   else if (typeof patch.strokes === 'number') next.strokes = whole(patch.strokes, CARD_STROKES_MIN, CARD_STROKES_MAX);
   if (typeof patch.putts === 'number') next.putts = whole(patch.putts, CARD_PUTTS_MIN, CARD_PUTTS_MAX);
+  if (scored(next)) {
+    const fixed = fixedPutts(rule);
+    if (fixed !== null) next.putts = fixed;
+    else if (!scored(hole) && typeof hole.putts !== 'number' && typeof patch.putts !== 'number') {
+      const start = startingPutts(rule);
+      if (start !== null) next.putts = start;
+    }
+  }
   // Putts never above the strokes (the scores API refuses it).
   if (scored(next) && typeof next.putts === 'number' && next.putts > next.strokes) next.putts = next.strokes;
   if (typeof patch.fairway_hit === 'boolean') next.fairway_hit = patch.fairway_hit;
@@ -95,11 +114,12 @@ export function patchPlayedHole<P extends { participant_id: string; hole_scores:
   participantId: string,
   holeNumber: number,
   patch: HolePatch,
+  rule?: EntryRule,
 ): P[] {
   return players.map(player => {
     if (player.participant_id !== participantId) return player;
     if (!player.hole_scores.some(h => h.hole_number === holeNumber)) return player;
-    return { ...player, hole_scores: player.hole_scores.map(h => (h.hole_number === holeNumber ? patchedHole(h, patch) : h)) };
+    return { ...player, hole_scores: player.hole_scores.map(h => (h.hole_number === holeNumber ? patchedHole(h, patch, rule) : h)) };
   });
 }
 
