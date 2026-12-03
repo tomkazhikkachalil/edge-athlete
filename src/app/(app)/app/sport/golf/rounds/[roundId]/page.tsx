@@ -13,6 +13,7 @@ import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { useToast } from '@/components/Toast';
 import { trackedStatLabel, holeCountLabel } from '@/lib/golf/round-display';
+import { INDOOR_HANDICAP_CHIP } from '@/lib/golf/handicap';
 import { embeddedCourseToInfo } from '@/lib/golf/course-info';
 import CourseInfoCard from '@/components/golf/CourseInfoCard';
 import FaIcon from '@/components/FaIcon';
@@ -433,6 +434,7 @@ export default function GolfRoundDetailPage() {
               <div className="flex flex-wrap gap-2 mt-2 text-xs text-tertiary">
                 {round.tee && <span className="px-2 py-1 bg-surface-sunken rounded-full">{round.tee} tees</span>}
                 <span className="px-2 py-1 bg-surface-sunken rounded-full">{round.round_type === 'indoor' ? 'Indoor / Sim' : 'Outdoor'}</span>
+                {round.round_type === 'indoor' && <span className="px-2 py-1 bg-surface-sunken rounded-full" data-indoor-handicap-chip>{INDOOR_HANDICAP_CHIP}</span>}
                 <span className="px-2 py-1 bg-surface-sunken rounded-full">{holeCountLabel(holesPlayed, round.holes)}</span>
                 {!round.is_complete && <span className="px-2 py-1 bg-yellow-100 dark:bg-yellow-950/60 text-yellow-700 dark:text-yellow-300 rounded-full">Partial round</span>}
                 {(round.course_rating !== null || round.slope_rating !== null) && (
