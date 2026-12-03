@@ -171,6 +171,7 @@ A sport without two sides (`sportSums` false: track, running, cycling, swimming,
 - **Not recorded is a dash** — in a column that is a best or an average, zero means not recorded and shows "–"; a tile with nothing to say is not drawn. A real zero in a total stays.
 - **An average of a reading is over the entries that carry it** — `recordedOnly` on a tile (heart rate): a run without a reading is not a run at 0. A per-game average still counts every game.
 - **Rivals sits below the numbers**, and on a sport without sides the empty invitation is not drawn.
+- **An indoor round never counts toward the handicap** (Dec 2 2026; `countsTowardHandicap`, see `golf-round-setup.md` Part 7).
 - **Golf's handicap is shown once** — Career's first tile; the Trends block no longer repeats it.
 - Pinned by `view.test.ts`, `rollups.test.ts`, `stat-schemas-round4.test.ts`, `e2e/sport-profile-race.spec.ts`.
 
