@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { puttingRuleOf } from '@/lib/golf/putting-rule';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
@@ -901,6 +902,9 @@ export default function LiveRoundPage() {
           // The hole header (PR E): the tee, the sheet, the lines, the
           // profiles, the map's fix and everyone's scores — all optional.
           teeInPlay={scorecard.golf_data.tee_color}
+          // An indoor round's putting rule (Dec 2 2026): Auto 2 sets the putts,
+          // a Gimme hole rests at 1. Null outdoors.
+          puttingRule={puttingRuleOf(scorecard.golf_data)}
           teeSheet={holeDetail?.sheet ?? null}
           holeLines={playedHoles}
           greens={geoGreens}

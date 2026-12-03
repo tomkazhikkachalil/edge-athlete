@@ -11,7 +11,8 @@ import { useCheers } from '@/hooks/useCheers';
 import { useRoundWatchers } from '@/hooks/useRoundWatchers';
 import { useUnitSystem } from '@/hooks/useUnitSystem';
 import { getInitials } from '@/lib/formatters';
-import { finalPreviewModel } from '@/lib/golf/final-preview';
+import { finalPreviewModel, puttingWords } from '@/lib/golf/final-preview';
+import { GIMME_DEFAULT, puttingRuleOf } from '@/lib/golf/putting-rule';
 import { savedRoundPreviewInput } from '@/lib/golf/final-preview-saved';
 import { asGameFormat, calcMatchStatus, calcStablefordTotal } from '@/lib/golf/formats';
 import { holeHeaderFacts, type TeeSheetSource } from '@/lib/golf/hole-detail';
@@ -343,6 +344,7 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
             <LiveCourseTab
               model={model}
               indoor={golf_data.round_type === 'indoor'}
+              putting={(() => { const rule = puttingRuleOf(golf_data); return rule ? puttingWords(rule.mode, rule.gimmeFeet ?? GIMME_DEFAULT) : null; })()}
               date={group_post.date}
               holes={golf_data.holes_played}
               teeInPlay={golf_data.tee_color ?? null}

@@ -127,9 +127,11 @@ export function LiveScorecardTab({ player, currentHole, note }: {
 }
 
 // ── E3. Course ───────────────────────────────────────────────────────────────
-export function LiveCourseTab({ model, indoor, date, holes, teeInPlay, rating, slope, sheet, course }: {
+export function LiveCourseTab({ model, indoor, putting = null, date, holes, teeInPlay, rating, slope, sheet, course }: {
   model: Pick<FinalPreviewModel, 'course' | 'par'>;
   indoor: boolean;
+  /** An indoor round's putting rule in words ("Gimme inside 6 ft"); null outdoors. */
+  putting?: string | null;
   /** YYYY-MM-DD. */
   date: string;
   holes: number;
@@ -142,7 +144,7 @@ export function LiveCourseTab({ model, indoor, date, holes, teeInPlay, rating, s
   course: GolfCourse | null;
 }) {
   const day = parseDateLocal(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const line = [indoor ? 'Indoor' : 'Outdoor', day, `${holes} holes`, model.par].filter(Boolean).join(' · ');
+  const line = [indoor ? 'Indoor' : 'Outdoor', putting, day, `${holes} holes`, model.par].filter(Boolean).join(' · ');
   const listed = sheet ? courseSummary({ holes: sheet.holes, holesCount: sheet.holes.length, totalPar: 0, courseRating: sheet.courseRating, slopeRating: sheet.slopeRating }, teeInPlay).tees : [];
   // A course with no tee sheet still names the tee being played.
   const tees = listed.length > 0 ? listed : teeInPlay ? [{ key: teeInPlay, label: teeLabel(teeInPlay), yards: null, rating, slope }] : [];

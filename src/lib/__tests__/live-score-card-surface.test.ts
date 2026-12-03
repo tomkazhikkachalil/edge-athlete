@@ -29,12 +29,13 @@ describe('what is gone (R1 – R7)', () => {
 
 describe('A3 / A4 — defaults, and when a hole is recorded', () => {
   it('the card shows shownScore; a change writes both numbers; Next commits what is shown', () => {
-    // `ruled` is the identity without a putting rule (played-scores.ts): the
-    // live round passes none, an already-played indoor round may (Nov 27 2026).
+    // `ruled` and `rested` are the identity without a putting rule
+    // (played-scores.ts): an outdoor round has none, an indoor round passes
+    // its own (Dec 2 2026).
     expect(sheet).toMatch(/const ruled = <S extends \{ strokes: number; putts: number \}>\(score: S\): S => ruledScore\(score, puttsFixed\);/);
-    expect(sheet).toMatch(/const shown = ruled\(shownScore\(currentHoleData\)\);/);
-    expect(sheet).toMatch(/patchCurrentHole\(ruled\(withStrokes\(currentHoleData, strokes\)\)\)/);
-    expect(sheet).toMatch(/patchCurrentHole\(withPutts\(currentHoleData, putts\)\)/);
+    expect(sheet).toMatch(/const shown = ruled\(shownScore\(rested\(currentHoleData\)\)\);/);
+    expect(sheet).toMatch(/patchCurrentHole\(ruled\(withStrokes\(rested\(currentHoleData\), strokes\)\)\)/);
+    expect(sheet).toMatch(/patchCurrentHole\(withPutts\(rested\(currentHoleData\), putts\)\)/);
     expect(sheet).toMatch(/const committed = commitShown\(\);\s*if \(isLive && !\(await persistHole\(currentHole, committed\)\)\) return;/);
   });
   it('leaving by Previous, a jump key or a player tab commits nothing', () => {
@@ -133,5 +134,17 @@ describe('the frame', () => {
     expect(sheet).toMatch(/className="ea-mech ea-mech-overlay fixed inset-0 z-\[60\] flex items-stretch justify-center sm:items-center sm:p-4"/);
     const css = code('src/app/globals.css');
     expect(css).toMatch(/@media \(min-width: 900px\) \{\s*\.ea-mech-scorecard \{ max-width: 800px; \}\s*\.ea-mech-scorecard-grid \{ grid-template-columns: 358px minmax\(0, 1fr\); gap: 20px; \}/);
+  });
+
+  // Dec 2 2026: a live indoor round's card follows the round's putting rule.
+  it('the live card is handed the round\'s putting rule, and a Gimme hole rests at 1 putt', () => {
+    const page = code('src/app/(app)/live/[groupPostId]/page.tsx');
+    expect(page).toContain('puttingRule={puttingRuleOf(scorecard.golf_data)}');
+    expect(code('src/components/PostCard.tsx')).toContain('puttingRule={puttingRuleOf(groupScorecard.golf_data)}');
+    const card = sheet;
+    expect(card).toContain('const puttsStart = puttsFixed === null ? startingPutts(puttingRule) : null;');
+    // Everything the card shows or confirms goes through the resting value.
+    for (const use of ['shownScore(rested(currentHoleData))', 'withStrokes(rested(currentHoleData), strokes)', 'withPutts(rested(currentHoleData), putts)', 'confirmedScore(rested(currentHoleData))', 'confirmedScore(rested(hole))', 'maxPutts(rested(currentHoleData))']) expect(card).toContain(use);
+    expect(card).not.toMatch(/shownScore\(currentHoleData\)|confirmedScore\(hole\)/);
   });
 });
