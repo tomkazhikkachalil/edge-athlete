@@ -1,5 +1,15 @@
 # Development Log
 
+## December 3, 2026 (00:18) — A live indoor round’s scoring card follows the putting rule
+
+**Why.** The entry of December 2 (23:23) left one gap: an already-played indoor round followed its putting rule and a LIVE one ignored it. Tom: go ahead with the next step. Rules in `docs/specs/golf-round-setup.md` Part 7.
+
+**What changed (zero DDL).** #1679 `050234dd`: the live page and the feed card hand the scoring card the round’s rule (`puttingRuleOf(golf_data)`). Auto 2: the read-only plate, putts the rule’s, never above the strokes. Gimme: a hole with no putts yet rests at 1 putt, not 2, in what the card shows, confirms and writes (`rested`, from `startingPutts`); the golfer’s own number stands, 0 included. The stage’s Course tab names the rule. Putt out and outdoor rounds are unchanged.
+
+**Proof.** `npm run verify` exit 0 (7,350 tests; lint 0 warnings; build; browser floor). Staging e2e, one project at a time (`live-indoor-putting` new, `live-score-card`, and `live-stage` on the phones): desktop 3 of 3; mobile, webkit-mobile, android, brave-android, firefox-mobile 6 of 6 each. Production: `/api/health` ok on `050234dd`; probe (`health`, `live-indoor-putting`, `live-score-card`) desktop, mobile and android 4 of 4 each; webkit-mobile kept to the one indoor test, 1 of 1.
+
+**Not proven / known.** The rule is applied by the card, not by the scores API: a write that does not come from the card (the full scorecard’s score fix, an old cached client) is saved as sent. An event (tournament) round played indoors was not tried. No screenshots were looked at for this change (the plate and the capsule are the ones already in use). No real phone.
+
 ## December 2, 2026 (23:23) — Indoor already played: the same Scores step as outdoor, putts that follow the putting rule; an indoor round never counts toward a handicap
 
 **Why.** Tom: the already-played indoor round should be like the outdoor one, with quick entry and full entry, and make sense indoors (the gimme range). Asked two things, he answered: the putts adapt to the rule picked for the round; indoor collects every field outdoor does. He added mid-work: indoor rounds must not count toward a handicap (the reverse of November 27’s "leave as is"). Rules in `docs/specs/golf-round-setup.md` Part 7.
