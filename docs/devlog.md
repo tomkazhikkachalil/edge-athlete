@@ -1,5 +1,20 @@
 # Development Log
 
+## December 3, 2026 (02:40) — The putting rule is the server’s too; a results correction keeps the hole’s putts, fairway and green
+
+**Why.** The entry of December 3 (00:18) left the rule on the scoring card only: a score that did not come from the card was saved as sent. Tom: enforce it on the server too, and make sure all data is captured. Rules in `docs/specs/golf-round-setup.md` Part 7.
+
+**What changed (zero DDL).** #1681 `0dd8af1d`.
+- `writeHoleScores`, the one writer of `golf_hole_scores` (the live scores route, the bulk scores route, a results correction), reads the card’s round rule in one trip (`readCardPuttingRule`) and stores each hole through `storedPutts`: Auto 2 is `min(2, strokes)` whatever was sent; Gimme keeps the number sent (0 included) and gives a hole sent without putts 1; Putt out and outdoor rounds are stored exactly as sent. A rule that cannot be read never blocks a score (saved as sent, logged).
+- `PATCH /api/golf/rounds/[id]` (the round page’s hole edit, which writes `golf_holes`) applies the same function from the round’s own columns.
+- **Found on the way, fixed:** `correctCard` named strokes only and the writer sets every column it is handed, so a corrected hole LOST its putts, fairway and green. It now writes `correctedHoleWrite`: the new strokes with what the hole had (putts pulled down to the strokes).
+
+**Cost.** One more read for every hole write, outdoor rounds included.
+
+**Proof.** `npm run verify` exit 0 (7,356 tests; lint 0 warnings; build; browser floor). The first run of the gate hung in `next build` at 0 % CPU for 1 h 35 min; it was stopped (its own processes only) and the rerun passed. Staging e2e, one project at a time (`live-indoor-putting` with a new test that sends scores straight to the scores API on Auto 2, Gimme, Putt out and outdoor rounds; `live-score-card`, `golf-already-played`, `round-lifecycle`, `live-score-arrival`): desktop 12 of 12, mobile 9 of 9, webkit-mobile 9 of 9. Production: `/api/health` ok on `0dd8af1d`; probe (`health`, `live-indoor-putting`, `live-score-card`, `golf-already-played`) desktop 12 of 12, mobile 8 of 8, android 8 of 8; webkit-mobile kept to the one indoor test, 1 of 1.
+
+**Not proven / not done.** Holes stored before this change were not rewritten, and how many on production are off their round’s rule is NOT known: the read of the production database was refused by the session’s permission check. The correction fix and the round page’s hole edit are pinned by unit and source tests only; neither was driven end to end. android, brave-android and firefox-mobile were not run on staging for this server change. The build hang was not diagnosed.
+
 ## December 3, 2026 (00:18) — A live indoor round’s scoring card follows the putting rule
 
 **Why.** The entry of December 2 (23:23) left one gap: an already-played indoor round followed its putting rule and a LIVE one ignored it. Tom: go ahead with the next step. Rules in `docs/specs/golf-round-setup.md` Part 7.
