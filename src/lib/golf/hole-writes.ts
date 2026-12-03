@@ -116,3 +116,23 @@ export function holeRow(golfParticipantId: string, s: HoleWrite): Record<string,
   }
   return row;
 }
+
+/**
+ * A corrected hole as it is written (Dec 3 2026): the new strokes, and what
+ * the hole had already recorded. A correction names strokes only; without
+ * this the writer, which sets every column it is handed, blanked the putts,
+ * the fairway and the green of a corrected hole. Putts never stay above the
+ * strokes (the table refuses it).
+ */
+export function correctedHoleWrite(
+  fix: { hole_number: number; strokes: number },
+  before: { putts: number | null; fairway_hit: boolean | null; green_in_regulation: boolean | null } | null,
+): HoleWrite {
+  return {
+    hole_number: fix.hole_number,
+    strokes: fix.strokes,
+    putts: typeof before?.putts === 'number' ? Math.min(before.putts, fix.strokes) : null,
+    fairway_hit: before?.fairway_hit ?? null,
+    green_in_regulation: before?.green_in_regulation ?? null,
+  };
+}

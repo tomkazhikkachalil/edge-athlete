@@ -67,6 +67,14 @@ describe('every act is accountable', () => {
   });
   it('a correction keeps before and after, goes through the one writers, and re-syncs', () => {
     expect(body('correctCard')).toMatch(/writeHoleScores\(admin, cardId,/);
+    // Dec 3 2026: the corrected hole keeps its putts, fairway and green.
+    expect(body('correctCard')).toContain("select('hole_number, strokes, putts, fairway_hit, green_in_regulation')");
+    expect(body('correctCard')).toMatch(/writeHoleScores\(admin, cardId, holes\.map\(h => correctedHoleWrite\(h, /);
+    // …and the one writer applies the round's putting rule to every write.
+    const writer = read('src/lib/golf/hole-scores-server.ts');
+    expect(writer).toContain('const rule = await readCardPuttingRule(db, golfParticipantId);');
+    expect(writer).toContain('rule ? sent.map(s => ({ ...s, putts: storedPutts(rule, s.strokes, s.putts) })) : sent');
+    expect(read('src/app/api/golf/rounds/[roundId]/route.ts')).toContain('putts: storedPutts(puttingRuleOf(round), strokes, putts),');
     expect(body('correctCard')).toMatch(/detail: \{ before, after/);
     expect(body('correctStatLine')).toMatch(/validateStatsAgainstSchema\(stats, schema\)/);
     expect(body('correctStatLine')).toMatch(/detail: \{ before: l\.stats \?\? \{\}, after: stats/);

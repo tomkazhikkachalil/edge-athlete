@@ -37,6 +37,7 @@ import { removeMirrorFor } from '@/lib/sport-events/opt-out';
 import { syncSportEventContest } from '@/lib/sport-events/contest-sync-server';
 import { readCountsTowardAll } from '@/lib/sport-events/contest-link-server';
 import { writeHoleScores } from '@/lib/golf/hole-scores-server';
+import { correctedHoleWrite } from '@/lib/golf/hole-writes';
 import { statSchemaFor } from '@/lib/sport-events/stats';
 import { validateStatsAgainstSchema } from '@/lib/sports/stat-line-validate';
 import { isStatShape, shapeOf, type SportEventParticipantRow, type SportEventRow } from '@/lib/sport-events/types';
@@ -206,9 +207,14 @@ export async function correctCard(admin: Admin, ctx: RecoveryContext, eventId: s
   const rounds = await readRounds(admin, eventId, shapeOf(event));
   if (!part || !rounds.some(r => r.group_post_id === part.group_post_id)) return { ok: false, status: 404, error: 'That card is not in this event.' };
   if (holes.length === 0 || holes.some(h => h.hole_number < 1 || h.hole_number > 18 || h.strokes < 1 || h.strokes > 20)) return { ok: false, status: 400, error: 'Scores are hole 1–18, strokes 1–20.' };
-  const { data: beforeRows } = await admin.from('golf_hole_scores').select('hole_number, strokes').eq('golf_participant_id', cardId).in('hole_number', holes.map(h => h.hole_number));
-  const before = Object.fromEntries(((beforeRows ?? []) as { hole_number: number; strokes: number }[]).map(r => [String(r.hole_number), r.strokes]));
-  const out = await writeHoleScores(admin, cardId, holes.map(h => ({ hole_number: h.hole_number, strokes: h.strokes })));
+  const { data: beforeRows } = await admin.from('golf_hole_scores').select('hole_number, strokes, putts, fairway_hit, green_in_regulation').eq('golf_participant_id', cardId).in('hole_number', holes.map(h => h.hole_number));
+  const kept = (beforeRows ?? []) as { hole_number: number; strokes: number; putts: number | null; fairway_hit: boolean | null; green_in_regulation: boolean | null }[];
+  const before = Object.fromEntries(kept.map(r => [String(r.hole_number), r.strokes]));
+  // Dec 3 2026: a correction changes the STROKES. What the hole already
+  // recorded (putts, fairway, green) is carried, not blanked (the write sets
+  // every column it is handed); the putts follow the strokes down when they
+  // would exceed them. Penalties are left alone by the writer (absent).
+  const out = await writeHoleScores(admin, cardId, holes.map(h => correctedHoleWrite(h, kept.find(r => r.hole_number === h.hole_number) ?? null)));
   if (out.error) return { ok: false, status: 409, error: out.error };
   await resync(admin, event, rounds, ctx.actorId);
   await rescanBadges(admin, part.profile_id); // Play (244): a corrected score re-decides its badges

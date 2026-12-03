@@ -100,3 +100,59 @@ for (const tag of ['', ' @mobile']) {
     }
   });
 }
+
+// Dec 3 2026 (Tom): the rule is the SERVER's too. Scores sent straight to the
+// scores API, as an old client or a score fix would send them, are stored
+// under the round's rule; an outdoor round is stored exactly as sent.
+test('the putting rule is applied by the server, whatever sends the score', async () => {
+  test.setTimeout(120_000);
+  const admin = adminClient();
+  const api = await apiAs('state.json');
+  const stamp = Date.now();
+  const rounds: string[] = [];
+  const make = async (name: string, golf: Record<string, unknown>) => {
+    const made = await api.post('/api/group-posts', {
+      data: {
+        type: 'golf_round', title: `QA Rule ${name} ${stamp}`, date: new Date().toISOString().split('T')[0], visibility: 'private', participant_ids: [],
+        golf_data: { course_name: `QA Rule Bay ${name} ${stamp}`, holes_played: 9, tee_color: 'white', hole_data: Array.from({ length: 9 }, (_, i) => ({ hole: i + 1, par: 4, yardage: 380 })), ...golf },
+      },
+    });
+    expect(made.ok(), await readErrorBody(made)).toBe(true);
+    const id = (await made.json()).group_post.id as string;
+    rounds.push(id);
+    const body = await (await api.get(`/api/group-posts/${id}/scorecard`)).json();
+    return { id, row: body.scorecard.participants[0].participant.id as string };
+  };
+  const stored = async (roundId: string) => {
+    const body = await (await api.get(`/api/group-posts/${roundId}/scorecard`)).json();
+    const holes = (body.scorecard.participants[0].scores.hole_scores ?? []) as Array<Saved & { fairway_hit: boolean | null }>;
+    return holes.map(h => [h.hole_number, h.strokes, h.putts]).sort((a, b) => (a[0] as number) - (b[0] as number));
+  };
+  const send = async (row: string, scores: unknown[]) => {
+    const res = await api.post(`/api/golf/scorecards/${row}/scores`, { data: { scores } });
+    expect(res.status(), await readErrorBody(res)).toBe(201);
+  };
+  try {
+    const auto = await make('Auto', { round_type: 'indoor', putting_rule: 'auto_2' });
+    await send(auto.row, [{ hole_number: 1, strokes: 5, putts: 0 }, { hole_number: 2, strokes: 6, putts: 4 }, { hole_number: 3, strokes: 4 }, { hole_number: 4, strokes: 1, putts: 0 }]);
+    expect(await stored(auto.id)).toEqual([[1, 5, 2], [2, 6, 2], [3, 4, 2], [4, 1, 1]]);
+
+    const gimme = await make('Gimme', { round_type: 'indoor', putting_rule: 'gimme', gimme_feet: 5 });
+    await send(gimme.row, [{ hole_number: 1, strokes: 5, putts: 3 }, { hole_number: 2, strokes: 4, putts: 0 }, { hole_number: 3, strokes: 4 }]);
+    expect(await stored(gimme.id)).toEqual([[1, 5, 3], [2, 4, 0], [3, 4, 1]]);
+
+    const out = await make('Out', { round_type: 'outdoor' });
+    await send(out.row, [{ hole_number: 1, strokes: 5, putts: 3 }, { hole_number: 2, strokes: 4 }]);
+    expect(await stored(out.id)).toEqual([[1, 5, 3], [2, 4, null]]);
+
+    const puttOut = await make('PuttOut', { round_type: 'indoor', putting_rule: 'putt_out' });
+    await send(puttOut.row, [{ hole_number: 1, strokes: 5, putts: 4 }, { hole_number: 2, strokes: 4 }]);
+    expect(await stored(puttOut.id)).toEqual([[1, 5, 4], [2, 4, null]]);
+  } finally {
+    await cleanup('putting-rule-server', [
+      ...rounds.map(id => () => api.delete(`/api/group-posts/${id}?mode=delete`)),
+      ...rounds.map(id => () => admin.from('group_posts').delete().eq('id', id)),
+      () => api.dispose(),
+    ]);
+  }
+});
