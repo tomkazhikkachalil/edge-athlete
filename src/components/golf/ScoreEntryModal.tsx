@@ -12,7 +12,7 @@ import type { HoleElevation } from '@/lib/golf/elevation';
 import { holePar } from '@/lib/golf/scoring';
 import { cardTotals, confirmedScore, holeKeyRows, maxPutts, nextHoleNumber, shownScore, withPutts, withStrokes } from '@/lib/golf/score-card';
 import { playerColour } from '@/lib/golf/player-colour';
-import { fixedPutts, ruledScore } from '@/lib/golf/played-scores';
+import { fixedPutts, ruledScore, startingPutts } from '@/lib/golf/played-scores';
 import { PUTTING_LABEL, type PuttingRule } from '@/lib/golf/putting-rule';
 import {
   firstUnscoredHole,
@@ -200,6 +200,12 @@ export default function ScoreEntryModal({
   // passes through `ruled`, which changes nothing without a rule.
   const puttsFixed = fixedPutts(puttingRule);
   const ruled = <S extends { strokes: number; putts: number }>(score: S): S => ruledScore(score, puttsFixed);
+  // Dec 2 2026: on a Gimme round a hole with no putts yet RESTS at 1 putt,
+  // not 2 (the gimme putt). Only what the card shows and confirms changes: a
+  // putt count the golfer set is never touched. Null on every other round.
+  const puttsStart = puttsFixed === null ? startingPutts(puttingRule) : null;
+  const rested = <H extends { putts?: number | null }>(hole: H): H =>
+    puttsStart !== null && typeof hole.putts !== 'number' ? { ...hole, putts: puttsStart } : hole;
   // Mounted only while open — lock background scroll for the whole lifetime
   useBodyScrollLock();
 
@@ -275,7 +281,7 @@ export default function ScoreEntryModal({
   // What the card SHOWS for this hole: its own values, else par and 2 putts
   // (A3 — score-card.ts). Par falls back to 4 when the round carries no
   // course hole data (scoring.ts holePar).
-  const shown = ruled(shownScore(currentHoleData));
+  const shown = ruled(shownScore(rested(currentHoleData)));
 
   // Best-effort flush of the current dirty hole when the page is being left
   // (navigate away, tab switch, tab kill where the browser cooperates).
@@ -374,9 +380,9 @@ export default function ScoreEntryModal({
   // which is the one meaning of "recorded" everywhere in golf. Putts follow
   // the strokes down when they would exceed them (the scores API refuses
   // putts > strokes: a hole in one with the resting 2 putts could not save).
-  const handleStrokes = (strokes: number) => { patchCurrentHole(ruled(withStrokes(currentHoleData, strokes))); };
-  const handlePutts = (putts: number) => { patchCurrentHole(withPutts(currentHoleData, putts)); };
-  const handleConfirm = () => { patchCurrentHole(ruled(confirmedScore(currentHoleData))); };
+  const handleStrokes = (strokes: number) => { patchCurrentHole(ruled(withStrokes(rested(currentHoleData), strokes))); };
+  const handlePutts = (putts: number) => { patchCurrentHole(withPutts(rested(currentHoleData), putts)); };
+  const handleConfirm = () => { patchCurrentHole(ruled(confirmedScore(rested(currentHoleData)))); };
   // FIR / GIR start off on every hole (null) and are on or off — never a
   // third state. Neither records a hole by itself.
   const toggleStat = (field: 'fairway_hit' | 'green_in_regulation') => {
@@ -447,7 +453,7 @@ export default function ScoreEntryModal({
     const hole = holeData[currentHole - 1];
     if (!hole) return null;
     if (typeof hole.strokes === 'number' && typeof hole.putts === 'number') return null;
-    return patchCurrentHole(ruled(confirmedScore(hole)));
+    return patchCurrentHole(ruled(confirmedScore(rested(hole))));
   };
 
   const handleNext = async () => {
@@ -852,7 +858,7 @@ export default function ScoreEntryModal({
                   <StrokesDial strokes={shown.strokes} par={currentHoleData.par} onChange={handleStrokes} onConfirm={handleConfirm} disabled={busy} />
                 </div>
                 {puttsFixed === null ? (
-                  <PuttsCapsule putts={shown.putts} max={maxPutts(currentHoleData)} onChange={handlePutts} onConfirm={handleConfirm} disabled={busy} />
+                  <PuttsCapsule putts={shown.putts} max={maxPutts(rested(currentHoleData))} onChange={handlePutts} onConfirm={handleConfirm} disabled={busy} />
                 ) : (
                   <PuttsFixed putts={shown.putts} rule={puttingRule ? PUTTING_LABEL[puttingRule.mode] : ''} />
                 )}

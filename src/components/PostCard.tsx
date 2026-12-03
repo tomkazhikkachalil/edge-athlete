@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, memo, createElement } from 'react';
+import { puttingRuleOf } from '@/lib/golf/putting-rule';
 import { likedFor, rememberLike } from '@/lib/likes/store';
 import { useViewBeacon } from '@/hooks/useViewBeacon';
 import { recordView } from '@/lib/views/client';
@@ -1383,6 +1384,7 @@ function PostCard({
           )}
           holeData={groupScorecard.golf_data.hole_data ?? null}
           courseName={groupScorecard.golf_data.course_name}
+          puttingRule={puttingRuleOf(groupScorecard.golf_data)}
           uploaderId={currentUserId}
           players={
             // Creator can switch between players; others score only themselves
