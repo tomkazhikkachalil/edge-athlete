@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { INDOOR_HANDICAP_NOTE } from '@/lib/golf/handicap';
 import FaIcon from '@/components/FaIcon';
 import KeySwitch from '@/components/mech/KeySwitch';
 import InfoToggle from '@/components/mech/InfoToggle';
@@ -124,7 +125,10 @@ export default function RoundTypeStep({ alreadyPlayed, indoor, onAlreadyPlayed, 
           onChange={v => onIndoor(v === 'indoor')}
         />
         {indoor && (
-          <p className="mt-2 text-xs text-[color:var(--mech-text-soft)]">Indoor rounds skip the playing conditions.</p>
+          <>
+            <p className="mt-2 text-xs text-[color:var(--mech-text-soft)]">Indoor rounds skip the playing conditions.</p>
+            <p className="mt-1 text-xs text-[color:var(--mech-text-soft)]" data-indoor-handicap-note>{INDOOR_HANDICAP_NOTE}</p>
+          </>
         )}
       </div>
     </div>

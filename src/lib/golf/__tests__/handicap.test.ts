@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, it, expect } from 'vitest';
 import {
   isHandicapEligible,
@@ -101,6 +103,7 @@ import {
   nineHoleDifferential,
   isNineHoleEligible,
   buildHandicapSeries,
+  countsTowardHandicap,
   scoreDifferential as sd,
   provisionalIndex,
   exceptionalReduction,
@@ -296,5 +299,40 @@ describe('buildHandicapSeries — Low HI caps (Rules 5.7–5.8)', () => {
     const { series } = buildHandicapSeries(rounds);
     // last-20 window: [6×19, 20] → best 8 all 6s → 6.0; low out of window.
     expect(series[series.length - 1].index).toBe(6);
+  });
+});
+
+// Dec 2 2026 (Tom): an indoor round never counts toward a handicap.
+describe('indoor rounds and the handicap', () => {
+  it('only an indoor round is refused; a missing type reads as outdoor', () => {
+    expect(countsTowardHandicap('indoor')).toBe(false);
+    expect(countsTowardHandicap('outdoor')).toBe(true);
+    expect(countsTowardHandicap(null)).toBe(true);
+    expect(countsTowardHandicap(undefined)).toBe(true);
+  });
+
+  it('the series skips an indoor round wherever it falls, and is otherwise unchanged', () => {
+    const outdoor = [round18(80), round18(85), round18(78)];
+    const mixed = [
+      round18(62, { round_type: 'indoor' }),
+      round18(80, { round_type: 'outdoor' }),
+      round18(85),
+      round18(60, { round_type: 'indoor' }),
+      round18(78, { round_type: null }),
+    ];
+    expect(buildHandicapSeries(mixed)).toEqual(buildHandicapSeries(outdoor));
+  });
+
+  it('a golfer with only indoor rounds has no index', () => {
+    const { current, diffs, series } = buildHandicapSeries([round18(80, { round_type: 'indoor' }), round18(82, { round_type: 'indoor' })]);
+    expect(current).toBeNull();
+    expect(diffs).toEqual([]);
+    expect(series).toEqual([]);
+  });
+
+  it('the query leaves indoor rounds out, so they do not use up the 60-round window', () => {
+    const src = readFileSync(join(__dirname, '..', 'handicap-server.ts'), 'utf8');
+    expect(src).toContain(".or('round_type.is.null,round_type.neq.indoor')");
+    expect(src).toContain('round_type: r.round_type');
   });
 });

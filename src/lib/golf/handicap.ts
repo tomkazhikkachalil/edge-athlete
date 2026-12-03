@@ -47,6 +47,19 @@ export const MIN_PLAUSIBLE_DIFFERENTIAL = -10;
 export const MIN_PLAUSIBLE_9_HOLE_RATING = 25;
 export const MAX_PLAUSIBLE_9_HOLE_RATING = 45;
 
+/**
+ * Dec 2 2026 (Tom): an INDOOR round never counts toward a handicap. A
+ * simulator round is rated like the course it copies, but it is not played
+ * on it. A missing type reads as outdoor (the column's default).
+ */
+/** The one wording of that rule, where a golfer picks or reads an indoor round. */
+export const INDOOR_HANDICAP_NOTE = 'Indoor rounds do not count toward your handicap.';
+export const INDOOR_HANDICAP_CHIP = 'Not counted for handicap';
+
+export function countsTowardHandicap(roundType: string | null | undefined): boolean {
+  return roundType !== 'indoor';
+}
+
 export function isHandicapEligible(r: {
   holes: number;
   gross_score: number | null;
@@ -232,6 +245,8 @@ export interface EnrichedRound {
   gross_score: number | null;
   course_rating: number | null;
   slope_rating: number | null;
+  /** 'indoor' rounds are skipped (countsTowardHandicap); absent = outdoor. */
+  round_type?: string | null;
   /** The round's par (golf_rounds.par) — needed for Course Handicap. */
   par: number | null;
   /** Hole-level scores when recorded; null → raw gross is used unchanged. */
@@ -280,6 +295,7 @@ export function buildHandicapSeries(rounds: EnrichedRound[]): HandicapSeriesResu
   const adjusted = () => diffs.map((d, i) => d + esrAdjust[i]);
 
   for (const r of rounds) {
+    if (!countsTowardHandicap(r.round_type)) continue;
     const is18 = r.holes === 18;
     if (is18 ? !isHandicapEligibleGross(r) : !isNineHoleEligible(r)) continue;
 

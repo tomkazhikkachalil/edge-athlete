@@ -11,8 +11,8 @@ import { rankStrokeIndexes } from './adjusted-gross';
 // (public-profile CDN cache / private max-age), not by thinning this query.
 
 /**
- * Fetch a profile's handicap-eligible rounds (rated, 9 or 18 holes, most
- * recent 60) with hole-level scores and catalog stroke indexes, and run
+ * Fetch a profile's handicap-eligible rounds (rated, 9 or 18 holes, never
+ * indoor, most recent 60) with hole-level scores and catalog stroke indexes, and run
  * `buildHandicapSeries` over them. Caller is responsible for any privacy
  * gate — this reads whatever the given client can see.
  */
@@ -22,12 +22,15 @@ export async function fetchHandicapComputation(
 ): Promise<HandicapSeriesResult> {
   const { data: hcRounds } = await supabase
     .from('golf_rounds')
-    .select('id, date, holes, gross_score, course_rating, slope_rating, par, course_id, created_at')
+    .select('id, date, holes, gross_score, course_rating, slope_rating, par, course_id, created_at, round_type')
     .eq('profile_id', profileId)
     .in('holes', [9, 18])
     .not('gross_score', 'is', null)
     .not('course_rating', 'is', null)
     .not('slope_rating', 'is', null)
+    // Indoor rounds never count (countsTowardHandicap). Filtered HERE so they
+    // do not use up the 60-round window; the pure rule skips them again.
+    .or('round_type.is.null,round_type.neq.indoor')
     .order('date', { ascending: true })
     .order('created_at', { ascending: true })
     .limit(60);
@@ -83,6 +86,7 @@ export async function fetchHandicapComputation(
       gross_score: r.gross_score,
       course_rating: r.course_rating,
       slope_rating: r.slope_rating,
+      round_type: r.round_type,
       par: r.par,
       holeScores: usable ? holes!.map(h => ({ par: h.par as number, strokes: h.strokes })) : null,
       allocations:

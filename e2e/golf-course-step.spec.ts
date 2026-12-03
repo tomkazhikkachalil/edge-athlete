@@ -263,6 +263,8 @@ for (const tag of ['', ' @mobile']) {
       await page.getByRole('button', { name: 'Indoor' }).click();
       await expect(flow.locator('[data-step-header]')).toHaveText(/Step 1 of 5 · Round type/);
       await expect(page.getByText('Indoor rounds skip the playing conditions.')).toBeVisible();
+      // Dec 2 2026 (Tom): an indoor round never counts toward a handicap, and the step says so.
+      await expect(flow.locator('[data-indoor-handicap-note]')).toHaveText('Indoor rounds do not count toward your handicap.');
       await flow.locator('[data-step-next]').click();
       await expect(flow).toHaveAttribute('data-step', 'course');
 
