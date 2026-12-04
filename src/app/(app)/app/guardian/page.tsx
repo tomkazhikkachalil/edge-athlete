@@ -21,7 +21,12 @@ import {
   visibilityChip,
   type Chip,
 } from '@/lib/guardian-rollup';
-import { AGING_BADGE_MS, type QueueItem } from '@/lib/guardian-queue';
+import { AGING_BADGE_MS, type QueueItem as AnyQueueItem } from '@/lib/guardian-queue';
+
+// This (pre-redesign) console never shows a Controls ask: one can only be
+// created with the redesign on, where FamilyHome answers it. Typed out here
+// so every switch below stays exhaustive over the kinds this page draws.
+type QueueItem = Exclude<AnyQueueItem, { kind: 'control_ask' }>;
 import { signalCopy } from '@/lib/risk-signals';
 import GuardianWeekStrip from '@/components/calendar/GuardianWeekStrip';
 import { useFamilyWeek } from '@/lib/calendar/use-family-week';
@@ -260,7 +265,7 @@ function LegacyFamilyConsolePage() {
         setAthletes(data.athletes ?? []);
         setReadOnly(data.readOnly === true);
         if (queueRes.ok) {
-          setQueueItems(queueData.items ?? []);
+          setQueueItems(((queueData.items ?? []) as AnyQueueItem[]).filter((i): i is QueueItem => i.kind !== 'control_ask'));
           setQueueError('');
         } else {
           setQueueError(queueData.error || 'Could not load the action queue');

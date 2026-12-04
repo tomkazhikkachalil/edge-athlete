@@ -245,7 +245,9 @@ export async function GET(request: NextRequest) {
       parseHouseholdPolicy(guardianRow?.household_policy),
       (riskQ.data ?? []) as QueueRiskRow[],
       rosterOffers,
-      photoConsentAsks
+      photoConsentAsks,
+      // Family console Controls (323): open asks (never throws; none = []).
+      await (await import('@/lib/family/controls-server')).readPendingAsks(admin, ids)
     );
     return NextResponse.json({ items });
   } catch (error) {

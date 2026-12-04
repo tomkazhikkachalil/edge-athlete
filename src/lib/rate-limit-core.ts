@@ -163,6 +163,8 @@ export const RATE_LIMITS = {
   'guardian-block': { max: 20, windowSeconds: 86400, keyBy: 'user' },
   // Apply-to-all household defaults: idempotent bulk write, rare by nature.
   'guardian-household-apply': { max: 10, windowSeconds: 86400, keyBy: 'user' },
+  // Family console Controls (323): an athlete's Ask rings every guardian.
+  'control-ask': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   'co-guardian-invite': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   'credentials-set': { max: 10, windowSeconds: 3600, keyBy: 'user' },
   'invite-claim': { max: 10, windowSeconds: 3600, keyBy: 'user' },

@@ -14,6 +14,8 @@ import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
+import ControlsPanel from '@/components/family/ControlsPanel';
+import { ageInYears } from '@/lib/family/controls';
 import RadioCard from '@/components/guardian/RadioCard';
 import { RECRUITING_STATUSES, RECRUITING_STATUS_LABEL, parseRecruitingStatus, type RecruitingStatus } from '@/lib/recruiting/profile';
 import { deviationFields, parseHouseholdPolicy, type HouseholdPolicy } from '@/lib/household-policy';
@@ -158,7 +160,7 @@ export default function GuardianAthletePage() {
   const params = useParams();
   const router = useRouter();
   const profileId = params.profileId as string;
-  const { user, loading, initialAuthCheckComplete, refreshManagedProfiles } = useAuth();
+  const { user, profile: myProfile, loading, initialAuthCheckComplete, refreshManagedProfiles } = useAuth();
   const { showError, showNotice } = useToast();
   const [state, setState] = useState<'loading' | 'ready'>('loading');
   const [athlete, setAthlete] = useState<ConsoleAthlete | null>(null);
@@ -834,6 +836,22 @@ export default function GuardianAthletePage() {
                   );
                 })()}
 
+                {/* Family console Controls (Phase 2): how involved the guardian is. */}
+                {v2 && show('controls') && (
+                  <>
+                    <ControlsPanel
+                      athleteId={athlete.id}
+                      firstName={athlete.first_name || 'them'}
+                      age={ageInYears(athlete.dob, new Date())}
+                      guardianFirstName={myProfile?.first_name || 'Your guardian'}
+                      canEdit
+                      visibility={athlete.visibility}
+                      messagingPermission={athlete.messaging_permission}
+                      onSafetyChanged={patch => setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a))}
+                    />
+                    <TabHeading>Everyone else</TabHeading>
+                  </>
+                )}
                 {/* Safety */}
                 {show('controls') && (
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
@@ -882,7 +900,8 @@ export default function GuardianAthletePage() {
                     ))}
                   </div>
                   </Fold>
-                  <Fold on={v2} label="Comments" value={(athlete.comment_moderation ?? 'held') === 'instant' ? 'Instant' : 'You review'}>
+                  {/* With the redesign on, Comments is a row in Controls above. */}
+                  {!v2 && (<Fold on={v2} label="Comments" value={(athlete.comment_moderation ?? 'held') === 'instant' ? 'Instant' : 'You review'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="text-sm font-semibold text-secondary">Comments they write</h3>
                     {deviating.includes('comment_moderation') && (
@@ -902,7 +921,7 @@ export default function GuardianAthletePage() {
                       />
                     ))}
                   </div>
-                  </Fold>
+                  </Fold>)}
                 </section>
                 )}
 

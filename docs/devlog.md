@@ -1,5 +1,23 @@
 # Development Log
 
+## December 3, 2026 (21:51) — Family console redesign, Phase 2: Controls (migration 323). Five rows at Together / Heads up / Their own, Quick set, the athlete's view and Ask
+
+**Why.** Tom approved the plan for the design's next phase (`docs/family-console/SPEC.txt` section 2, screens 8 and 9). His decisions: a kid is an athlete account under 16 by birth date, everyone else an adult; Chats with adults stops at Heads up; the group-chat gap first (the entry below this one, #1686). Rules: `docs/specs/family-console.md`, "Phase 2".
+
+**The rule that keeps today's app.** `athlete_controls` has a row only once a guardian saves Controls. No row = every row Together = the behaviour before 323. The save routes answer 404 with the redesign off, so with the flag off nobody can save any. The gates that follow a saved level are NOT flag-gated (a flag never gates a safety behaviour), and a failed read answers the defaults.
+
+**What changed.**
+- **Migration 323** (on staging; NOT yet on production): `athlete_controls`, `control_asks` (posture A), and two CHECK lists widened (`safety_settings_audit.field` + five `control_*` names; `notifications.type` + `post_heads_up`, `comment_heads_up`, `control_ask`, `control_ask_result`). Both tables are registered with account deletion.
+- **Rules** `src/lib/family/controls.ts` (pure): levels, the three presets, Custom, the age suggestion, kid or adult, what each level does, both sides' wording, Ask. **One reader and writer** `controls-server.ts`; a preset's visibility and messaging go through `applySafetyPatch`.
+- **The server follows a level:** posts (`POST /api/posts`, media replace) are held at Together and until consent is approved, else published with or without `post_heads_up`; comments add `comment_heads_up`; `decideFirstContact` takes `holdNewContacts` (a guardian's denial still holds); the contact list leaves kids out at Their own; `notifyGuardians` drops FYI types below Together; the digest copy stops at Their own.
+- **Screens (flag on):** `ControlsPanel` on the athlete page's Controls tab (Quick set with a confirm, five rows, "[Athlete] sees this"); the plate and the desktop panel name the preset; setup has a fourth step (`/app/guardian/setup-controls/[id]`); `AthleteControls` at the top of the athlete's Settings → Privacy with Ask; a `control_ask` card in Needs you with Allow / Not yet.
+
+**Relaxed on purpose.** Until today every managed athlete's post was reviewed, with no setting. A guardian can now choose otherwise per athlete; every change lands in the safety feed.
+
+**Proof.** `npm run verify` exit 0 (7,387 tests in 734 files at that run; 2 queue tests added after, run on their own). Audit 0, guardrails and blocklists passed, `check:schema` on staging: ledger head 323, every file run. Staging, flag ON, `mobile`: both `family-console-v2` tests passed. The Controls one proves: nothing saved → a post is held; Growing → saved levels, messaging Mutual fans, a post publishes and the guardian gets `post_heads_up`; Posts back to Together → Custom, the next post is held; two audit rows; the athlete's view is read-only, Ask shows Asked, a second ask is 409, the athlete's own PATCH is 403; Allow moves the row and tells the athlete; step 4 saves a preset. Staging, flag OFF, `desktop` + `mobile`: guardian-console, guardian-roster, guardian-calendar-parity, guardian-claim-gate, transfer-ceremony, tab-bar, direct-message, messaging-notifications, profile-message: 39 passed, the two v2 tests skipped.
+
+**Not done.** `check:schema:prod` not run: 323 is not on production yet, and it must run there BEFORE this code deploys. Flag-on tests ran on `mobile` only. No e2e for the chat levels, the comment heads-up, the notification filter or the digest (unit rules only). The follow shortcut still approves a contact without the guardian. Phases 3 to 6 are not built.
+
 ## December 3, 2026 (20:48) — Family console redesign, Phase 1: the new screens on today's data, behind `FEATURE_FAMILY_CONSOLE_V2` (off everywhere)
 
 **Why.** Tom supplied a design export for the parent portal (kept verbatim in `docs/family-console/`): six phases. He chose Phase 1 only, then a review, with one rule above the rest: nothing else may break. Rules and the screen map: `docs/specs/family-console.md` (Convention 62).

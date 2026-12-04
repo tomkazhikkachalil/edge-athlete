@@ -56,6 +56,7 @@ export function needsSummary(items: QueueItem[]): string {
       case 'roster_invite':
       case 'photo_consent':
       case 'calendar_invite':
+      case 'control_ask':
         requests += 1;
         break;
       case 'consent_gap':

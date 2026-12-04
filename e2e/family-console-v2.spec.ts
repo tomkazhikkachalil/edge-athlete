@@ -162,16 +162,16 @@ test('Family console v2: menu card and badge, home, review, athlete tabs, setup 
 
     // ── Screen 11: the step bar across add athlete → consent → login.
     await page.goto('/app/guardian/add-athlete');
-    await expect(page.locator('[data-family-setup-step="1"]')).toContainText('Step 1 of 3 · Athlete');
+    await expect(page.locator('[data-family-setup-step="1"]')).toContainText('Step 1 of 4 · Athlete');
     await shot(page, '11-step1');
     await page.goto('/app/guardian');
     await home.locator('[data-family-need="setup"]').click();
     await expect(page).toHaveURL(new RegExp(`/app/guardian/consent/${theo}\\?setup=1`));
-    await expect(page.locator('[data-family-setup-step="2"]')).toContainText('Step 2 of 3 · Consent');
+    await expect(page.locator('[data-family-setup-step="2"]')).toContainText('Step 2 of 4 · Consent');
     await shot(page, '11-step2');
     await page.goto(`/app/guardian/credentials/${theo}?setup=1`);
-    await expect(page.locator('[data-family-setup-step="3"]')).toContainText('Step 3 of 3 · Login');
-    await expect(page.getByRole('link', { name: /Skip, I.ll manage it for now/ })).toBeVisible();
+    await expect(page.locator('[data-family-setup-step="3"]')).toContainText('Step 3 of 4 · Login');
+    await expect(page.getByRole('button', { name: /Skip, I.ll manage it for now/ })).toBeVisible();
     await shot(page, '11-step3');
     // Coming back later to view consent is not a setup visit: no step bar.
     await page.goto(`/app/guardian/consent/${maya}`);
@@ -225,6 +225,160 @@ test('Family console v2: menu card and badge, home, review, athlete tabs, setup 
     await expect(dp.locator('[data-family-menu-card]').first()).toBeVisible();
     await shot(dp, '05-desktop-menu');
     await desk.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});
+
+test('Family console v2, Controls: Quick set, a level changes what the server does, the athlete asks, the guardian allows @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(300_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    userIds.push(parent.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).eq('id', parent.id);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const theo = await createQaChild(parent.id, { firstName: 'Theo', lastName: 'Lee', handle: `qatheo${n}`, ageYears: 9 });
+    const state = await mintStorageState(parent);
+    const ctx = await browser.newContext({ storageState: state as never, viewport, baseURL: E2E_BASE_URL });
+    const api = ctx.request;
+    let res = await api.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: {
+        method: 'typed_signature',
+        evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') },
+      },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    res = await childCtx.request.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const postAsMaya = async (caption: string) => {
+      const r = await childCtx.request.post('/api/posts', { data: { caption, visibility: 'private' } });
+      expect(r.ok(), await r.text()).toBe(true);
+      const { data } = await admin.from('posts').select('status').eq('profile_id', maya).eq('caption', caption).single();
+      return data?.status as string;
+    };
+    const savedLevels = async () =>
+      (await admin.from('athlete_controls').select('posts, comments, chats_kids, chats_adults, notifications').eq('profile_id', maya).maybeSingle()).data;
+
+    // Nothing saved: today's rule. A post is held.
+    expect(await savedLevels()).toBeNull();
+    expect(await postAsMaya(`Before controls ${n}`)).toBe('pending_approval');
+
+    // ── Screen 8: the guardian's Controls.
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`/app/guardian/athlete/${maya}`);
+    const panel = page.locator('[data-family-controls="ready"]');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('Suggested for 14: Growing');
+    await expect(panel.locator('[data-family-preset-current]')).toHaveAttribute('data-family-preset-current', 'close');
+    await expect(panel.locator('[data-family-control-row="posts"]')).toHaveAttribute('data-level', 'together');
+    // Chats with adults stops at Heads up.
+    await expect(panel.locator('[data-family-control-row="chats_adults"]').getByRole('radio')).toHaveCount(2);
+    await expect(panel.locator('[data-family-control-row="posts"]').getByRole('radio')).toHaveCount(3);
+    await noOverflow(page, 'controls');
+    await shot(page, '08-controls-close');
+
+    // Quick set: Growing, after a confirm.
+    await panel.locator('[data-family-preset="growing"]').click();
+    await page.getByRole('button', { name: 'Set Growing' }).click();
+    await expect(panel.locator('[data-family-preset-current]')).toHaveAttribute('data-family-preset-current', 'growing');
+    await expect(panel.locator('[data-family-control-row="posts"]')).toHaveAttribute('data-level', 'heads_up');
+    expect(await savedLevels()).toEqual({ posts: 'heads_up', comments: 'heads_up', chats_kids: 'heads_up', chats_adults: 'together', notifications: 'heads_up' });
+    const { data: afterGrowing } = await admin.from('profiles').select('visibility, messaging_permission, comment_moderation').eq('id', maya).single();
+    expect(afterGrowing).toEqual({ visibility: 'private', messaging_permission: 'mutual_fans', comment_moderation: 'instant' });
+    await expect(page.locator('[data-family-fold="Who can message"]')).toContainText('Mutual fans');
+    await shot(page, '08-controls-growing');
+
+    // Heads up: the post publishes and the guardian is told.
+    expect(await postAsMaya(`Growing post ${n}`)).toBe('published');
+    await expect.poll(async () =>
+      (await admin.from('notifications').select('id').eq('user_id', parent.id).eq('type', 'post_heads_up')).data?.length ?? 0
+    ).toBe(1);
+
+    // One row back to Together: Custom, and the next post is held again.
+    await panel.locator('[data-family-control-row="posts"]').getByRole('radio', { name: 'Together' }).click();
+    await expect(panel.locator('[data-family-control-row="posts"]')).toHaveAttribute('data-level', 'together');
+    await expect(panel.locator('[data-family-preset-current]')).toHaveAttribute('data-family-preset-current', 'custom');
+    await expect.poll(async () => (await savedLevels())?.posts).toBe('together');
+    expect(await postAsMaya(`Together again ${n}`)).toBe('pending_approval');
+
+    // "Maya sees this": the athlete's wording, no selectors.
+    await panel.locator('[data-family-athlete-view]').click();
+    await expect(panel.locator('[data-family-control-row="chats_kids"]')).toContainText('Jordan sees who, never what');
+    await expect(panel.getByRole('radio')).toHaveCount(0);
+    await shot(page, '08-controls-athlete-view');
+    await panel.locator('[data-family-athlete-view]').click();
+
+    // The safety feed names the change.
+    const { data: audit } = await admin.from('safety_settings_audit').select('field, old_value, new_value').eq('profile_id', maya).eq('field', 'control_posts').order('created_at', { ascending: true });
+    expect(audit).toEqual([
+      { field: 'control_posts', old_value: 'together', new_value: 'heads_up' },
+      { field: 'control_posts', old_value: 'heads_up', new_value: 'together' },
+    ]);
+
+    // ── Screen 9: the athlete's read-only view, and Ask.
+    const childPage = await childCtx.newPage();
+    childPage.setDefaultTimeout(20_000);
+    await childPage.goto('/settings?tab=privacy');
+    const mine = childPage.locator('[data-family-athlete-controls]');
+    await expect(mine).toBeVisible();
+    await expect(mine).toContainText('Set by Jordan');
+    await expect(mine.locator('[data-family-athlete-row="posts"]')).toContainText('Jordan OKs each post first');
+    await expect(mine.getByRole('radio')).toHaveCount(0);
+    await noOverflow(childPage, 'athlete controls');
+    await mine.locator('[data-family-athlete-row="posts"]').getByRole('button', { name: 'Ask' }).click();
+    await expect(mine.locator('[data-family-athlete-row="posts"] [data-family-asked]')).toBeVisible();
+    await shot(childPage, '09-controls-athlete');
+    // The athlete cannot change a level themselves.
+    res = await childCtx.request.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { posts: 'their_own' } } });
+    expect(res.status()).toBe(403);
+    // One open ask per row.
+    res = await childCtx.request.post('/api/profile/controls/asks', { data: { row: 'posts' } });
+    expect(res.status()).toBe(409);
+    await childPage.close();
+
+    // ── Needs you: Allow.
+    await page.goto('/app/guardian');
+    const askCard = page.locator('[data-family-need="control_ask"]');
+    await expect(askCard).toContainText('Maya asked for more freedom: Posts');
+    await shot(page, '13-ask-card');
+    await askCard.getByRole('button', { name: 'Allow' }).click();
+    await expect(askCard).toHaveCount(0);
+    await expect.poll(async () => (await savedLevels())?.posts).toBe('heads_up');
+    const { data: asks } = await admin.from('control_asks').select('status, decided_by').eq('profile_id', maya);
+    expect(asks).toEqual([{ status: 'allowed', decided_by: parent.id }]);
+    await expect.poll(async () =>
+      (await admin.from('notifications').select('id').eq('user_id', maya).eq('type', 'control_ask_result')).data?.length ?? 0
+    ).toBe(1);
+    // The plate names the preset (read with the roster, so after a reload).
+    await page.reload();
+    await expect(page.locator(`[data-family-plate="${maya}"]`)).toContainText(/Growing/i);
+
+    // ── Setup, step 4: a preset for a new athlete.
+    await page.goto(`/app/guardian/setup-controls/${theo}?setup=1`);
+    await expect(page.locator('[data-family-setup-step="4"]')).toContainText('Step 4 of 4 · Controls');
+    const cards = page.locator('[data-family-controls="setup"]');
+    await expect(cards).toContainText('Suggested for 9: Close');
+    await expect(cards.locator('[data-family-preset="close"]')).toHaveAttribute('aria-pressed', 'true');
+    await shot(page, '11-step4');
+    await cards.locator('[data-family-preset="growing"]').click();
+    await expect(cards.locator('[data-family-preset="growing"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('[data-family-setup-finish]').click();
+    await expect(page.locator('[data-family-home]')).toBeVisible();
+    expect((await admin.from('athlete_controls').select('posts').eq('profile_id', theo).single()).data?.posts).toBe('heads_up');
+    // Consent is not approved for Theo: Heads up or not, his post is still held.
+    await page.close();
+    await childCtx.close();
+    await ctx.close();
   } finally {
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }

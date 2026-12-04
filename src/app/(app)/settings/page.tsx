@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, Suspense, useCallback } from 'react';
+import AthleteControls from '@/components/family/AthleteControls';
 import { backOr } from '@/lib/nav-back';
 import { useAuth } from '@/lib/auth';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -214,6 +215,8 @@ export default function SettingsPage() {
             )}
             {activeTab === 'privacy' && (
               <>
+                {/* Family console Controls (323): renders only for a managed athlete with the redesign on. */}
+                <AthleteControls />
                 <PrivacySettings />
                 {/* Results-kept (241): what you hid from your profile, and the way back. */}
                 <HiddenResults />

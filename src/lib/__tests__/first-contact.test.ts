@@ -200,3 +200,29 @@ describe('first contact and the Family console Controls level (323)', () => {
     expect(decideFirstContact({ ...unknown, contactStatus: 'denied', holdNewContacts: false })).toBe('hold');
   });
 });
+
+describe('the Controls ask in the guardian queue (323)', () => {
+  const roster: RosterRow[] = [
+    { id: 'kid', first_name: 'Maya', last_name: 'Lee', full_name: 'Maya Lee', handle: 'maya', avatar_url: null, supervision_state: 'supervised' },
+    { id: 'grown', first_name: 'Theo', last_name: 'Lee', full_name: 'Theo Lee', handle: 'theo', avatar_url: null, supervision_state: 'self' },
+  ];
+  const consent = [{ profile_id: 'kid', action: 'approved' }, { profile_id: 'grown', action: 'approved' }];
+  const logins = [{ user_id: 'kid', profile_id: 'kid' }, { user_id: 'grown', profile_id: 'grown' }];
+  const build = (asks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }>) =>
+    buildQueueItems(roster, [], [], [], consent, logins, [], [], [], null, [], [], [], asks);
+
+  it('an open ask is one item for a supervised athlete on the roster', () => {
+    const items = build([{ id: 'a1', profileId: 'kid', row: 'posts', requestedLevel: 'heads_up', createdAt: '2026-12-03T10:00:00Z' }]);
+    expect(items.filter(i => i.kind === 'control_ask')).toEqual([
+      expect.objectContaining({ kind: 'control_ask', id: 'a1', row: 'posts', requestedLevel: 'heads_up' }),
+    ]);
+  });
+
+  it('an ask from a transferred athlete or someone off the roster is dropped; none means none', () => {
+    expect(build([
+      { id: 'a2', profileId: 'grown', row: 'posts', requestedLevel: 'heads_up', createdAt: '2026-12-03T10:00:00Z' },
+      { id: 'a3', profileId: 'stranger', row: 'posts', requestedLevel: 'heads_up', createdAt: '2026-12-03T10:00:00Z' },
+    ]).some(i => i.kind === 'control_ask')).toBe(false);
+    expect(build([]).some(i => i.kind === 'control_ask')).toBe(false);
+  });
+});

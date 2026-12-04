@@ -1,12 +1,12 @@
 # Family console redesign (Convention 62)
 
-**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phase 1 is built; phases 2 to 6 are not.
+**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1 and 2 are built; phases 3 to 6 are not.
 
 ## The rules
 
 1. **One flag.** `FEATURE_FAMILY_CONSOLE_V2` (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1`, and it only reads together with `FEATURE_GUARDIAN_PROFILES`). Off in production, CI and `.env.local`. Off means today's console exactly. It is a surface switch and never gates a safety behaviour (the flag doctrine in `src/lib/features.ts`).
 2. **Same URLs.** The redesign replaces screens at the routes that already exist (`/app/guardian`, `/app/guardian/athlete/[id]`, `/app/guardian/add-athlete`, `/consent/[id]`, `/credentials/[id]`, `/app/transfer/[id]`), so the tab-bar, chat-dock and sign-in destination rules keep holding. The one new route is `/app/guardian/review`; with the flag off it redirects to `/app/guardian/approvals`.
-3. **One implementation of every action.** The new screens send the requests the old ones send (`src/components/family/queue-actions.ts` is the list). No route handler changed in Phase 1 and there is no migration.
+3. **One implementation of every action.** The new screens send the requests the old ones send (`src/components/family/queue-actions.ts` is the list). No route handler changed in Phase 1 and it has no migration; Phase 2 adds migration 323 and its own routes.
 4. **Shared screens get inert additions only.** `FamilyMenuCard` and `NeedsBadge` render nothing unless the flag is on AND the account is a guardian (`managedProfiles.length > 0 || user_type === 'parent'`, the header's existing test). They sit in `AppHeader` (avatar, dropdown, the menu button, the drawer), `TabBar` (the Profile tab) and at the top of the guardian's own `/athlete` page below `lg`.
 5. **The app's tokens, not the mockup's.** Colours, type and radii come from `globals.css` (`ea-surface`, `bg-brand-soft`, `bg-warning`, `bg-success`, `bg-danger`, …) in light, dark and Ink. The mockup's hex values and stand-in fonts are not copied (SPEC 2.8, README).
 6. **"Needs you" is one number.** `src/lib/family/needs-count.ts`: an item waiting on the athlete is never counted; a consent gap and a login gap for one athlete count once. The badge, the menu card and the home read one module-level store (`useFamilyNeeds`), fetched only for a guardian with the flag on, refreshed on focus at most every 5 minutes.
@@ -22,10 +22,49 @@
 | 4 Hand over the keys | `family/HandoverDial.tsx` in `app/transfer/[profileId]` | An extra view of the same countdown (`handover-dial.ts`); the ceremony is unchanged. |
 | 11 Add an athlete | `family/SetupSteps.tsx` on the three existing pages | Step bar, straight on from athlete to consent, "Skip, I'll manage it for now" on login. `?setup=1` marks a setup visit; a later visit to consent or login shows no step bar. Three steps: the fourth (Controls) is Phase 2. |
 
+## Phase 2: Controls (migration 323)
+
+A guardian chooses, per athlete, how involved they are in five rows, each at **Together / Heads up / Their own**. Rules: `src/lib/family/controls.ts` (pure, tested). One reader and one writer: `src/lib/family/controls-server.ts`.
+
+**The rule that keeps today's app.** `athlete_controls` has a row only once a guardian has saved Controls. No row = every row Together (Comments follows `profiles.comment_moderation`), and Together is what the app did before 323. Controls can only be saved with the redesign on (the save routes answer 404 with it off). The gates that FOLLOW a saved level are not flag-gated: a flag never gates a safety behaviour. A failed read answers the defaults, so an outage can only tighten.
+
+| Row | Together | Heads up | Their own | Where it is decided |
+| --- | --- | --- | --- | --- |
+| Posts | held for approval | publishes; guardians get `post_heads_up` | publishes | `supervisedPostDecision` ← `POST /api/posts`, the media-replace route |
+| Comments | held (`comment_moderation = held`) | publishes; `comment_heads_up` | publishes (`instant`) | `resolveCommentStatus` (unchanged) + `sendsHeadsUp` in `/api/comments` |
+| Chats with kids | a new contact is held for the guardian's OK | no hold; listed for the guardian | no hold; not listed unless held, denied or blocked | `decideFirstContact({ holdNewContacts })`, the contacts route |
+| Chats with adults | a new adult is held for the guardian's OK | no hold; listed | **not offered** (Tom, Dec 3) | the same |
+| Notifications | everything guardians get today | FYI types stop (`FYI_GUARDIAN_TYPES`) | the same, and the athlete's digest is not copied | `notifyGuardians`, `digest-server.ts` |
+
+Fixed at every level:
+- Consent must be approved before a post publishes without review; until then it is held, whatever the level.
+- Golf rounds and equipment photos keep skipping approval (unchanged).
+- Safety alerts, approvals, requests, consent and handover notices always reach guardians.
+- **A guardian never sees what is said in a chat.** Controls only decide whether a new contact needs an OK and whether the contact appears in the list (who, since when, how often).
+- A guardian's denial of a contact holds at every level. A chat the athlete starts is never held (unchanged). "Who can message = Nobody" still stops all chats.
+- Group chats stay strict at every level: a managed athlete joins one only through someone they know (`src/lib/messages/group-gates.ts`).
+- Comments has ONE fact: the column decides held or not; the saved level only says whether an instant comment is a heads-up or silent, so the old setting and the row cannot disagree.
+
+**Kid or adult (Tom, Dec 3).** A kid is an ATHLETE account whose birth date says under 16 (`KID_UNDER_AGE`). Everything else, including an account with no birth date, is an adult: when unsure, the stricter row applies. So a 16 or 17 year old teammate falls under Chats with adults. The birth date of an account not set up by a parent is self-declared.
+
+**Quick set.** Close (all Together; private; messages Nobody), Growing (Posts, Comments, Kids chats, Notifications Heads up; Adults Together; private; Mutual fans), Ready (those four Their own; Adults Heads up; public; Fans only). Anything else reads Custom. Suggested: under 13 Close, 13 to 15 Growing, 16+ Ready. A preset also sets who sees the profile and who can message, through `applySafetyPatch`; Ready without approved consent applies everything except public and says so. New athletes still start on Close.
+
+**Ask.** A managed athlete sees the five rows read-only at the top of Settings → Privacy (`AthleteControls`), with Ask on any row that can go one step freer. One open ask per row (`control_asks`), every guardian is told (`control_ask`), and the Needs you card answers Allow / Not yet (`POST /api/guardian/control-asks/[id]`); Allow moves that row to the level asked for. The first guardian to answer wins; the athlete is told (`control_ask_result`).
+
+**Every change is recorded** in `safety_settings_audit` (`control_posts` … `control_notifications`), shown in the household safety feed. Two guardians: either can change Controls, the last change wins. "Both must agree" is Phase 5.
+
+| Screen (SPEC) | Code |
+| --- | --- |
+| 8 Controls (guardian) | `family/ControlsPanel.tsx` at the top of the athlete page's Controls tab; the old Comments fold is replaced by the Comments row; "Everyone else" is the existing Who sees / Who can message folds |
+| 9 Controls (athlete) | `family/AthleteControls.tsx` in Settings → Privacy; the guardian previews the wording with "[Athlete] sees this" |
+| 11 step 4 | `app/guardian/setup-controls/[profileId]`: the three preset cards; Login's Done and Skip lead to it in a setup visit |
+| 13 Ask card | `control_ask` in `guardian-queue.ts`, `NeedsYouList.tsx`, `queue-actions.ts` |
+
+Not built in Phase 2: Who can tag (no tag setting exists), Club verified adults, Who can watch live, Live location, Quiet hours (Phase 6); co-chat, which replaces "held for your OK" on Chats with adults (Phase 4).
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Post as stays.** "Post with [Athlete]" and removing "Post as" are Phase 3; the plate button is today's Post as and the yellow bar is unchanged.
-- **No Quick set yet.** Close / Growing / Ready, "All controls" and Ask are Phase 2. The Controls tab shows the four settings that exist (who sees, who can message, comments, recruiting); a plate shows SETUP or Private / Public.
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.
 - **Tags** have no rule setting today: People shows "Tagged in" with remove.
 - **Schedule tab** has the next two weeks with Decline and a link to Explore. Roster invites and photo consent stay in Needs you. "Who's taking them" and emergency info are Phase 6.
@@ -35,8 +74,9 @@
 
 - SPEC 2.5 and 2.6 open decisions (the guardian cap, who counts as an adult, whether a non-guardian may hold Controls).
 - Co-chat (Phase 4) seats a guardian in a thread; today's rule in code and docs is that a guardian never sees message content (`contact-roster.ts`, `risk-signals.ts`). That rule has to be restated before Phase 4.
-- `POST /api/messages/[conversationId]/participants` adds people to a group thread with no block, who-can-message or supervised check, and the first-message hold covers direct threads only. Found Dec 3, not fixed in Phase 1.
+- An accepted follow still approves a contact without the guardian (`first-contact.ts`), and a managed athlete can follow a public account on their own. Decide before Phase 4.
+- (Closed Dec 3, PR #1686: adding people to a group thread now follows the direct-message rules.)
 
 ## Tests
 
-`src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.
+`src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `controls.test.ts` (levels, presets, kid or adult, Ask, what each level does). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.

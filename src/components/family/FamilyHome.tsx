@@ -14,6 +14,7 @@ import { backOr } from '@/lib/nav-back';
 import { formatAge, formatDisplayName } from '@/lib/formatters';
 import { parkPurgeDate } from '@/lib/account-park';
 import { messagingChip, visibilityChip } from '@/lib/guardian-rollup';
+import { isControlPreset, presetLabel } from '@/lib/family/controls';
 import { transferStateChip } from '@/lib/transfer-ui';
 import { needsCount } from '@/lib/family/needs-count';
 import { ringState, setupProgress } from '@/lib/family/athlete-ring';
@@ -56,6 +57,8 @@ interface HomeAthlete {
   visibility: string | null;
   messaging_permission: string | null;
   comment_moderation?: string | null;
+  /** Family console Controls (323): close | growing | ready | custom. */
+  controlsPreset?: string | null;
   consentState: ConsentState;
   hasLogin: boolean;
   activeTransfer: { state: string } | null;
@@ -64,6 +67,10 @@ interface HomeAthlete {
 
 const fullName = (a: HomeAthlete) => formatDisplayName(a.first_name, null, a.last_name, a.display_name);
 const firstName = (a: HomeAthlete) => a.first_name || fullName(a).split(' ')[0] || 'Your athlete';
+
+function presetChipLabel(value: string): string {
+  return presetLabel(isControlPreset(value) ? value : null);
+}
 
 export default function FamilyHome() {
   const router = useRouter();
@@ -185,7 +192,7 @@ export default function FamilyHome() {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide text-success-fg">
         <FaIcon icon={faShieldHalved} className="text-[11px]" />
-        {visibilityChip(a.visibility).label}
+        {a.controlsPreset ? presetChipLabel(a.controlsPreset) : visibilityChip(a.visibility).label}
       </span>
     );
   };
@@ -491,6 +498,7 @@ export default function FamilyHome() {
                         ['Who sees ' + firstName(selected), selected.visibility === 'public' ? 'Everyone' : 'Approved fans'],
                         ['Who can message', messagingChip(selected.messaging_permission).label.replace('Messages: ', '').replace(/^./, c => c.toUpperCase())],
                         ['Comments', selected.comment_moderation === 'instant' ? 'Post right away' : 'You review'],
+                        ...(selected.controlsPreset ? [['Controls', presetChipLabel(selected.controlsPreset)]] : []),
                       ].map(([label, value]) => (
                         <div key={label} className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm">
                           <dt className="text-secondary">{label}</dt>

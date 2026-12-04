@@ -12,7 +12,12 @@ import {
   auditFieldFor,
   commentModerationFor,
   defaultControls,
+  LEVEL_LABEL,
+  ROW_LABEL,
+  isControlLevel,
+  isControlRow,
   levelAllowed,
+  nextFreerLevel,
   postNeedsApproval,
   presetOf,
   resolveControls,
@@ -200,4 +205,135 @@ export async function supervisedPostDecision(
   }
   if (postNeedsApproval(controls.posts, consentApproved)) return { hold: true, headsUp: false };
   return { hold: false, headsUp: sendsHeadsUp(controls.posts) };
+}
+
+// ── Ask (SPEC 2.4) ──────────────────────────────────────────────────────────
+
+export interface PendingAsk {
+  id: string;
+  profileId: string;
+  row: ControlRow;
+  requestedLevel: ControlLevel;
+  createdAt: string;
+}
+
+function toAsk(r: { id: string; profile_id: string; control_row: string; requested_level: string; created_at: string }): PendingAsk | null {
+  if (!isControlRow(r.control_row) || !isControlLevel(r.requested_level)) return null;
+  return { id: r.id, profileId: r.profile_id, row: r.control_row, requestedLevel: r.requested_level, createdAt: r.created_at };
+}
+
+/** The open asks of these athletes, oldest first. Never throws. */
+export async function readPendingAsks(admin: Admin, profileIds: readonly string[]): Promise<PendingAsk[]> {
+  if (profileIds.length === 0) return [];
+  try {
+    const { data, error } = await admin
+      .from('control_asks')
+      .select('id, profile_id, control_row, requested_level, created_at')
+      .in('profile_id', [...profileIds])
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map(toAsk).filter((a): a is PendingAsk => a !== null);
+  } catch (e) {
+    console.error('[controls] asks read failed:', e);
+    return [];
+  }
+}
+
+export type AskResult =
+  | { ok: true; ask: PendingAsk }
+  | { ok: false; reason: 'not_supervised' | 'nothing_to_ask' | 'already_asked' | 'failed' };
+
+/** The athlete asks for one step more freedom on a row; every guardian is told. */
+export async function createAsk(admin: Admin, profileId: string, row: ControlRow): Promise<AskResult> {
+  const state = await readControlsState(admin, profileId);
+  if (!state || !state.supervised) return { ok: false, reason: 'not_supervised' };
+  const requested = nextFreerLevel(row, state.controls[row]);
+  if (!requested) return { ok: false, reason: 'nothing_to_ask' };
+  const { data, error } = await admin
+    .from('control_asks')
+    .insert({ profile_id: profileId, control_row: row, requested_level: requested })
+    .select('id, profile_id, control_row, requested_level, created_at')
+    .single();
+  if (error || !data) {
+    // 23505 = the one-pending-ask-per-row index.
+    if ((error as { code?: string } | null)?.code === '23505') return { ok: false, reason: 'already_asked' };
+    console.error('[controls] ask insert failed:', error);
+    return { ok: false, reason: 'failed' };
+  }
+  const ask = toAsk(data);
+  if (!ask) return { ok: false, reason: 'failed' };
+  const { notifyGuardians, profileFirstName } = await import('../guardian-notify');
+  const childName = await profileFirstName(admin, profileId);
+  await notifyGuardians(admin, profileId, {
+    type: 'control_ask',
+    title: `${childName} asked for more freedom: ${ROW_LABEL[row]}`,
+    actionUrl: '/app/guardian',
+    actorId: profileId,
+    metadata: { ask_id: ask.id, control_row: row, requested_level: requested },
+  });
+  return { ok: true, ask };
+}
+
+/** The pending ask, or null. The route authorises against its profileId. */
+export async function readAsk(admin: Admin, askId: string): Promise<(PendingAsk & { status: string }) | null> {
+  const { data } = await admin
+    .from('control_asks')
+    .select('id, profile_id, control_row, requested_level, created_at, status')
+    .eq('id', askId)
+    .maybeSingle();
+  if (!data) return null;
+  const ask = toAsk(data);
+  return ask ? { ...ask, status: data.status as string } : null;
+}
+
+/**
+ * A guardian answers an ask. Allow moves the row to the level that was asked
+ * for (through applyControls, so it is audited like any other change) unless
+ * the row is already that free. The athlete is told either way.
+ */
+export async function decideAsk(
+  admin: Admin,
+  actorId: string,
+  ask: PendingAsk,
+  allow: boolean
+): Promise<{ ok: true } | { ok: false; reason: 'gone' | 'failed' }> {
+  // Claim the ask first: of two guardians answering at once, one wins.
+  const { data: claimed, error } = await admin
+    .from('control_asks')
+    .update({ status: allow ? 'allowed' : 'declined', decided_by: actorId, decided_at: new Date().toISOString() })
+    .eq('id', ask.id)
+    .eq('status', 'pending')
+    .select('id');
+  if (error) {
+    console.error('[controls] ask decide failed:', error);
+    return { ok: false, reason: 'failed' };
+  }
+  if (!claimed || claimed.length === 0) return { ok: false, reason: 'gone' };
+
+  if (allow) {
+    const state = await readControlsState(admin, ask.profileId);
+    const levels: ControlLevel[] = ['together', 'heads_up', 'their_own'];
+    const freer = state && levels.indexOf(ask.requestedLevel) > levels.indexOf(state.controls[ask.row]);
+    if (freer) {
+      const applied = await applyControls(admin, actorId, ask.profileId, { rows: { [ask.row]: ask.requestedLevel } });
+      if (!applied.ok) {
+        // Put the ask back so it can be answered again.
+        await admin.from('control_asks').update({ status: 'pending', decided_by: null, decided_at: null }).eq('id', ask.id);
+        return { ok: false, reason: 'failed' };
+      }
+    }
+  }
+  const { notifyUser, profileFirstName } = await import('../guardian-notify');
+  const guardianName = await profileFirstName(admin, actorId);
+  await notifyUser(admin, ask.profileId, {
+    type: 'control_ask_result',
+    title: allow
+      ? `${guardianName} said yes: ${ROW_LABEL[ask.row]} is now ${LEVEL_LABEL[ask.requestedLevel]}`
+      : `${guardianName} said not yet: ${ROW_LABEL[ask.row]}`,
+    actionUrl: '/settings?tab=privacy',
+    actorId,
+    metadata: { ask_id: ask.id, control_row: ask.row },
+  });
+  return { ok: true };
 }

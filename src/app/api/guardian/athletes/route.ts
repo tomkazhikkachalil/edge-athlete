@@ -133,12 +133,31 @@ export async function GET(request: NextRequest) {
       if (r.action === 'granted' && r.policy_version && !signedVersion.has(r.profile_id)) signedVersion.set(r.profile_id, r.policy_version);
     }
 
+    // Family console Controls (323): the preset name each plate shows.
+    // Informational: a failed read leaves it out, never fails the roster.
+    const controlsPreset = new Map<string, string | null>();
+    try {
+      const { data: controlRows } = await admin
+        .from('athlete_controls')
+        .select('profile_id, posts, comments, chats_kids, chats_adults, notifications')
+        .in('profile_id', ids);
+      const { presetOf, resolveControls } = await import('@/lib/family/controls');
+      const savedById = new Map((controlRows ?? []).map(r => [r.profile_id as string, r]));
+      for (const a of athletes) {
+        const row = a as unknown as { id: string; comment_moderation: string | null; visibility: string | null; messaging_permission: string | null };
+        controlsPreset.set(row.id, presetOf(resolveControls(savedById.get(row.id) ?? null, row.comment_moderation), row.visibility, row.messaging_permission));
+      }
+    } catch (e) {
+      console.error('[GUARDIAN] controls preset read failed:', e);
+    }
+
     return NextResponse.json({
       policy,
       readOnly,
       athletes: athletes.map((a, i) => ({
         ...a,
         ...summaries[a.id],
+        ...(controlsPreset.has(a.id) ? { controlsPreset: controlsPreset.get(a.id) ?? 'custom' } : {}),
         consentVersion: signedVersion.get(a.id) ?? null,
         statsCard: statsCards[i],
         deviations: deviationFields(

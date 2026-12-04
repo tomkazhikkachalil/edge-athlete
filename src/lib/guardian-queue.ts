@@ -171,6 +171,18 @@ export type QueueItem =
         all_day: boolean;
         timezone: string;
       };
+    }
+  | {
+      /** Family console Controls (323): the athlete asked for one step more
+       *  freedom on a row. Allow / Not yet via
+       *  POST /api/guardian/control-asks/<id>. `row` and `requestedLevel`
+       *  are ControlRow / ControlLevel values (src/lib/family/controls.ts). */
+      kind: 'control_ask';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      row: string;
+      requestedLevel: string;
     };
 
 // ── Route row shapes ─────────────────────────────────────────────────────────
@@ -402,7 +414,8 @@ export function buildQueueItems(
   policy: HouseholdPolicy | null = null,
   riskRows: QueueRiskRow[] = [],
   rosterOffers: QueueRosterOfferRow[] = [],
-  photoConsentAsks: QueuePhotoConsentRow[] = []
+  photoConsentAsks: QueuePhotoConsentRow[] = [],
+  controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -663,5 +676,20 @@ export function buildQueueItems(
   waiting.sort((a, b) =>
     ('createdAt' in a ? a.createdAt : '').localeCompare('createdAt' in b ? b.createdAt : '')
   );
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Controls asks (323): oldest first, with the other things to decide.
+  const askItems: QueueItem[] = [];
+  for (const ask of controlAsks) {
+    const athlete = athletesById.get(ask.profileId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    askItems.push({
+      kind: 'control_ask',
+      id: ask.id,
+      athlete: toQueueAthlete(athlete),
+      createdAt: ask.createdAt,
+      row: ask.row,
+      requestedLevel: ask.requestedLevel,
+    });
+  }
+
+  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

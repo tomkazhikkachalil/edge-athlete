@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { GUARDIAN_LINE, LEVEL_LABEL, ROW_LABEL, isControlLevel, isControlRow } from '@/lib/family/controls';
 import Link from 'next/link';
 import Image from 'next/image';
 import { isOptimizableImageSrc } from '@/lib/media/image-src';
@@ -224,6 +225,8 @@ export default function NeedsYouList({
               ? `${name} was invited: ${item.event.title}`
               : item.kind === 'roster_invite'
               ? `${item.org.name} invited ${name} to its roster`
+              : item.kind === 'control_ask'
+              ? `${name} asked for more freedom: ${isControlRow(item.row) ? ROW_LABEL[item.row] : item.row}`
               : `Allow ${item.org.name} to publish photos of ${name}?`;
           const detail =
             item.kind === 'follow_request'
@@ -236,6 +239,10 @@ export default function NeedsYouList({
               ? inviteWhen(item.event)
               : item.kind === 'roster_invite'
               ? `You or ${name} can accept or decline.`
+              : item.kind === 'control_ask'
+              ? isControlRow(item.row) && isControlLevel(item.requestedLevel)
+                ? `Allow moves it to ${LEVEL_LABEL[item.requestedLevel]}: ${GUARDIAN_LINE[item.row][item.requestedLevel].toLowerCase()}.`
+                : 'Allow gives one step more freedom.'
               : 'Photos stay private to the team until you allow it. You can change this anytime.';
           const iconOnly = item.kind === 'follow_request';
           return (

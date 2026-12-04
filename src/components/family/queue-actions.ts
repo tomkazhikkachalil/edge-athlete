@@ -5,7 +5,7 @@
 import type { QueueItem } from '@/lib/guardian-queue';
 
 type Kind<K extends QueueItem['kind']> = Extract<QueueItem, { kind: K }>;
-export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request'>;
+export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request' | 'control_ask'>;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -21,12 +21,17 @@ export function isYesNo(item: QueueItem): item is YesNoItem {
     item.kind === 'calendar_invite' ||
     item.kind === 'roster_invite' ||
     item.kind === 'photo_consent' ||
-    item.kind === 'contact_request'
+    item.kind === 'contact_request' ||
+    item.kind === 'control_ask'
   );
 }
 
 export function decideYesNo(item: YesNoItem, yes: boolean): Promise<void> {
   switch (item.kind) {
+    case 'control_ask':
+      return send(`/api/guardian/control-asks/${item.id}`, {
+        method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ decision: yes ? 'allow' : 'not_yet' }),
+      }, 'Could not record the decision');
     case 'follow_request':
       return send('/api/followers', {
         method: 'POST', headers: JSON_HEADERS,
@@ -59,6 +64,7 @@ export function decideYesNo(item: YesNoItem, yes: boolean): Promise<void> {
 export function yesNoLabels(item: YesNoItem): [yes: string, no: string] {
   if (item.kind === 'contact_request') return ['Approve', 'Deny'];
   if (item.kind === 'photo_consent') return ['Allow', 'Don’t allow'];
+  if (item.kind === 'control_ask') return ['Allow', 'Not yet'];
   if (item.kind === 'follow_request') return ['Allow', 'Decline'];
   return ['Accept', 'Decline'];
 }

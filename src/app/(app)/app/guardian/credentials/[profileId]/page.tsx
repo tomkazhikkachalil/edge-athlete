@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import BrandBar from '@/components/BrandBar';
 import { FEATURE_FLAGS } from '@/lib/features';
-import SetupSteps from '@/components/family/SetupSteps';
+import SetupSteps, { SETUP_QUERY, inSetupVisit } from '@/components/family/SetupSteps';
 import FaIcon from '@/components/FaIcon';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { faKey } from '@/lib/icons/fa/key';
@@ -139,7 +139,7 @@ export default function CredentialsPage() {
                 email needed. If they ever forget it, come back here and set a
                 new one (their other sessions are signed out automatically).
               </p>
-              <button type="button" onClick={() => router.push(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? '/app/guardian' : '/athlete')} className="inline-flex min-h-[44px] items-center text-sm text-brand-fg hover:underline active:underline">
+              <button type="button" onClick={() => router.push(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? (inSetupVisit() ? `/app/guardian/setup-controls/${profileId}${SETUP_QUERY}` : '/app/guardian') : '/athlete')} className="inline-flex min-h-[44px] items-center text-sm text-brand-fg hover:underline active:underline">
                 Done
               </button>
             </div>
@@ -223,9 +223,13 @@ export default function CredentialsPage() {
 
         {/* Family console redesign (screen 11): a login is optional. */}
         {FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && !issued && (
-          <Link href="/app/guardian" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-fg hover:underline">
+          <button
+            type="button"
+            onClick={() => router.push(inSetupVisit() ? `/app/guardian/setup-controls/${profileId}${SETUP_QUERY}` : '/app/guardian')}
+            className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-fg hover:underline"
+          >
             Skip, I&apos;ll manage it for now
-          </Link>
+          </button>
         )}
         {/* Round J: the danger zone lives on the athlete management page
             (Round D moved it there) — this page kept a full second copy,
