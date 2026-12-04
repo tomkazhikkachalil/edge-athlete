@@ -29,11 +29,24 @@ export async function POST(
     const ask = await readAsk(admin, id);
     // Same answer for "no such ask" and "not yours": nothing to learn from an id.
     const role = ask ? await getProfileRole(user.id, ask.profileId) : null;
+    // Guardians only (327 keeps it so): allowing an Ask changes Controls,
+    // and only a guardian changes Controls.
     if (!ask || !resolveProfileAction(role, 'manage_privacy')) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     if (ask.status !== 'pending') {
       return NextResponse.json({ error: 'This was already answered.' }, { status: 409 });
+    }
+    // Co-managers (327): Allow loosens a row. With "both must agree" on and
+    // a second guardian, it goes through Controls, where the other is asked.
+    if (body.decision === 'allow') {
+      const { readLoosenNeedsBoth, guardianCount } = await import('@/lib/family/managers-server');
+      if ((await readLoosenNeedsBoth(admin, ask.profileId)) && (await guardianCount(admin, ask.profileId)) >= 2) {
+        return NextResponse.json(
+          { error: 'Both guardians agree before a control is loosened. Change it on Controls and the other guardian is asked.', code: 'needs_agreement' },
+          { status: 409 }
+        );
+      }
     }
     const result = await decideAsk(admin, user.id, ask, body.decision === 'allow');
     if (!result.ok) {
@@ -42,6 +55,7 @@ export async function POST(
       }
       return NextResponse.json({ error: 'Could not record the decision. Please try again.' }, { status: 500 });
     }
+    await (await import('@/lib/family/managers-server')).recordFamilyActivity(admin, ask.profileId, user.id, body.decision === 'allow' ? 'ask_allowed' : 'ask_declined', { row: ask.row });
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Response) return error;

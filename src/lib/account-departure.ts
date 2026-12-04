@@ -202,6 +202,10 @@ export const PROFILE_FK_POLICY: Readonly<Record<string, 'survives' | 'goes' | 'e
   // Family console Controls (323): a guardian's levels for the athlete and the athlete's asks leave with the athlete.
   'athlete_controls.profile_id': 'goes',
   'control_asks.profile_id': 'goes',
+  // Co-managers (327): the family's decide switch, open agreements and the shared record leave with the athlete.
+  'athlete_family_settings.profile_id': 'goes',
+  'control_agreements.profile_id': 'goes',
+  'family_activity.profile_id': 'goes',
   // Sport profile (311): what the athlete hid on their own page leaves with them.
   'profile_film_hidden.profile_id': 'goes',
   'profile_access.profile_id': 'engine',

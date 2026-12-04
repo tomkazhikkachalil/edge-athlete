@@ -33,6 +33,8 @@ import { faRotateRight } from '@/lib/icons/fa/rotate-right';
 import { faShieldHalved } from '@/lib/icons/fa/shield-halved';
 import { faSliders } from '@/lib/icons/fa/sliders';
 import NeedsYouList, { type NeedsAthlete } from './NeedsYouList';
+import { AlertChooser } from './ManagersPanel';
+import { ABILITY_LABEL, type AlertChoice, type ManagerAbility } from '@/lib/family/managers';
 import type { CoPostSetup } from './CoPostPanel';
 
 // The composer is heavy and opened by one button: loaded on first use.
@@ -67,6 +69,8 @@ interface HomeAthlete {
   hasLogin: boolean;
   activeTransfer: { state: string } | null;
   deletion_requested_at: string | null;
+  /** Co-managers (327): what the viewer is for this athlete. */
+  myAccess?: { role: string; abilities: ManagerAbility[]; label: string | null; alerts: AlertChoice };
 }
 
 const fullName = (a: HomeAthlete) => formatDisplayName(a.first_name, null, a.last_name, a.display_name);
@@ -286,7 +290,11 @@ export default function FamilyHome() {
             <Eyebrow>Family console</Eyebrow>
             <h1 className="truncate text-2xl font-bold text-primary">{familyName}</h1>
           </div>
-          {readOnly && <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-xs font-medium text-tertiary">View only</span>}
+          {readOnly && (
+            <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-xs font-medium text-tertiary" data-family-helper-chip="">
+              {athletes.some(a => a.supervision_state === 'supervised' && (a.myAccess?.abilities.length ?? 0) > 0) ? 'Helper' : 'View only'}
+            </span>
+          )}
           <div ref={menuRef} className="relative lg:hidden">
             <button type="button" onClick={() => setMenuOpen(o => !o)} aria-label="Family settings" aria-expanded={menuOpen} className="ea-icon-btn inline-flex items-center justify-center">
               <FaIcon icon={faGear} />
@@ -488,6 +496,22 @@ export default function FamilyHome() {
                               </Link>
                             ) : (
                               <Link href={`/athlete/${a.id}`} className={`${BTN_GHOST} flex-1`}>View profile</Link>
+                            )}
+                          </div>
+                        )}
+                        {/* Co-managers (327): a helper's own part, and their alerts. */}
+                        {readOnly && !transferred && a.myAccess?.role === 'viewer' && (
+                          <div className="flex flex-col gap-2 border-t border-border-subtle pt-3" data-family-helper={a.id}>
+                            <p className="text-xs text-muted">
+                              <span className="font-semibold text-secondary">{a.myAccess.label || (a.myAccess.abilities.length ? 'Helper' : 'View only')}</span>
+                              {a.myAccess.abilities.length > 0 ? ` · ${a.myAccess.abilities.map(ab => ABILITY_LABEL[ab]).join(', ')}` : ''}
+                            </p>
+                            {a.myAccess.abilities.length > 0 && (
+                              <AlertChooser
+                                athleteId={a.id}
+                                value={a.myAccess.alerts}
+                                onChange={alerts => setAthletes(list => list.map(x => (x.id === a.id && x.myAccess ? { ...x, myAccess: { ...x.myAccess, alerts } } : x)))}
+                              />
                             )}
                           </div>
                         )}

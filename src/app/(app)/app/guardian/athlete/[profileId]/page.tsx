@@ -15,6 +15,8 @@ import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
 import ControlsPanel from '@/components/family/ControlsPanel';
+import ManagersPanel from '@/components/family/ManagersPanel';
+import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
 import { ageInYears } from '@/lib/family/controls';
 import RadioCard from '@/components/guardian/RadioCard';
 import { RECRUITING_STATUSES, RECRUITING_STATUS_LABEL, parseRecruitingStatus, type RecruitingStatus } from '@/lib/recruiting/profile';
@@ -63,6 +65,10 @@ interface GuardianRow {
   full_name: string | null;
   avatar_url: string | null;
   since: string | null;
+  /** Co-managers (327). */
+  abilities?: ManagerAbility[];
+  label?: string | null;
+  isYou?: boolean;
 }
 
 interface PendingInvite {
@@ -207,6 +213,9 @@ export default function GuardianAthletePage() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'guardian' | 'viewer'>('guardian');
   const [inviteBusy, setInviteBusy] = useState(false);
+  // Co-managers (327): what an invited helper will be able to do.
+  const [inviteAbilities, setInviteAbilities] = useState<ManagerAbility[]>([]);
+  const [inviteLabel, setInviteLabel] = useState('');
   // Cancelling breaks a link that may already be in the other parent's
   // hands, and it sits one tap from "Get new link" — confirm it
   // (dummy-proofing round).
@@ -469,7 +478,7 @@ export default function GuardianAthletePage() {
       const res = await fetch(`/api/guardian/athletes/${profileId}/guardians`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+        body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole, ...(v2 && inviteRole === 'viewer' ? { abilities: inviteAbilities, label: inviteLabel } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not send the invite');
@@ -1255,6 +1264,16 @@ export default function GuardianAthletePage() {
                 </section>
                 )}
 
+                {/* Managers (Phase 5, redesign only): abilities, how you decide, alerts, Recent */}
+                {v2 && show('account') && (
+                  <ManagersPanel
+                    athleteId={athlete.id}
+                    firstName={athlete.first_name || 'them'}
+                    people={guardians}
+                    onPeopleChanged={refetchGuardians}
+                  />
+                )}
+
                 {/* Guardians — the custody links themselves (Round 3) */}
                 {show('account') && (<Fold on={v2} label="Guardians and family" value={guardians.length + pendingInvites.length}>
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
@@ -1343,7 +1362,7 @@ export default function GuardianAthletePage() {
                   ))}
 
                   {(guardians.filter(g => g.role === 'guardian').length < 2 ||
-                    guardians.filter(g => g.role === 'viewer').length < 2) && (
+                    guardians.filter(g => g.role === 'viewer').length < (v2 ? HELPER_CAP : 2)) && (
                     <form onSubmit={submitInvite} className="flex flex-wrap items-center gap-2 mt-3">
                       <input
                         type="email"
@@ -1362,8 +1381,38 @@ export default function GuardianAthletePage() {
                         className="px-3 py-2 min-h-[44px] border border-border-strong rounded-lg text-sm bg-surface text-primary"
                       >
                         <option value="guardian">Co-guardian</option>
-                        <option value="viewer">View only</option>
+                        <option value="viewer">{v2 ? 'Helper' : 'View only'}</option>
                       </select>
+                      {v2 && inviteRole === 'viewer' && (
+                        <div className="flex w-full flex-wrap items-center gap-2" data-family-invite-abilities="">
+                          <input
+                            type="text"
+                            value={inviteLabel}
+                            onChange={e => setInviteLabel(e.target.value)}
+                            maxLength={30}
+                            placeholder="Role, such as Grandparent"
+                            aria-label="Their role"
+                            disabled={inviteBusy}
+                            className="min-w-[180px] flex-grow px-3 py-2 min-h-[44px] border border-border-strong rounded-lg text-sm bg-surface text-primary"
+                          />
+                          {MANAGER_ABILITIES.map(ability => {
+                            const on = inviteAbilities.includes(ability);
+                            return (
+                              <button
+                                key={ability}
+                                type="button"
+                                role="switch"
+                                aria-checked={on}
+                                disabled={inviteBusy}
+                                onClick={() => setInviteAbilities(on ? inviteAbilities.filter(a => a !== ability) : [...inviteAbilities, ability])}
+                                className={`ea-interactive min-h-[44px] rounded-full border px-3.5 text-sm font-semibold ${on ? 'border-brand bg-brand-soft text-brand-fg' : 'border-border-strong bg-surface text-secondary'}`}
+                              >
+                                {ABILITY_LABEL[ability]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                       <button
                         type="submit"
                         disabled={inviteBusy || !inviteEmail.trim()}

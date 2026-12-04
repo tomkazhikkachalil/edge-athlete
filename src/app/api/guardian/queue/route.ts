@@ -36,11 +36,20 @@ export async function GET(request: NextRequest) {
 
     const { data: accessRows, error: accessError } = await admin
       .from('profile_access')
-      .select('profiles!profile_access_profile_id_fkey(id, first_name, last_name, full_name, handle, avatar_url, supervision_state, deletion_requested_at, visibility, messaging_permission, comment_moderation, dob, jurisdiction)')
+      .select('role, can_schedule, can_approvals, can_chats, profiles!profile_access_profile_id_fkey(id, first_name, last_name, full_name, handle, avatar_url, supervision_state, deletion_requested_at, visibility, messaging_permission, comment_moderation, dob, jurisdiction)')
       .eq('user_id', user.id)
-      .eq('role', 'guardian')
+      // Co-managers (327): a helper's rows ride along; what they see is cut
+      // to their abilities at the end (seesQueueKind). A viewer with no
+      // ability, or of an athlete who runs their own account, sees nothing.
+      .in('role', ['guardian', 'viewer'])
       .order('granted_at', { ascending: true });
     if (accessError) throw accessError;
+    const accessByAthlete = new Map(
+      (accessRows ?? []).map(r => [
+        ((r.profiles as unknown as { id: string } | null)?.id) ?? '',
+        r as unknown as import('@/lib/family/managers').AccessFacts,
+      ])
+    );
 
     // Parked athletes (30-day soft delete) have exactly one action — restore —
     // which lives in its own hub section, not the queue.
@@ -251,9 +260,14 @@ export async function GET(request: NextRequest) {
       // Family console Controls (323): open asks (never throws; none = []).
       await (await import('@/lib/family/controls-server')).readPendingAsks(admin, ids),
       // Co-chat (326): chats waiting for a guardian to join (never throws).
-      await (await import('@/lib/family/cochat-server')).readCoChatRequests(admin, ids)
+      await (await import('@/lib/family/cochat-server')).readCoChatRequests(admin, ids),
+      // Co-managers (327): a loosening waiting for the OTHER guardian.
+      (await (await import('@/lib/family/managers-server')).readPendingAgreements(admin, ids)).filter(a => a.requestedBy !== user.id)
     );
-    return NextResponse.json({ items });
+    const { seesQueueKind } = await import('@/lib/family/managers');
+    const supervisedIds = new Set(roster.filter(p => p.supervision_state === 'supervised').map(p => p.id));
+    const visible = items.filter(i => seesQueueKind(accessByAthlete.get(i.athlete.id), i.kind, supervisedIds.has(i.athlete.id)));
+    return NextResponse.json({ items: visible });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('[GUARDIAN] queue error:', error);

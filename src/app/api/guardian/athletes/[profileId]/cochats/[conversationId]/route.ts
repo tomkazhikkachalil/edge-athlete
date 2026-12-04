@@ -24,7 +24,9 @@ export async function POST(
       return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
     }
     const role = await getProfileRole(user.id, profileId);
-    if (role !== 'guardian') {
+    // Co-managers (327): a helper with Chats takes the seat too.
+    if (role !== 'guardian' &&
+        !(role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(getSupabaseAdmin(), user.id, profileId, 'chats'))) {
       return NextResponse.json({ error: 'Guardian access required' }, { status: 403 });
     }
     const body = await request.json().catch(() => ({}));
@@ -39,6 +41,7 @@ export async function POST(
     if (!out.ok) {
       return NextResponse.json({ error: out.error }, { status: out.status }); // hardening-ok: crafted strings, see family/cochat-server.ts
     }
+    await (await import('@/lib/family/managers-server')).recordFamilyActivity(getSupabaseAdmin(), profileId, user.id, decision === 'join' ? 'chat_joined' : 'chat_declined', { conversation_id: conversationId });
     return NextResponse.json({ ok: true, decision, conversationId });
   } catch (error) {
     if (error instanceof Response) return error;

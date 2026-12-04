@@ -6,6 +6,7 @@ import { createGuardianInvite } from '@/lib/guardian-invites';
 import { emailService } from '@/lib/email-service';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { reportRouteError } from '@/lib/observability/report';
+import { HELPER_CAP, MANAGER_ABILITIES, abilitiesOf, cleanLabel, parseAbilities } from '@/lib/family/managers';
 
 // ── /api/guardian/athletes/[profileId]/guardians ──────────────────────────────
 // The co-guardian lifecycle, guardian-facing (previously admin-only): list
@@ -50,7 +51,7 @@ export async function GET(
     if (!FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES) {
       return NextResponse.json({ error: 'Not available' }, { status: 404 });
     }
-    await requireProfileRole(request, profileId, 'manage_access');
+    const { user: viewer } = await requireProfileRole(request, profileId, 'manage_access');
     const { admin } = await requireSupervised(profileId);
 
     const [guardiansQ, invitesQ] = await Promise.all([
@@ -58,7 +59,7 @@ export async function GET(
       // role carried so the UI can chip them apart.
       admin
         .from('profile_access')
-        .select('user_id, role, granted_at, profiles!profile_access_user_id_fkey(id, first_name, last_name, full_name, avatar_url)')
+        .select('user_id, role, granted_at, can_schedule, can_approvals, can_chats, label, alerts, profiles!profile_access_user_id_fkey(id, first_name, last_name, full_name, avatar_url)')
         .eq('profile_id', profileId)
         .in('role', ['guardian', 'viewer'])
         .order('granted_at', { ascending: true }),
@@ -86,6 +87,10 @@ export async function GET(
           full_name: p?.full_name ?? null,
           avatar_url: p?.avatar_url ?? null,
           since: r.granted_at,
+          // Co-managers (327): what a helper can do, and their role word.
+          abilities: r.role === 'guardian' ? [...MANAGER_ABILITIES] : abilitiesOf(r),
+          label: r.label ?? null,
+          isYou: r.user_id === viewer.id,
         };
       }),
       pendingInvites: invitesQ.data ?? [],
@@ -133,9 +138,11 @@ export async function POST(
       );
     }
     // Viewer cap is route-layer by design (048's trigger counts guardians only).
-    if (grantRole === 'viewer' && rows.filter(r => r.role === 'viewer').length >= 2) {
+    // Co-managers (327): four helpers with the redesign on; two as before.
+    const helperCap = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? HELPER_CAP : 2;
+    if (grantRole === 'viewer' && rows.filter(r => r.role === 'viewer').length >= helperCap) {
       return NextResponse.json(
-        { error: 'This athlete already has two view-only members.' },
+        { error: helperCap === 2 ? 'This athlete already has two view-only members.' : `This athlete already has ${HELPER_CAP} helpers.` },
         { status: 409 }
       );
     }
@@ -150,6 +157,15 @@ export async function POST(
     });
     if (!invite) {
       return NextResponse.json({ error: 'Could not create the invite.' }, { status: 500 });
+    }
+    // Co-managers (327): what the helper will be able to do once they join.
+    if (grantRole === 'viewer' && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2) {
+      const abilities = parseAbilities(body.abilities);
+      const label = cleanLabel(body.label);
+      if (abilities.length > 0 || label) {
+        const { error: grantError } = await admin.from('guardian_invites').update({ grant_abilities: abilities, grant_label: label }).eq('id', invite.inviteId);
+        if (grantError) reportRouteError('[CO-GUARDIANS] invite abilities not saved:', grantError);
+      }
     }
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://edge-athlete.vercel.app';
     const inviteUrl = `${appUrl}/invite/${invite.rawToken}`;
@@ -247,6 +263,13 @@ export async function DELETE(
       return NextResponse.json({ error: 'Could not remove the guardian. Please try again.' }, { status: 500 });
     }
 
+    {
+      const { recordFamilyActivity } = await import('@/lib/family/managers-server');
+      const { data: gone } = await admin.from('profiles').select('first_name, full_name').eq('id', guardianUserId).maybeSingle();
+      // A request that waited on (or came from) a guardian who is gone answers nothing.
+      await admin.from('control_agreements').update({ status: 'withdrawn', decided_at: new Date().toISOString() }).eq('profile_id', profileId).eq('status', 'pending');
+      await recordFamilyActivity(admin, profileId, user.id, 'manager_removed', { target: guardianUserId, name: gone?.first_name || gone?.full_name || 'someone' });
+    }
     // Co-chat (326): they leave the chats they sat in for this athlete.
     try {
       const { removeGuardianSeats } = await import('@/lib/family/cochat-server');
@@ -260,6 +283,39 @@ export async function DELETE(
     if (error instanceof Response) return error;
     reportRouteError('[CO-GUARDIANS] revoke error:', error);
     Sentry.captureException(error, { tags: { area: 'co-guardians' } });
+    return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
+  }
+}
+
+// PATCH: a guardian sets what a HELPER can do and their role word
+// (co-managers, 327). Redesign only; guardians' rows are never changed here.
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ profileId: string }> }
+) {
+  try {
+    const { profileId } = await params;
+    if (!FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES || !FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2) {
+      return NextResponse.json({ error: 'Not available' }, { status: 404 });
+    }
+    const { user } = await requireProfileRole(request, profileId, 'manage_access');
+    const { admin } = await requireSupervised(profileId);
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) {
+      return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+    }
+    const { setHelper } = await import('@/lib/family/managers-server');
+    const out = await setHelper(admin, user.id, profileId, body.userId, {
+      abilities: body.abilities !== undefined ? parseAbilities(body.abilities) : undefined,
+      label: body.label !== undefined ? cleanLabel(body.label) : undefined,
+    });
+    if (!out.ok) {
+      return NextResponse.json({ error: out.error }, { status: out.status }); // hardening-ok: crafted strings, see family/managers-server.ts
+    }
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    reportRouteError('[CO-GUARDIANS] helper update error:', error);
     return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
   }
 }

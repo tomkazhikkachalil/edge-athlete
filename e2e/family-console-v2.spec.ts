@@ -771,3 +771,173 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }
 });
+
+test('Family console v2, co-managers: a helper with abilities, alerts per person, both guardians agree to loosen, Recent @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(300_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    const other = await createQaUser({ displayName: 'Alex Lee', firstName: 'Alex', lastName: 'Lee' });
+    const gran = await createQaUser({ displayName: 'Gran Lee', firstName: 'Gran', lastName: 'Lee' });
+    userIds.push(parent.id, other.id, gran.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).in('id', [parent.id, other.id, gran.id]);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const open = async (user: typeof parent) => browser.newContext({ storageState: (await mintStorageState(user)) as never, viewport, baseURL: E2E_BASE_URL });
+    const ctx = await open(parent);
+    const api = ctx.request;
+    let res = await api.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: { method: 'typed_signature', evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') } },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    res = await childCtx.request.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const postAsMaya = async (caption: string) => {
+      const r = await childCtx.request.post('/api/posts', { data: { caption, visibility: 'private' } });
+      expect(r.ok(), await r.text()).toBe(true);
+      return (await admin.from('posts').select('id, status').eq('profile_id', maya).eq('caption', caption).single()).data!;
+    };
+    const access = async (userId: string) =>
+      (await admin.from('profile_access').select('role, can_schedule, can_approvals, can_chats, label, alerts').eq('user_id', userId).eq('profile_id', maya).maybeSingle()).data;
+    const bells = async (userId: string, type: string) =>
+      (await admin.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('type', type)).count ?? 0;
+    const queueKinds = async (c: typeof ctx) => ((await (await c.request.get('/api/guardian/queue')).json()).items as Array<{ kind: string }>).map(i => i.kind);
+
+    // ── A second guardian (the cap stays two).
+    const { error: grantError } = await admin.rpc('grant_guardian_access', { p_profile: maya, p_new_guardian: other.id, p_actor: parent.id });
+    expect(grantError).toBeNull();
+    const otherCtx = await open(other);
+
+    // ── Invite a helper: a role word and Schedule only. The invite carries them.
+    res = await api.post(`/api/guardian/athletes/${maya}/guardians`, { data: { email: gran.email, role: 'viewer', abilities: ['schedule', 'controls'], label: ' Grandparent ' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const token = ((await res.json()).inviteUrl as string).split('/invite/')[1];
+    const granCtx = await open(gran);
+    res = await granCtx.request.post(`/api/invites/${token}/claim`);
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await access(gran.id)).toEqual({ role: 'viewer', can_schedule: true, can_approvals: false, can_chats: false, label: 'Grandparent', alerts: 'all' });
+
+    // ── Schedule only: she cannot review, change Controls, join chats or manage people.
+    const first = await postAsMaya(`Helper test one ${n}`);
+    expect(first.status).toBe('pending_approval');
+    expect(await queueKinds(granCtx)).not.toContain('approve_post');
+    res = await granCtx.request.patch('/api/posts', { data: { postId: first.id, action: 'approve' } });
+    expect(res.status()).toBe(403);
+    res = await granCtx.request.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { posts: 'their_own' } } });
+    expect(res.status()).toBe(403);
+    res = await granCtx.request.post(`/api/guardian/athletes/${maya}/cochats/00000000-0000-4000-8000-000000000000`, { data: { decision: 'join' } });
+    expect(res.status()).toBe(403);
+    res = await granCtx.request.patch(`/api/guardian/athletes/${maya}/guardians`, { data: { userId: gran.id, abilities: ['approvals', 'chats'] } });
+    expect(res.status()).toBe(403);
+    res = await granCtx.request.patch(`/api/guardian/athletes/${maya}/managers`, { data: { loosenNeedsBoth: true } });
+    expect(res.status()).toBe(403);
+    expect(await bells(gran.id, 'post_pending_approval')).toBe(0);
+
+    // ── Screen 10: the guardian's Managers. Give Gran Approvals.
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`/app/guardian/athlete/${maya}`);
+    await page.locator('[data-family-athlete-hero]').getByRole('tab', { name: 'Account' }).click();
+    const panel = page.locator('[data-family-managers="ready"]');
+    await expect(panel).toBeVisible();
+    const granRow = panel.locator(`[data-family-manager="${gran.id}"]`);
+    await expect(granRow.locator('[data-family-manager-role]')).toHaveText('Grandparent');
+    await expect(granRow.locator('[data-lamp="schedule"]')).toHaveAttribute('data-on', 'true');
+    await expect(granRow.locator('[data-lamp="controls"]')).toHaveAttribute('data-on', 'false');
+    await expect(panel.locator(`[data-family-manager="${other.id}"] [data-lamp="controls"]`)).toHaveAttribute('data-on', 'true');
+    await granRow.getByRole('button').first().click();
+    await granRow.locator('[data-family-ability="approvals"]').click();
+    await expect(granRow.locator('[data-lamp="approvals"]')).toHaveAttribute('data-on', 'true');
+    expect(await access(gran.id)).toMatchObject({ can_schedule: true, can_approvals: true, can_chats: false });
+    await noOverflow(page, 'managers');
+    await shot(page, '10-managers');
+
+    // ── Now she reviews: the queue shows her the post, she is told about the next one, she approves.
+    expect(await queueKinds(granCtx)).toEqual(['approve_post']);
+    await postAsMaya(`Helper test two ${n}`);
+    expect(await bells(gran.id, 'post_pending_approval')).toBe(1);
+    res = await granCtx.request.patch('/api/posts', { data: { postId: first.id, action: 'approve' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    // First to act: the second answer finds nothing waiting.
+    res = await api.patch('/api/posts', { data: { postId: first.id, action: 'approve' } });
+    expect(res.status()).toBe(400);
+
+    // ── Her own alerts: Weekly summary only → no more bells; the guardian still gets them.
+    const granPage = await granCtx.newPage();
+    granPage.setDefaultTimeout(20_000);
+    await granPage.goto('/app/guardian');
+    await expect(granPage.locator('[data-family-helper-chip]')).toHaveText('Helper');
+    const mine = granPage.locator(`[data-family-helper="${maya}"]`);
+    await expect(mine).toContainText('Grandparent · Schedule, Approvals');
+    await expect(granPage.locator('[data-family-need="approve_post"]')).toHaveCount(1);
+    await mine.getByRole('radio', { name: 'Weekly summary only' }).click();
+    await expect(mine.locator('[data-family-alerts]')).toHaveAttribute('data-family-alerts', 'digest');
+    await expect.poll(async () => (await access(gran.id))?.alerts).toBe('digest');
+    await noOverflow(granPage, 'helper home');
+    await shot(granPage, '10-helper-home');
+    const parentBells = await bells(parent.id, 'post_pending_approval');
+    await postAsMaya(`Helper test three ${n}`);
+    expect(await bells(gran.id, 'post_pending_approval')).toBe(1);
+    expect(await bells(parent.id, 'post_pending_approval')).toBe(parentBells + 1);
+
+    // ── How you decide: both must agree to loosen.
+    await page.reload();
+    await page.locator('[data-family-athlete-hero]').getByRole('tab', { name: 'Account' }).click();
+    await expect(panel.locator('[data-family-recent]')).toContainText('Gran approved a post');
+    await expect(panel.locator('[data-family-recent]')).toContainText('Jordan changed what Gran can do');
+    await panel.locator('[data-family-loosen-switch]').click();
+    await expect(panel.locator('[data-family-loosen-switch]')).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(async () => (await admin.from('athlete_family_settings').select('loosen_needs_both').eq('profile_id', maya).maybeSingle()).data?.loosen_needs_both).toBe(true);
+    const levels = async () => (await admin.from('athlete_controls').select('posts, comments').eq('profile_id', maya).maybeSingle()).data;
+    // Tightening (and a first save that loosens nothing) goes straight through.
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { posts: 'together' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await res.json()).waiting).toBeUndefined();
+    expect(await levels()).toMatchObject({ posts: 'together' });
+    // Loosening waits: nothing is saved, the other guardian is asked, not the asker.
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { posts: 'heads_up' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const waiting = await res.json();
+    expect(waiting).toMatchObject({ waiting: true, loosened: ['posts'] });
+    expect(await levels()).toMatchObject({ posts: 'together' });
+    expect(await queueKinds(ctx)).not.toContain('control_agreement');
+    expect(await queueKinds(otherCtx)).toContain('control_agreement');
+    expect(await queueKinds(granCtx)).not.toContain('control_agreement');
+    res = await api.post(`/api/guardian/control-agreements/${waiting.agreementId}`, { data: { decision: 'agree' } });
+    expect(res.status()).toBe(403);
+    res = await granCtx.request.post(`/api/guardian/control-agreements/${waiting.agreementId}`, { data: { decision: 'agree' } });
+    expect(res.status()).toBe(404);
+    // The other guardian agrees from their Needs you.
+    const otherPage = await otherCtx.newPage();
+    otherPage.setDefaultTimeout(20_000);
+    await otherPage.goto('/app/guardian');
+    const card = otherPage.locator('[data-family-need="control_agreement"]');
+    await expect(card).toContainText('Jordan wants to give Maya more freedom');
+    await expect(card).toContainText('Posts to Heads up');
+    await noOverflow(otherPage, 'agreement card');
+    await shot(otherPage, '10-agreement');
+    await card.getByRole('button', { name: 'Agree' }).click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(async () => (await levels())?.posts).toBe('heads_up');
+    expect(await bells(parent.id, 'control_agreement_result')).toBe(1);
+    res = await otherCtx.request.post(`/api/guardian/control-agreements/${waiting.agreementId}`, { data: { decision: 'agree' } });
+    expect(res.status()).toBe(409);
+
+    // ── Abilities off again: she is view only, and the queue is empty for her.
+    res = await api.patch(`/api/guardian/athletes/${maya}/guardians`, { data: { userId: gran.id, abilities: [] } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await queueKinds(granCtx)).toEqual([]);
+
+    for (const p of [page, granPage, otherPage]) await p.close();
+    for (const c of [ctx, otherCtx, granCtx, childCtx]) await c.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});

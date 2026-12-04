@@ -6,6 +6,7 @@ import { isUuid } from '@/lib/uuid';
 import { reportRouteError } from '@/lib/observability/report';
 import {
   CONTROL_ROWS,
+  PRESETS,
   ageInYears,
   isControlLevel,
   isControlPreset,
@@ -110,7 +111,29 @@ export async function PATCH(
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 
-    const { applyControls } = await import('@/lib/family/controls-server');
+    const { applyControls, readControlsState } = await import('@/lib/family/controls-server');
+    // Co-managers (327): with "both must agree" on and a second guardian,
+    // a change that loosens any row waits for the other guardian. Nothing
+    // is saved now, tightening included: the change is one decision.
+    {
+      const admin = getSupabaseAdmin();
+      const { readLoosenNeedsBoth, guardianCount, requestAgreement } = await import('@/lib/family/managers-server');
+      if (await readLoosenNeedsBoth(admin, profileId)) {
+        const before = await readControlsState(admin, profileId);
+        if (before?.supervised) {
+          const { loosenedRows, needsAgreement } = await import('@/lib/family/managers');
+          const next = { ...before.controls, ...(preset ? PRESETS[preset].controls : {}), ...rows };
+          const loosened = loosenedRows(before.controls, next);
+          if (needsAgreement({ switchOn: true, guardianCount: await guardianCount(admin, profileId), loosened: loosened.length })) {
+            const agreement = await requestAgreement(admin, actor.id, profileId, { rows, preset }, loosened);
+            if (!agreement) {
+              return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500 });
+            }
+            return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id, loosened, ...(await payload(before, false)) }, { headers: NO_STORE });
+          }
+        }
+      }
+    }
     const result = await applyControls(getSupabaseAdmin(), actor.id, profileId, { rows, preset });
     if (!result.ok) {
       if (result.reason === 'not_supervised') {

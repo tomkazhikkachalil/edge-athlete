@@ -1013,7 +1013,9 @@ export async function GET(request: NextRequest) {
             const { getProfileRole } = await import('@/lib/auth-server');
             const { resolveProfileAction } = await import('@/lib/profile-roles');
             const role = await getProfileRole(currentUserId, post.profile_id);
-            guardianAllowed = resolveProfileAction(role, 'approve_content');
+            guardianAllowed = resolveProfileAction(role, 'approve_content') ||
+              // Co-managers (327): a helper with Approvals opens what they review.
+              (role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(getSupabaseAdmin(), currentUserId, post.profile_id, 'approvals'));
           } else {
             guardianAllowed = false;
           }
@@ -1888,7 +1890,9 @@ export async function PATCH(request: NextRequest) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const { resolveProfileAction } = await import('@/lib/profile-roles');
       const role = await getProfileRole(user.id, post.profile_id);
-      if (!resolveProfileAction(role, 'approve_content')) {
+      // Co-managers (327): a helper with Approvals reviews too.
+      if (!resolveProfileAction(role, 'approve_content') &&
+          !(role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(supabase, user.id, post.profile_id, 'approvals'))) {
         return NextResponse.json({ error: 'Guardian access required' }, { status: 403 });
       }
       if (post.status !== 'pending_approval') {
@@ -1921,6 +1925,7 @@ export async function PATCH(request: NextRequest) {
             metadata: { post_id: postId, result: 'changes_requested' },
           });
         }
+        await (await import('@/lib/family/managers-server')).recordFamilyActivity(supabase, post.profile_id, user.id, 'post_sent_back', { post_id: postId });
         return NextResponse.json({ ok: true, status: 'changes_requested' });
       }
       // Publishing a child's content requires approved consent — the same
@@ -1974,6 +1979,7 @@ export async function PATCH(request: NextRequest) {
           metadata: { post_id: postId, result: action },
         });
       }
+      await (await import('@/lib/family/managers-server')).recordFamilyActivity(supabase, post.profile_id, user.id, action === 'approve' ? 'post_approved' : 'post_declined', { post_id: postId });
       return NextResponse.json({ ok: true, status: action === 'approve' ? 'published' : 'rejected' });
     }
 

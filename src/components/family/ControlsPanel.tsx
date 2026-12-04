@@ -129,6 +129,12 @@ export default function ControlsPanel({
       if (!res.ok) throw new Error(json.error || 'Could not save the change');
       const next = json as ControlsPayload;
       setData(next);
+      // Co-managers (327): the change loosens a row and the family asked
+      // that both guardians agree. Nothing was saved; the other is asked.
+      if ((json as { waiting?: boolean }).waiting) {
+        showNotice('Sent to the other guardian', 'Nothing changes until they agree.');
+        return;
+      }
       onSafetyChanged({
         visibility: next.visibility,
         messaging_permission: next.messagingPermission,

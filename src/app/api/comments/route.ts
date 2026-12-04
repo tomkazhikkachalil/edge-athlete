@@ -694,7 +694,9 @@ export async function PATCH(request: NextRequest) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const { resolveProfileAction } = await import('@/lib/profile-roles');
       const role = await getProfileRole(user.id, heldComment.profile_id);
-      if (!resolveProfileAction(role, 'approve_content')) {
+      // Co-managers (327): a helper with Approvals reviews too.
+      if (!resolveProfileAction(role, 'approve_content') &&
+          !(role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(admin, user.id, heldComment.profile_id, 'approvals'))) {
         return NextResponse.json({ error: 'Guardian access required' }, { status: 403 });
       }
       if (heldComment.status !== 'pending_approval') {
@@ -726,6 +728,7 @@ export async function PATCH(request: NextRequest) {
             metadata: { comment_id: commentId, post_id: heldComment.post_id, result: 'changes_requested' },
           });
         }
+        await (await import('@/lib/family/managers-server')).recordFamilyActivity(admin, heldComment.profile_id, user.id, 'comment_sent_back', { comment_id: commentId });
         return NextResponse.json({ ok: true, status: 'changes_requested' });
       }
       // Publishing a child's words requires approved consent — same gate as
@@ -803,6 +806,7 @@ export async function PATCH(request: NextRequest) {
           metadata: { comment_id: commentId, post_id: heldComment.post_id, result: action },
         });
       }
+      await (await import('@/lib/family/managers-server')).recordFamilyActivity(admin, heldComment.profile_id, user.id, action === 'approve' ? 'comment_approved' : 'comment_declined', { comment_id: commentId });
       return NextResponse.json({ ok: true, status: action === 'approve' ? 'published' : 'rejected' });
     }
 

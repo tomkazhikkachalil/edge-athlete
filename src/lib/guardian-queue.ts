@@ -185,6 +185,18 @@ export type QueueItem =
       requestedLevel: string;
     }
   | {
+      /** Co-managers (327): the other guardian wants to loosen Controls and
+       *  the family asked that both agree. Agree / Not yet via
+       *  POST /api/guardian/control-agreements/<id>. */
+      kind: 'control_agreement';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      requestedByName: string;
+      /** The applyControls input being asked for. */
+      change: { rows?: Record<string, string>; preset?: string };
+    }
+  | {
       /** Co-chat (326): a chat the athlete may only have with a guardian in
        *  it is waiting for one to join. Join / Decline via
        *  POST /api/guardian/athletes/<athlete>/cochats/<id>. `title` is the
@@ -439,7 +451,8 @@ export function buildQueueItems(
   rosterOffers: QueueRosterOfferRow[] = [],
   photoConsentAsks: QueuePhotoConsentRow[] = [],
   controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
-  coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = []
+  coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = [],
+  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string }; createdAt: string }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -741,5 +754,13 @@ export function buildQueueItems(
     });
   }
 
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Control agreements (327).
+  const agreementItems: QueueItem[] = [];
+  for (const a of agreements) {
+    const athlete = athletesById.get(a.profileId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    agreementItems.push({ kind: 'control_agreement', id: a.id, athlete: toQueueAthlete(athlete), createdAt: a.createdAt, requestedByName: a.requestedByName, change: a.change });
+  }
+
+  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

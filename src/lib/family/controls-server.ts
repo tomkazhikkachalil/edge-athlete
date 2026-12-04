@@ -177,6 +177,9 @@ export async function applyControls(
   if (auditRows.length > 0) {
     const { error: auditError } = await admin.from('safety_settings_audit').insert(auditRows);
     if (auditError) console.error('[controls] audit insert failed:', auditError);
+    // Co-managers (327): the shared record.
+    const { recordFamilyActivity } = await import('./managers-server');
+    await recordFamilyActivity(admin, profileId, actorId, 'controls_changed', { rows: auditRows.map(r => r.field) });
   }
 
   const state = await readControlsState(admin, profileId);

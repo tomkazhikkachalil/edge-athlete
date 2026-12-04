@@ -1,6 +1,6 @@
 # Family console redesign (Convention 62)
 
-**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1, 2 and 3 are built; phases 4 to 6 are not.
+**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1 to 5 are built; phase 6 is not.
 
 ## The rules
 
@@ -119,6 +119,41 @@ Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together,
 - The "Coach" bubble label is not built (there is no coach account type; it needs a staff-and-roster read).
 - The contacts roster does not yet mark "you are in this chat".
 - A 16 or 17 year old teammate counts as an adult.
+
+## Phase 5: Co-managers (migration 327)
+
+Tom's decisions, Dec 4 2026: two guardians plus up to four helpers; a helper can be given Schedule, Approvals and Chats, never Controls; "both guardians must agree to loosen" is a switch, off by default; each manager picks All / Safety and requests / Weekly summary only.
+
+**A helper is a `viewer` access row with abilities.** `profile_access.can_schedule`, `can_approvals`, `can_chats`, `label`, `alerts`. Rules: `src/lib/family/managers.ts` (pure). One writer: `managers-server.ts`. A guardian has every ability whatever the columns say. `managerCan` answers false for a `viewer` row once the athlete is no longer supervised: after the handover a former guardian holds a `viewer` row too, and it must carry nothing.
+
+**What each ability opens** (everything else keeps `requireProfileRole`, untouched):
+- *Approvals:* approve / decline / send back a held post or comment, open a held post, read and answer fan requests.
+- *Schedule:* answer a calendar invite for the athlete.
+- *Chats:* join or decline a co-chat (the seat is `seat_for`, as a guardian's).
+- **Guardians only, on purpose:** Controls and everything else under `manage_privacy`, answering an Ask (Allow changes Controls), consent, login, people, handover, delete, photo consent, a club's roster invite, safety signals.
+
+The gate for these is `mayAct` / `requireProfileRoleOrAbility` (`src/lib/family/manager-gate.ts`): today's role rule first, then the helper's ability.
+
+**Caps.** Two guardians (unchanged, DB trigger). Helpers: four with the redesign on, two with it off (route layer, as before). Abilities can only be granted with the redesign on; the gates that FOLLOW a granted ability are not flag-gated.
+
+**The queue.** `GET /api/guardian/queue` reads the caller's guardian AND viewer rows and cuts the result with `seesQueueKind`: a guardian sees every kind; a helper only `approve_post`, `release_comment`, `follow_request` (Approvals), `calendar_invite` (Schedule), `cochat_request` (Chats); a viewer with no ability sees nothing.
+
+**Notices.** `notifyGuardians` selects recipients with `managerGetsNotice`: a guardian at All gets what they got before; at Safety and requests, not the FYI kinds; at Weekly summary only, just the always-kinds (safety alert, moderation notice, transfer, consent, a new manager, control agreements). A helper gets only the requests their abilities answer, none at Weekly summary only, never a safety alert.
+
+**How guardians decide.** `athlete_family_settings.loosen_needs_both` (no row = off). With it on and two guardians, a Controls save that moves any row toward Their own saves NOTHING and creates a `control_agreements` row (one open per athlete; a newer one replaces it); the other guardian gets a `control_agreement` item, Agree / Not yet; Agree applies the stored change in the asker's name. Tightening never waits. The asker cannot answer their own request. Allowing an Ask with the switch on answers 409 `needs_agreement` (it goes through Controls). Removing a guardian withdraws an open request. Approvals and requests: first to act; the second answer finds nothing waiting.
+
+**Recent.** `family_activity` (profile, actor, kind, detail; never message or post content), written by `recordFamilyActivity` at each decision: approvals, fan requests, Asks, chat joins, invite answers, control changes, agreements, managers added / removed / changed. Read on the Managers screen with `activityLine`.
+
+**Screens.** Athlete page, Account tab: Managers (people with four lamps, a helper's ability chips, the pending agreement, How you decide, Your alerts, Recent) above "Guardians and family", whose invite gains a role word and ability chips for a helper. A helper's Family home: the "Helper" chip, their role and abilities on each plate, their own alert choice, and the Needs you items they can answer.
+
+**Routes.** `GET/PATCH /api/guardian/athletes/[id]/managers` (read; own alerts; the switch, guardians only). `PATCH /api/guardian/athletes/[id]/guardians` (a helper's abilities and role word, guardians only). `POST /api/guardian/control-agreements/[id]`.
+
+**Known edges.**
+- Schedule covers calendar invites only (club registration and carpools are not built as helper actions; a roster invite stays the guardian's).
+- A helper cannot open the guardian's athlete page: they act from Needs you and the review screen.
+- If both guardians choose Weekly summary only, nobody is belled for a held post; Needs you still shows it.
+- The weekly summary itself is email, which is parked (email deferred until public).
+- "Recent" starts at 327: earlier actions are not back-filled.
 
 ## Where Phase 1 differs from the SPEC, on purpose
 

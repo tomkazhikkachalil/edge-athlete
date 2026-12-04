@@ -81,6 +81,8 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'comment_heads_up',
       'comment_pending_approval',
       'consent_result',
+      'control_agreement_request',
+      'control_agreement_result',
       'control_ask',
       'control_ask_result',
       'copost_request',

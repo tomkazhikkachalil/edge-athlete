@@ -540,6 +540,10 @@ async function deleteOwnThings(admin: Admin, userId: string, mustDelete: MustDel
   // Family console Controls (323): the guardians' levels for this athlete and the athlete's asks.
   await mustDelete('control_asks', 'profile_id');
   await mustDelete('athlete_controls', 'profile_id');
+  // Co-managers (327): how the athlete's guardians decide, what waited for agreement, the shared record.
+  await mustDelete('control_agreements', 'profile_id');
+  await mustDelete('family_activity', 'profile_id');
+  await mustDelete('athlete_family_settings', 'profile_id');
   await mustDelete('videos', 'profile_id');
   // The YouTube connection (298): the person's own channel grant, and any org connection their Google account made.
   await mustDelete('youtube_connections', 'profile_id');

@@ -71,6 +71,15 @@ function inviteWhen(event: Extract<QueueItem, { kind: 'calendar_invite' }>['even
  * `readOnly` never happens in practice (a view-only seat has an empty
  * queue) but is honoured anyway.
  */
+/** "Posts to Heads up, Comments to Heads up", or the Quick set's name. */
+function agreementDetail(change: { rows?: Record<string, string>; preset?: string }): string {
+  if (change.preset) return `Quick set: ${change.preset.charAt(0).toUpperCase()}${change.preset.slice(1)}. Nothing changes until you agree.`;
+  const parts = Object.entries(change.rows ?? {})
+    .filter(([row, level]) => isControlRow(row) && isControlLevel(level))
+    .map(([row, level]) => `${ROW_LABEL[row as keyof typeof ROW_LABEL]} to ${LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]}`);
+  return `${parts.join(', ') || 'A change to Controls'}. Nothing changes until you agree.`;
+}
+
 export default function NeedsYouList({
   items,
   athletes,
@@ -230,6 +239,8 @@ export default function NeedsYouList({
               ? `${name} was invited: ${item.event.title}`
               : item.kind === 'roster_invite'
               ? `${item.org.name} invited ${name} to its roster`
+              : item.kind === 'control_agreement'
+              ? `${item.requestedByName} wants to give ${name} more freedom`
               : item.kind === 'cochat_request'
               ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).title
               : item.kind === 'control_ask'
@@ -246,6 +257,8 @@ export default function NeedsYouList({
               ? inviteWhen(item.event)
               : item.kind === 'roster_invite'
               ? `You or ${name} can accept or decline.`
+              : item.kind === 'control_agreement'
+              ? agreementDetail(item.change)
               : item.kind === 'cochat_request'
               ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).detail
               : item.kind === 'control_ask'
