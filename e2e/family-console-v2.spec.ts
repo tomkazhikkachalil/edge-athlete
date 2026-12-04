@@ -1391,3 +1391,180 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }
 });
+
+test('Family console v2, extras: weekly recap, review hints, the recruiting share card, the record export @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(240_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    const helper = await createQaUser({ displayName: 'Gran Lee', firstName: 'Gran', lastName: 'Lee' });
+    const stranger = await createQaUser({ displayName: 'Nat New', firstName: 'Nat', lastName: 'New' });
+    userIds.push(parent.id, helper.id, stranger.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).eq('id', parent.id);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    await admin.from('profiles').update({ sport: 'golf', school: `Pine Hills High ${n}`, graduation_year: 2030, height_cm: 165 }).eq('id', maya);
+    const open = async (user: typeof parent) => browser.newContext({ storageState: (await mintStorageState(user)) as never, viewport, baseURL: E2E_BASE_URL });
+    const ctx = await open(parent);
+    const api = ctx.request;
+    let res = await api.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: { method: 'typed_signature', evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') } },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    res = await childCtx.request.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const strangerCtx = await open(stranger);
+    const anon = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+
+    // ── Weekly recap. An empty week: no card.
+    const recapUrl = `/api/guardian/athletes/${maya}/recap`;
+    expect((await (await api.get(recapUrl)).json()).recap).toBeNull();
+    expect((await strangerCtx.request.get(recapUrl)).status()).toBe(403);
+    // Two earlier rounds, one better round this week, and a post she published.
+    const { error: roundError } = await admin.from('golf_rounds').insert([
+      { profile_id: maya, date: day(40), course: `QA Links ${n}`, holes: 18, par: 72, round_type: 'outdoor', gross_score: 92, is_complete: true },
+      { profile_id: maya, date: day(20), course: `QA Links ${n}`, holes: 18, par: 72, round_type: 'outdoor', gross_score: 90, is_complete: true },
+      { profile_id: maya, date: day(1), course: `QA Links ${n}`, holes: 18, par: 72, round_type: 'outdoor', gross_score: 87, is_complete: true },
+    ]);
+    expect(roundError, roundError?.message).toBeNull();
+    const { error: postError } = await admin.from('posts').insert({ profile_id: maya, caption: `Best round yet ${n}`, visibility: 'private', status: 'published', tags: [], hashtags: [], likes_count: 0, comments_count: 0 });
+    expect(postError, postError?.message).toBeNull();
+    expect((await (await api.get(recapUrl)).json()).recap).toMatchObject({ athleteId: maya, activities: 1, bests: 1, posts: 1, photoUrl: null });
+    const page = await ctx.newPage();
+    await page.goto('/app/guardian');
+    const recap = page.locator(`[data-family-recap="${maya}"]`);
+    await expect(recap).toContainText('Maya’s last 7 days');
+    await expect(recap.locator('[data-family-recap-stat="New best"]')).toHaveText('1');
+    await expect(recap.locator('[data-family-recap-stat="Activity"]')).toHaveText('1');
+    await recap.scrollIntoViewIfNeeded();
+    await noOverflow(page, 'home with recap');
+    await shot(page, '01-weekly-recap');
+
+    // ── Review hints: a held post with her full name, school and an address.
+    const caption = `Maya Lee won at Pine Hills High ${n}! Party at 42 Maple Street`;
+    res = await childCtx.request.post('/api/posts', { data: { caption, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await page.goto(`/app/guardian/review?athlete=${maya}`);
+    const review = page.locator('[data-family-review]');
+    await expect(review.locator('[data-family-review-card="post"]')).toContainText(caption);
+    await expect(review.locator('[data-family-hint]')).toHaveCount(3);
+    await expect(review.locator('[data-family-hint="full_name"]')).toContainText('Spotted: full name');
+    await expect(review.locator('[data-family-hint="school"]')).toBeVisible();
+    await expect(review.locator('[data-family-hint="address"]')).toBeVisible();
+    await expect(review.locator('[data-family-hint-mark]')).toHaveCount(0);
+    await review.locator('[data-family-hint="address"]').getByRole('button', { name: 'Show' }).click();
+    await expect(review.locator('[data-family-hint-mark]')).toHaveText('42 Maple Street');
+    await noOverflow(page, 'review with hints');
+    await shot(page, '03-review-hints');
+    // A hint never blocks: Approve works as before.
+    await review.getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(async () => (await admin.from('posts').select('status').eq('profile_id', maya).eq('caption', caption).single()).data?.status).toBe('published');
+
+    // ── The recruiting share card.
+    const shareUrl = `/api/guardian/athletes/${maya}/share-card`;
+    expect((await strangerCtx.request.post(shareUrl, { data: { days: 30 } })).status()).toBe(403);
+    expect((await api.post(shareUrl, { data: { days: 14 } })).status()).toBe(400);
+    await page.goto(`/app/guardian/athlete/${maya}?tab=controls`);
+    const fold = page.locator('[data-family-fold="Recruiting"]');
+    await fold.getByRole('button').first().click();
+    const share = page.locator('[data-family-share-card]');
+    await expect(share).toHaveAttribute('data-family-share-card', 'off');
+    await share.getByRole('button', { name: '7 days' }).click();
+    await share.locator('[data-family-share-make]').click();
+    await expect(share).toHaveAttribute('data-family-share-card', 'on');
+    const link = (await share.locator('[data-family-share-link]').innerText()).trim();
+    expect(link).toMatch(/\/athlete\/card\/[A-Za-z0-9_-]{43}$/);
+    await share.scrollIntoViewIfNeeded();
+    await noOverflow(page, 'share card controls');
+    await shot(page, '8-share-card');
+    // Only the fingerprint is stored.
+    const token = link.split('/').pop() as string;
+    const { data: stored } = await admin.from('athlete_share_cards').select('token_hash, expires_at, revoked_at').eq('profile_id', maya);
+    expect(stored).toHaveLength(1);
+    expect(stored![0].token_hash).not.toContain(token);
+    expect(Math.round((Date.parse(stored![0].expires_at as string) - Date.now()) / 86_400_000)).toBe(7);
+    // A visitor with no account opens the card: the card, and nothing to reach her with.
+    const card = await anon.request.get(`/api/share-card/${token}`);
+    expect(card.status()).toBe(200);
+    expect(card.headers()['cache-control']).toContain('no-store');
+    const body = (await card.json()).card as Record<string, unknown>;
+    expect(body).toMatchObject({ name: 'Maya Lee', sport: 'golf', school: `Pine Hills High ${n}`, classOf: 2030, heightCm: 165 });
+    expect((body.tiles as Array<{ label: string; value: string }>).find(t => t.label === 'Best Score')?.value).toBe('87');
+    expect(JSON.stringify(body)).not.toContain(maya);
+    expect(JSON.stringify(body)).not.toContain(`qamaya${n}`);
+    const visitor = await anon.newPage();
+    await visitor.goto(new URL(link).pathname);
+    await expect(visitor.locator('[data-share-card="ready"]')).toContainText('Maya Lee');
+    await expect(visitor.locator('[data-share-card-tiles]')).toContainText('87');
+    await noOverflow(visitor, 'the card');
+    await shot(visitor, '15-share-card-page');
+    expect((await anon.request.get(`/api/share-card/${'a'.repeat(43)}`)).status()).toBe(404);
+    expect((await anon.request.get('/api/share-card/short')).status()).toBe(404);
+    // Lock now closes the card; unlocking opens it again.
+    res = await api.post(`/api/guardian/athletes/${maya}/safety`, { data: { action: 'lock' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await anon.request.get(`/api/share-card/${token}`)).status()).toBe(404);
+    expect((await api.post(shareUrl, { data: { days: 30 } })).status()).toBe(409);
+    res = await api.post(`/api/guardian/athletes/${maya}/safety`, { data: { action: 'unlock' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await anon.request.get(`/api/share-card/${token}`)).status()).toBe(200);
+    // A new link ends the old one; turning it off ends that one too.
+    res = await api.post(shareUrl, { data: { days: 90 } });
+    const second = ((await res.json()) as { path: string }).path.split('/').pop() as string;
+    expect((await anon.request.get(`/api/share-card/${token}`)).status()).toBe(404);
+    expect((await anon.request.get(`/api/share-card/${second}`)).status()).toBe(200);
+    // An expired link is closed.
+    await admin.from('athlete_share_cards').update({ expires_at: new Date(Date.now() - 60_000).toISOString() }).eq('profile_id', maya).is('revoked_at', null);
+    expect((await anon.request.get(`/api/share-card/${second}`)).status()).toBe(404);
+    expect((await (await api.get(shareUrl)).json()).share).toBeNull();
+    res = await api.post(shareUrl, { data: { days: 30 } });
+    const third = ((await res.json()) as { path: string }).path.split('/').pop() as string;
+    await page.reload();
+    await page.locator('[data-family-fold="Recruiting"]').getByRole('button').first().click();
+    await expect(page.locator('[data-family-share-until]')).toBeVisible();
+    await expect(page.locator('[data-family-share-link]')).toHaveCount(0); // never shown again
+    await page.locator('[data-family-share-off]').click();
+    await expect(page.locator('[data-family-share-card]')).toHaveAttribute('data-family-share-card', 'off');
+    expect((await anon.request.get(`/api/share-card/${third}`)).status()).toBe(404);
+    await visitor.reload();
+    await expect(visitor.locator('[data-share-card="ended"]')).toContainText('This link has ended');
+
+    // ── The record export: guardians only, a spreadsheet file.
+    const recordUrl = `/api/guardian/athletes/${maya}/record`;
+    expect((await strangerCtx.request.post(recordUrl)).status()).toBe(403);
+    const { error: grantError } = await admin.rpc('grant_guardian_access', { p_profile: maya, p_new_guardian: helper.id, p_actor: parent.id });
+    expect(grantError).toBeNull();
+    await page.goto(`/app/guardian/athlete/${maya}?tab=account`);
+    const exportButton = page.locator('[data-family-export]');
+    await exportButton.scrollIntoViewIfNeeded();
+    await shot(page, '10-export-record');
+    const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
+    expect(download.suggestedFilename()).toMatch(/^family-record-maya-\d{4}-\d{2}-\d{2}\.csv$/);
+    const csv = readFileSync((await download.path()) as string, 'utf8');
+    const lines = csv.trim().split('\r\n');
+    expect(lines[0]).toBe('When (UTC),Area,Who,What');
+    expect(csv).toContain(',Consent,Jordan Lee,"Jordan Lee gave consent (typed signature), policy ');
+    expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z,/); // one time format, so the order is true
+    expect(csv).toContain(',Approvals,Jordan Lee,Jordan Lee approved a post');
+    expect(csv).toContain(',Safety,Jordan Lee,Jordan Lee locked Maya\'s account');
+    expect(csv).toContain(',Recruiting,Jordan Lee,Jordan Lee made a share card link for 7 days');
+    expect(csv).toContain(',Recruiting,Jordan Lee,Jordan Lee turned off the share card link');
+    // Newest first.
+    const times = lines.slice(1).map(l => l.split(',')[0]);
+    expect([...times].sort().reverse()).toEqual(times);
+
+    await visitor.close();
+    await page.close();
+    for (const c of [ctx, strangerCtx, childCtx, anon]) await c.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});

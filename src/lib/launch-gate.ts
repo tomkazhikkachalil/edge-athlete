@@ -25,6 +25,7 @@ const OPEN_PREFIXES = [
   '/admin', // the admin console's own door (Oct 19 2026): its own sign-in protects it
   '/help', // the support doors (Nov 2 2026): a visitor with a problem must reach them
   '/contact',
+  '/athlete/card/', // Family console (330): a recruiting share card link a guardian sent; the token is the key
 ];
 
 /** Static files the matcher lets through (favicons, manifest, fonts, images). */

@@ -546,6 +546,7 @@ async function deleteOwnThings(admin: Admin, userId: string, mustDelete: MustDel
   await mustDelete('athlete_family_settings', 'profile_id');
   await mustDelete('athlete_locks', 'profile_id');
   await mustDelete('event_takers', 'profile_id');
+  await mustDelete('athlete_share_cards', 'profile_id');
   await mustDelete('videos', 'profile_id');
   // The YouTube connection (298): the person's own channel grant, and any org connection their Google account made.
   await mustDelete('youtube_connections', 'profile_id');

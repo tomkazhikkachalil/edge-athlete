@@ -41,6 +41,7 @@ import type { CoPostSetup } from './CoPostPanel';
 const CreatePostModal = dynamic(() => import('@/components/CreatePostModal'), { ssr: false });
 import { SETUP_QUERY } from './SetupSteps';
 import { useFamilyNeeds } from './useFamilyNeeds';
+import WeeklyRecap from './WeeklyRecap';
 import { BTN_BRAND_OUTLINE, BTN_GHOST, BTN_PRIMARY, CARD, CARD_WARN, Eyebrow, Lamp, RingAvatar } from './ui';
 
 /**
@@ -441,6 +442,10 @@ export default function FamilyHome() {
                   failed={familyWeek.failed}
                   onRetry={familyWeek.retry}
                 />
+              )}
+
+              {!readOnly && stripAthletes.length > 0 && (
+                <WeeklyRecap athletes={stripAthletes.map(a => ({ id: a.id, firstName: a.name.split(' ')[0] || a.name }))} />
               )}
 
               {athletes.length === 0 && (

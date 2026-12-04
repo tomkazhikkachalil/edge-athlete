@@ -1,5 +1,21 @@
 # Development Log
 
+## December 4, 2026 (10:45) — Family console redesign, Phase 6c: weekly recap, review hints, recruiting share card, record export (migration 330)
+
+**Why.** Tom said go on 6c, the last part of the design's Phase 6 (`docs/family-console/SPEC.txt` 2.7: F4, F7, F9, F10). His decisions: hints read the caption only, no AI; the export is a spreadsheet file (CSV) only. Rules: `docs/specs/family-console.md`, "Phase 6c". Everything visible is behind `FEATURE_FAMILY_CONSOLE_V2`.
+
+**What changed.**
+- **Migration 330** (on staging; NOT yet on production): table `athlete_share_cards`. Nothing else in 6c touches the database.
+- **Rules** `src/lib/family/share-card.ts`, `hints.ts`, `record.ts` (pure, 15 tests in `extras.test.ts`). **Server** `extras-server.ts`.
+- **Weekly recap.** A card per managed athlete on the family home: activities, new bests, posts and a photo from the last seven days, read from what is already there. No card for an empty week. No Share button.
+- **Review hints.** "Spotted: [thing]" chips under a held caption or comment, with Show: the athlete's full name, last name, school, a street address, a phone number, an email. Text matching only. Never blocks.
+- **Recruiting share card.** On the Recruiting row a guardian makes a link (7, 30 or 90 days), sees it once, and can turn it off. The page `/athlete/card/[token]` needs no account and shows the card only. Only the token's hash is stored. Closed while the account is locked, and for good at the handover. New IP rate-limit bucket `share-card`; `/athlete/card/` is open under the launch gate; the route is in the authz test's public list with its reason.
+- **Export record.** "Export record" beside Recent, guardians only: a CSV of consent and every family action, newest first, cells escaped against spreadsheet formulas. The export is itself recorded.
+
+**Found while testing.** The database prints a timestamp with five or six decimals, so sorting the file as text could put two rows in the wrong order. Every time now goes through one format first; the test pins it.
+
+**Proof.** `npm run verify` exit 0 (7,469 tests, 743 files). Switch on, phone width: all eight `family-console-v2` tests pass (the eighth is new: an empty week has no card, the recap's counts, three hints and Show, Approve still works, the link is shown once and only its hash is stored, a signed-out visitor sees the card with no id or handle in it, Lock now closes it, a new link ends the old, an expired link is closed, the export's rows and order). Switch off: launch-gate, recruiting-optin, athlete-claim on desktop; guardian-console and guardian-roster on desktop (21 passed; in the first run one guardian-console test timed out at 60 s after an hour of back-to-back runs on staging and stopped that serial file, the re-run on its own was clean); guardian-console and recruiting-optin on mobile. `npm audit` 0, guardrails, blocklists, `check:schema` green. No production probe: nothing is merged; production still needs 323 to 330.
+
 ## December 4, 2026 (09:48) — Family console redesign, Phase 6b: live events, who's taking them, emergency info for coaches (migration 329)
 
 **Why.** Tom said go on 6b, the schedule and live part of the design's Phase 6 (`docs/family-console/SPEC.txt` 2.7: F3, F6, F8). Rules: `docs/specs/family-console.md`, "Phase 6b". Everything visible is behind `FEATURE_FAMILY_CONSOLE_V2`; nothing saved = today's behaviour.

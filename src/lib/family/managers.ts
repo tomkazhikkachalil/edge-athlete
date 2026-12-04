@@ -162,7 +162,8 @@ export type ActivityKind =
   | 'agreement_asked' | 'agreement_agreed' | 'agreement_declined'
   | 'manager_added' | 'manager_removed' | 'abilities_changed' | 'decide_switch'
   | 'locked' | 'unlocked' | 'quiet_changed' | 'club_verified_changed' | 'coach_noted'
-  | 'live_changed' | 'emergency_changed' | 'emergency_viewed' | 'ride_taken' | 'ride_asked' | 'ride_cleared';
+  | 'live_changed' | 'emergency_changed' | 'emergency_viewed' | 'ride_taken' | 'ride_asked' | 'ride_cleared'
+  | 'share_card_made' | 'share_card_off' | 'record_exported';
 
 /** One line of Recent: "[Name] approved a post". `athlete` is their first name. */
 export function activityLine(kind: string, actor: string, athlete: string, detail: Record<string, unknown> = {}): string {
@@ -190,6 +191,9 @@ export function activityLine(kind: string, actor: string, athlete: string, detai
     case 'ride_taken': return `${actor} is taking ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
     case 'ride_asked': return `${actor} asked ${who} to take ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
     case 'ride_cleared': return `${actor} is no longer taking ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
+    case 'share_card_made': return `${actor} made a share card link${typeof detail.days === 'number' ? ` for ${detail.days} days` : ''}`;
+    case 'share_card_off': return `${actor} turned off the share card link`;
+    case 'record_exported': return `${actor} exported the family record`;
     case 'locked': return `${actor} locked ${athlete}'s account`;
     case 'unlocked': return `${actor} unlocked ${athlete}'s account`;
     case 'quiet_changed': return detail.off ? `${actor} turned off quiet hours` : `${actor} set quiet hours`;

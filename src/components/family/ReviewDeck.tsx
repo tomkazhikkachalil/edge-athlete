@@ -19,6 +19,7 @@ import { faChevronRight } from '@/lib/icons/fa/chevron-right';
 import { faRotateLeft } from '@/lib/icons/fa/rotate-left';
 import { faUserTag } from '@/lib/icons/fa/user-tag';
 import { faXmark } from '@/lib/icons/fa/xmark';
+import HintedText from './HintedText';
 import SendBackSheet from './SendBackSheet';
 import { decideComment, decidePost, type ReviewAction } from './queue-actions';
 import { useFamilyNeeds } from './useFamilyNeeds';
@@ -37,6 +38,7 @@ interface Person {
   full_name: string | null;
   handle: string | null;
   avatar_url?: string | null;
+  school?: string | null;
 }
 interface PendingMedia {
   id: string;
@@ -199,6 +201,8 @@ export default function ReviewDeck() {
   const post = current?.kind === 'post' ? (current.item as PendingPost) : null;
   const comment = current?.kind === 'comment' ? (current.item as PendingComment) : null;
   const author = post ? post.profiles : comment ? comment.profile : null;
+  // 6c: what the caption is checked against (text only; hints.ts).
+  const hintFacts = { firstName: author?.first_name, lastName: author?.last_name, school: author?.school };
   const media = post ? [...(post.post_media ?? [])].sort((a, b) => a.display_order - b.display_order) : [];
   const sport = post?.sport_key ? SPORT_REGISTRY[post.sport_key as SportKey]?.display_name ?? null : null;
   const isPublic = post?.visibility === 'public';
@@ -299,7 +303,7 @@ export default function ReviewDeck() {
               )}
 
               <div className="flex flex-col gap-2 p-3.5">
-                {post?.caption && <p className="whitespace-pre-wrap text-sm leading-snug text-primary">{post.caption}</p>}
+                {post?.caption && <HintedText text={post.caption} facts={hintFacts} className="whitespace-pre-wrap text-sm leading-snug text-primary" />}
                 {post && !post.caption && media.length === 0 && <p className="text-sm text-muted">This post has no caption or media.</p>}
                 {post && (post.taggedPeople ?? []).length > 0 && (
                   <p className="text-xs text-muted">
@@ -309,7 +313,7 @@ export default function ReviewDeck() {
                 )}
                 {comment && (
                   <>
-                    {comment.content && <p className="whitespace-pre-wrap text-sm leading-snug text-primary">{comment.content}</p>}
+                    {comment.content && <HintedText text={comment.content} facts={hintFacts} className="whitespace-pre-wrap text-sm leading-snug text-primary" />}
                     {comment.gif_url && (
                       <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-sunken">
                         <Image src={comment.gif_url} alt="GIF in the comment" fill sizes="576px" className="object-contain" unoptimized />

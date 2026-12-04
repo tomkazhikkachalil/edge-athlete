@@ -239,6 +239,8 @@ export const RATE_LIMITS = {
   // is no user to key on. A shared-NAT family claiming 10+ kids in an
   // hour hits it — accepted, retry next hour.
   'athlete-claim-peek': { max: 30, windowSeconds: 60, keyBy: 'ip' },
+  // Family console (330): opening a recruiting share card link, signed in or out.
+  'share-card': { max: 30, windowSeconds: 60, keyBy: 'ip' },
   'athlete-claim': { max: 10, windowSeconds: 3600, keyBy: 'ip' },
   'org-claim-peek': { max: 30, windowSeconds: 60, keyBy: 'ip' },
   'org-claim': { max: 10, windowSeconds: 3600, keyBy: 'user' },

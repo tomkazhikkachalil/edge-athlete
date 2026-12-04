@@ -98,6 +98,7 @@ export default function ManagersPanel({
   onControlsChanged?: () => void;
 }) {
   const { showError, showNotice } = useToast();
+  const [exporting, setExporting] = useState(false);
   const [data, setData] = useState<ManagersData | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -162,6 +163,28 @@ export default function ManagersPanel({
 
   if (!data) return null;
   const editable = data.isGuardian;
+  // 6c: the whole record as a spreadsheet file. Guardians only (the route).
+  const exportRecord = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/guardian/athletes/${athleteId}/record`, { method: 'POST' });
+      if (!res.ok) throw new Error('Could not export the record');
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'family-record.csv';
+      const href = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Could not export the record');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="mb-4 flex flex-col gap-3" data-family-managers="ready">
@@ -289,7 +312,14 @@ export default function ManagersPanel({
 
       {data.recent.length > 0 && (
         <div className={`${CARD} px-4 py-3`} data-family-recent="">
-          <Eyebrow>Recent</Eyebrow>
+          <div className="flex items-center justify-between gap-3">
+            <Eyebrow>Recent</Eyebrow>
+            {data.isGuardian && (
+              <button type="button" disabled={exporting} onClick={() => void exportRecord()} className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-fg disabled:opacity-50" data-family-export="">
+                {exporting ? 'Preparing…' : 'Export record'}
+              </button>
+            )}
+          </div>
           <ul className="mt-2 flex flex-col gap-1.5">
             {data.recent.map(r => (
               <li key={r.id} className="flex items-baseline justify-between gap-3 text-sm text-secondary">

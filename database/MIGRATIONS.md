@@ -1126,3 +1126,7 @@ New service-role-only table `athlete_locks` (one row while an athlete is locked,
 
 `athlete_family_settings` gains `live_watch`, `live_location` (both NULL = today's behaviour) and `emergency_info` (`never`). `group_posts` gains `family_live_watch`, `family_live_location`, `family_live_restore` (all NULL on every existing row) and the trigger `family_live_restore` (BEFORE UPDATE OF status, visibility), which only acts on a row that carries `family_live_restore`. New service-role-only table `event_takers`. Expected result on both databases: `329 APPLIED | 6 | true | true | false | 0 | 329`. Staging: applied Dec 4 (the trigger was widened to `visibility` by hand the same day; the file has it). **Production: not yet run (Tom, in the SQL editor, after 328, and BEFORE the Phase 6b code deploys).**
 
+## Family console, Phase 6c: the recruiting share card (migration 330, Dec 4 2026)
+
+New service-role-only table `athlete_share_cards` (an expiring, revocable link to a managed athlete's stats card; only the token's sha256 is stored). Nothing else in 6c touches the database. Expected result on both databases: `330 APPLIED | true | false | 0 | 330`. Staging: applied Dec 4. **Production: not yet run (Tom, in the SQL editor, after 329, and BEFORE the Phase 6c code deploys).**
+

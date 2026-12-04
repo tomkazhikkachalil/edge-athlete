@@ -17,6 +17,7 @@ import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab }
 import ControlsPanel from '@/components/family/ControlsPanel';
 import SafetyPanel from '@/components/family/SafetyPanel';
 import { RideLine, useRides } from '@/components/family/Rides';
+import ShareCardControls from '@/components/family/ShareCardControls';
 import ManagersPanel from '@/components/family/ManagersPanel';
 import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
 import { ageInYears } from '@/lib/family/controls';
@@ -1169,6 +1170,9 @@ export default function GuardianAthletePage() {
                       />
                     ))}
                   </div>
+                  {v2 && athlete.supervision_state === 'supervised' && (
+                    <ShareCardControls athleteId={athlete.id} firstName={athlete.first_name || 'your athlete'} />
+                  )}
                 </section>
                 </Fold>)}
 

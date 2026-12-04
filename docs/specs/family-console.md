@@ -207,6 +207,25 @@ Tom said go on 6b, Dec 4 2026 (SPEC 2.7 F3, F6, F8). Rules: `src/lib/family/live
 - "Who's taking them" skips all-day events. The 24 hour card costs several reads per managed athlete (the org / team merge): redesign builds only.
 - Emergency info needs a club registration with answers; an athlete with none is never listed.
 
+## Phase 6c: weekly recap, review hints, recruiting share card, record export (migration 330)
+
+Tom said go on 6c, Dec 4 2026 (SPEC 2.7 F4, F7, F9, F10). His decisions: hints read the caption only, with no AI; the export is a spreadsheet file (CSV) only. Rules: `src/lib/family/share-card.ts`, `hints.ts`, `record.ts` (pure). Server: `extras-server.ts`. Only the share card needs the database.
+
+**Weekly recap.** `GET /api/guardian/athletes/[id]/recap` (any manager). The last seven days of a managed athlete, from what is already recorded: activities (activities not marked "only me", completed workouts, completed golf rounds), new bests (one per exercise whose week beats the history, by `prs.ts`; plus one when an 18-hole round is lower than every earlier one), published posts, and a photo from the newest of those posts. A week with nothing makes no card. The card sits on the family home under This week; "Open" goes to the athlete's profile. Read only: nothing is published. There is no Share button (told to Tom: sharing a child's week outward is a decision for later).
+
+**Review hints.** `captionHints` matches the caption (or a held comment) against the athlete's own first and last name and school, and against the shape of a street address, a phone number and an email. Amber chip "Spotted: [thing]" with Show, which marks the words. Text only: no photo is read, nothing is sent anywhere, no AI. A hint never blocks and changes no decision. `pending-posts` now also returns the author's `school`.
+
+**Recruiting share card** (`athlete_share_cards`, 330). Guardians only: `GET / POST { days: 7 | 30 | 90 } / DELETE /api/guardian/athletes/[id]/share-card`. One link at a time: a new one ends the old one. The link is shown once, when made; only the sha256 of its token is stored. The page is `/athlete/card/[token]` (open while the launch gate is up), fed by `GET /api/share-card/[token]`: no account, rate limited by IP, never cached, `noindex`. The card: name, photo, sport, school, class year, height, and the headline numbers a visitor to the athlete's public Stats would see (golf: the last ten completed rounds). No id, no handle, no way to message, follow or open the profile. Unknown, expired, turned off, locked (Lock now) or no longer managed: one 404, and the page says "This link has ended". It is separate from Recruiting status, which stays what it was. Making and ending a link are lines in Recent.
+
+**Export record.** Managers screen, beside Recent, guardians only: `POST /api/guardian/athletes/[id]/record` returns a CSV (When, Area, Who, What), newest first: `consent_records` plus every `family_activity` row (approvals, control and manager changes, safety, schedule, emergency info views, share card links). Cells are escaped by `csvEscape` (a cell can never run as a formula). At most 5,000 rows, and the file says so past that. The export itself is a line in Recent. No PDF.
+
+**Known edges.**
+- The recap counts published posts only, and a new best needs earlier history to beat: a first lift or a first round is a baseline.
+- The card names the athlete in full: that is the point of it, and the guardian is told before making the link. It shows only public-Stats numbers, so a private athlete's card can have few or none (golf rounds always count).
+- A link survives Lock now (closed while locked, open again after) and ends for good at the handover.
+- Hints cannot see a jersey, a street sign or a house number in a photo; the SPEC's photo hints are not built.
+- Approvals made before Phase 5 (327) are not in the record: nothing wrote them down then.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.
