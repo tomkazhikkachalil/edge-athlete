@@ -24,6 +24,10 @@ export interface ConversationParticipant {
   /** First-contact hold (131): non-null on a supervised child's row while a
    *  guardian decision is pending — the SENDER reads this for the chip. */
   held_at?: string | null;
+  /** Co-chat (326): on a guardian's row, the athlete they sit in the chat for. */
+  seat_for?: string | null;
+  /** 328: a club-verified adult in a co-chat (the thread read only). */
+  club_verified?: boolean;
   profile: ParticipantProfile;
 }
 
@@ -99,6 +103,12 @@ export interface Conversation {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /** Co-chat (326): the managed athlete this chat with an adult is for. */
+  cochat_for?: string | null;
+  /** Co-chat: nobody can send until a guardian joins. */
+  paused_at?: string | null;
+  /** Co-chat: read-only for good (the athlete took over the account). */
+  closed_at?: string | null;
   participants: ConversationParticipant[];
   last_message: Message | null;
   unread_count: number;

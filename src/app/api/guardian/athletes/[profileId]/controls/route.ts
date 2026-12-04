@@ -1,0 +1,161 @@
+import { NextRequest, NextResponse } from 'next/server';
+import * as Sentry from '@/lib/observability/sentry-server';
+import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
+import { FEATURE_FLAGS } from '@/lib/features';
+import { isUuid } from '@/lib/uuid';
+import { reportRouteError } from '@/lib/observability/report';
+import {
+  CONTROL_ROWS,
+  PRESETS,
+  ageInYears,
+  isControlLevel,
+  isControlPreset,
+  levelAllowed,
+  suggestedPreset,
+  type ControlLevel,
+  type ControlRow,
+} from '@/lib/family/controls';
+import type { ControlsState } from '@/lib/family/controls-server';
+
+// Family console Controls (323, docs/specs/family-console.md Phase 2): how
+// involved the guardians are in an athlete's posts, comments, chats and
+// notifications.
+//
+// GET   any seat on the athlete (a view-only seat reads, never writes).
+// PATCH a full guardian only ('manage_privacy'), and only in a build with
+//       the redesign on: with it off nobody can save Controls, so every
+//       athlete stays on the defaults, which are today's behaviour. The
+//       gates that FOLLOW a saved level are not flag-gated (features.ts
+//       doctrine: a flag never gates a safety behaviour).
+
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+function available(): boolean {
+  return FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+}
+
+async function payload(state: ControlsState, visibilityHeld = false) {
+  const admin = getSupabaseAdmin();
+  let updatedByName: string | null = null;
+  if (state.updatedBy) {
+    const { data } = await admin.from('profiles').select('first_name, display_name, full_name').eq('id', state.updatedBy).maybeSingle();
+    updatedByName = data?.first_name || data?.display_name || data?.full_name || null;
+  }
+  return {
+    controls: state.controls,
+    preset: state.preset,
+    suggested: suggestedPreset(ageInYears(state.dob, new Date())),
+    saved: state.saved,
+    updatedAt: state.updatedAt,
+    updatedByName,
+    visibility: state.visibility,
+    messagingPermission: state.messagingPermission,
+    visibilityHeld,
+  };
+}
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ profileId: string }> }
+) {
+  try {
+    const { profileId } = await params;
+    if (!available() || !isUuid(profileId)) {
+      return NextResponse.json({ error: 'Not available' }, { status: 404 });
+    }
+    await requireProfileRole(request, profileId, 'read');
+    const { readControlsState } = await import('@/lib/family/controls-server');
+    const state = await readControlsState(getSupabaseAdmin(), profileId);
+    if (!state || !state.supervised) {
+      return NextResponse.json({ error: 'Only supervised athlete profiles have Controls.' }, { status: 409, headers: NO_STORE });
+    }
+    return NextResponse.json(await payload(state), { headers: NO_STORE });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    reportRouteError('[GUARDIAN] controls read error:', error);
+    Sentry.captureException(error, { tags: { area: 'guardian-controls' } });
+    return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ profileId: string }> }
+) {
+  try {
+    const { profileId } = await params;
+    if (!available() || !isUuid(profileId)) {
+      return NextResponse.json({ error: 'Not available' }, { status: 404 });
+    }
+    const { user: actor } = await requireProfileRole(request, profileId, 'manage_privacy');
+
+    const body = (await request.json().catch(() => ({}))) as { rows?: unknown; preset?: unknown };
+    const rows: Partial<Record<ControlRow, ControlLevel>> = {};
+    if (body.rows !== undefined) {
+      if (!body.rows || typeof body.rows !== 'object' || Array.isArray(body.rows)) {
+        return NextResponse.json({ error: 'Invalid rows' }, { status: 400 });
+      }
+      for (const [key, value] of Object.entries(body.rows as Record<string, unknown>)) {
+        const row = CONTROL_ROWS.find(r => r === key);
+        if (!row || !isControlLevel(value) || !levelAllowed(row, value)) {
+          return NextResponse.json({ error: 'Invalid control level' }, { status: 400 });
+        }
+        rows[row] = value;
+      }
+    }
+    if (body.preset !== undefined && !isControlPreset(body.preset)) {
+      return NextResponse.json({ error: 'Invalid preset' }, { status: 400 });
+    }
+    const preset = isControlPreset(body.preset) ? body.preset : undefined;
+    if (!preset && Object.keys(rows).length === 0) {
+      return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+    }
+    // Lock now (328): a lock holds the settings it will put back. Controls
+    // wait until the account is unlocked.
+    if (await (await import('@/lib/family/safety-server')).isLocked(getSupabaseAdmin(), profileId)) {
+      return NextResponse.json({ error: 'This account is locked. Unlock it to change Controls.', code: 'account_locked' }, { status: 409, headers: NO_STORE });
+    }
+
+    const { applyControls, readControlsState } = await import('@/lib/family/controls-server');
+    // Co-managers (327): with "both must agree" on and a second guardian,
+    // a change that loosens any row waits for the other guardian. Nothing
+    // is saved now, tightening included: the change is one decision.
+    {
+      const admin = getSupabaseAdmin();
+      const { readLoosenNeedsBoth, guardianCount, requestAgreement } = await import('@/lib/family/managers-server');
+      if (await readLoosenNeedsBoth(admin, profileId)) {
+        const before = await readControlsState(admin, profileId);
+        if (before?.supervised) {
+          const { loosenedRows, needsAgreement } = await import('@/lib/family/managers');
+          const next = { ...before.controls, ...(preset ? PRESETS[preset].controls : {}), ...rows };
+          const loosened = loosenedRows(before.controls, next);
+          if (needsAgreement({ switchOn: true, guardianCount: await guardianCount(admin, profileId), loosened: loosened.length })) {
+            const agreement = await requestAgreement(admin, actor.id, profileId, { rows, preset }, loosened);
+            if (!agreement) {
+              return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500 });
+            }
+            return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id, loosened, ...(await payload(before, false)) }, { headers: NO_STORE });
+          }
+        }
+      }
+    }
+    const result = await applyControls(getSupabaseAdmin(), actor.id, profileId, { rows, preset });
+    if (!result.ok) {
+      if (result.reason === 'not_supervised') {
+        return NextResponse.json({
+          error: 'Only supervised athlete profiles can be managed here. Transferred accounts belong to their owner.',
+        }, { status: 409 });
+      }
+      if (result.reason === 'invalid') {
+        return NextResponse.json({ error: 'Invalid control level' }, { status: 400 });
+      }
+      return NextResponse.json({ error: 'Could not save the change. Please try again.' }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, ...(await payload(result.state, result.visibilityHeld)) }, { headers: NO_STORE });
+  } catch (error) {
+    if (error instanceof Response) return error;
+    reportRouteError('[GUARDIAN] controls patch error:', error);
+    Sentry.captureException(error, { tags: { area: 'guardian-controls' } });
+    return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
+  }
+}

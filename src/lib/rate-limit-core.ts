@@ -163,6 +163,8 @@ export const RATE_LIMITS = {
   'guardian-block': { max: 20, windowSeconds: 86400, keyBy: 'user' },
   // Apply-to-all household defaults: idempotent bulk write, rare by nature.
   'guardian-household-apply': { max: 10, windowSeconds: 86400, keyBy: 'user' },
+  // Family console Controls (323): an athlete's Ask rings every guardian.
+  'control-ask': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   'co-guardian-invite': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   'credentials-set': { max: 10, windowSeconds: 3600, keyBy: 'user' },
   'invite-claim': { max: 10, windowSeconds: 3600, keyBy: 'user' },
@@ -237,6 +239,8 @@ export const RATE_LIMITS = {
   // is no user to key on. A shared-NAT family claiming 10+ kids in an
   // hour hits it — accepted, retry next hour.
   'athlete-claim-peek': { max: 30, windowSeconds: 60, keyBy: 'ip' },
+  // Family console (330): opening a recruiting share card link, signed in or out.
+  'share-card': { max: 30, windowSeconds: 60, keyBy: 'ip' },
   'athlete-claim': { max: 10, windowSeconds: 3600, keyBy: 'ip' },
   'org-claim-peek': { max: 30, windowSeconds: 60, keyBy: 'ip' },
   'org-claim': { max: 10, windowSeconds: 3600, keyBy: 'user' },

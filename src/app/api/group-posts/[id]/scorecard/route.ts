@@ -4,6 +4,8 @@ import { UUID_RE } from '@/lib/uuid';
 import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { GROUP_SCORECARD_SELECT, transformGroupPostToScorecard } from '@/lib/golf/scorecard-transform';
 import { canViewSharedRound } from '@/lib/golf/round-access';
+import { isRoundLive } from '@/lib/golf/round-status';
+import { stripScorecardLocation } from '@/lib/family/live';
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
@@ -61,7 +63,14 @@ export async function GET(
     // Denied and missing are indistinguishable on purpose — a 404 must not
     // confirm the round exists (same semantics as GET /api/posts).
     const participants = Array.isArray(data.participants) ? data.participants : [];
-    const allowed = canViewSharedRound({
+    const creatorId = (data as { creator_id?: string }).creator_id ?? null;
+    const inRound = !!viewerId && (viewerId === creatorId || participants.some((p: { profile_id?: string }) => p.profile_id === viewerId));
+    // Family console (329): a managed athlete's round may carry their
+    // guardians' choice. Asked only for someone who is not playing in it.
+    const family = inRound
+      ? { stamped: false, watchAllowed: false, hideLocation: false }
+      : await (await import('@/lib/family/safety-server')).familyRoundView(getSupabaseAdmin(), { roundId: id, viewerId, live: isRoundLive(data as { status?: string | null; date?: string | null }) });
+    const allowed = family.watchAllowed || canViewSharedRound({
       viewerId,
       creatorId: (data as { creator_id?: string }).creator_id ?? null,
       visibility: (data as { visibility?: string }).visibility ?? null,
@@ -73,7 +82,8 @@ export async function GET(
       return NextResponse.json({ error: 'Round not found' }, { status: 404 });
     }
 
-    const scorecard = transformGroupPostToScorecard(data);
+    const whole = transformGroupPostToScorecard(data);
+    const scorecard = whole && family.hideLocation ? stripScorecardLocation(whole) : whole;
     if (!scorecard) {
       // Not a golf round, or its scorecard row never got created.
       return NextResponse.json({ error: 'Round not found' }, { status: 404 });

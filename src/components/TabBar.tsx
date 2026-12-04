@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { activeNavPath } from '@/lib/nav-active';
 import { showsTabBar, TAB_BAR_LINKS } from '@/lib/tab-bar';
 import FaIcon from '@/components/FaIcon';
+import NeedsBadge from '@/components/family/NeedsBadge';
 
 /**
  * The phone tab bar (Events program, phase 2b, B4): five places, fixed to
@@ -69,6 +70,9 @@ export default function TabBar() {
                   {link.key === 'live' && liveCount > 0 && (
                     <span className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-red-600 ea-live-dot" aria-hidden="true" data-tab-live-dot="" />
                   )}
+                  {/* Family console redesign: inert unless the flag is on
+                      and this account is a guardian with items waiting. */}
+                  {link.key === 'profile' && <NeedsBadge className="-top-1.5 -right-3" />}
                 </span>
                 {link.label}
               </Link>

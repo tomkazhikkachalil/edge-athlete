@@ -261,6 +261,23 @@ export async function executeTransfer(
         .update({ supervision_state: 'self' })
         .eq('id', transfer.profile_id);
       if (stateError) throw new Error(`finalize supervision_state: ${stateError.message}`);
+      // Co-chat (326): the guardians leave every chat they sat in for this
+      // athlete, co-chats become read-only history, nothing stays hidden.
+      // Best-effort: the account is already the athlete's.
+      try {
+        const { endCoChatsAtHandover } = await import('./family/cochat-server');
+        await endCoChatsAtHandover(admin, transfer.profile_id);
+      } catch (e) {
+        console.error('[transfers] co-chat close failed (continuing):', e);
+      }
+      // Family console: a lock lifts, and Controls, quiet hours, share card
+      // links and the family's settings end with the guardians' seats.
+      try {
+        const { endFamilyAtHandover } = await import('./family/handover-server');
+        await endFamilyAtHandover(admin, transfer.profile_id);
+      } catch (e) {
+        console.error('[transfers] family settings close failed (continuing):', e);
+      }
       // Digest routing ends with supervision: the guardian opted the child's
       // digest ON at creation (they were the recipient); the new adult owner
       // starts at the platform default (opt-in, false) — best-effort.

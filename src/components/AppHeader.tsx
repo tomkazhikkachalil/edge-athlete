@@ -15,6 +15,8 @@ import NotificationBell from '@/components/NotificationBell';
 import MessagesBell from '@/components/messages/MessagesBell';
 import HeaderSearch from '@/components/HeaderSearch';
 import { FEATURE_FLAGS } from '@/lib/features';
+import FamilyMenuCard from '@/components/family/FamilyMenuCard';
+import NeedsBadge from '@/components/family/NeedsBadge';
 import { useLiveNow } from '@/hooks/useLiveNow';
 import { useDrafts } from '@/hooks/useDrafts';
 import { useStartWorkout } from '@/hooks/useStartWorkout';
@@ -572,7 +574,7 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                 <button
                   onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
                   data-profile-menu-trigger=""
-                  className="flex items-center gap-2 hover:bg-surface-sunken rounded-lg p-1.5 transition-colors"
+                  className="relative flex items-center gap-2 hover:bg-surface-sunken rounded-lg p-1.5 transition-colors"
                   aria-label="Account menu"
                   aria-expanded={isProfileDropdownOpen}
                 >
@@ -585,6 +587,9 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                     )}
                   />
                   <FaIcon icon={faChevronDown} className={`text-xs text-muted transition-transform ${isProfileDropdownOpen ? 'rotate-180' : ''}`} />
+                  {/* Family console redesign: inert unless the flag is on
+                      and this account is a guardian with items waiting. */}
+                  <NeedsBadge className="top-0 left-6" />
                 </button>
 
                 {/* Dropdown Menu */}
@@ -616,15 +621,20 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                         </div>
                       </button>
 
+                      {/* Family console redesign (screen 0): renders nothing
+                          unless the flag is on and this is a guardian. */}
+                      <FamilyMenuCard onNavigate={() => setIsProfileDropdownOpen(false)} className="mx-2 my-2" />
+
                       {/* Guardian-profiles: in-session switching to managed
                           athletes. Authorization is the profile_access row,
                           re-checked server-side on every write. */}
                       {FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && (
                         <div className="py-1 border-b border-border-subtle">
-                          <p className="px-4 pt-1 pb-0.5 text-[10px] font-semibold text-faint uppercase tracking-wide">
+                          {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (<p className="px-4 pt-1 pb-0.5 text-[10px] font-semibold text-faint uppercase tracking-wide">
                             Your athletes
-                          </p>
-                          {managedProfiles.map(mp => (
+                          </p>)}
+                          {/* Family console v2 (Phase 3): no "Post as" switch. A guardian posts WITH an athlete from the console. */}
+{(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? [] : managedProfiles).map(mp => (
                             <button
                               key={mp.id}
                               onClick={() => {
@@ -647,7 +657,7 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                               Round J: parents keep the door even with an
                               empty roster (a "Skip for now" on add-athlete
                               used to strand them with no way back). */}
-                          {(managedProfiles.length > 0 || profile?.user_type === 'parent') && (
+                          {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (managedProfiles.length > 0 || profile?.user_type === 'parent') && (
                             <button
                               onClick={() => {
                                 router.push('/app/guardian');
@@ -864,11 +874,12 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
               {/* Mobile Menu Button */}
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="ea-icon-btn inline-flex items-center justify-center shrink-0 lg:hidden"
+                className="ea-icon-btn relative inline-flex items-center justify-center shrink-0 lg:hidden"
                 aria-label="Toggle mobile menu"
                 aria-expanded={isMobileMenuOpen}
               >
                 <FaIcon icon={isMobileMenuOpen ? faXmark : faBars} className="text-xl" />
+                {!isMobileMenuOpen && <NeedsBadge className="top-0.5 right-0.5" />}
               </button>
             </div>
           </div>
@@ -959,6 +970,9 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
               that device could not sign out. `min-h-0` is required for a flex
               child to shrink below its content height and actually scroll. */}
           <nav className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
+            {/* Family console redesign (screen 0): renders nothing unless
+                the flag is on and this is a guardian. */}
+            <FamilyMenuCard onNavigate={() => setIsMobileMenuOpen(false)} />
             {navLinks.map((link) => (
               <button
                 key={link.path}
@@ -987,10 +1001,11 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                 breakpoint silently removes features. */}
             {FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && (
               <div className="pt-2 mt-2 border-t border-border">
-                <p className="px-4 pb-1 text-[10px] font-semibold text-faint uppercase tracking-wide">
+                {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (<p className="px-4 pb-1 text-[10px] font-semibold text-faint uppercase tracking-wide">
                   Your athletes
-                </p>
-                {managedProfiles.map(mp => (
+                </p>)}
+                {/* Family console v2 (Phase 3): no "Post as" switch. A guardian posts WITH an athlete from the console. */}
+{(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? [] : managedProfiles).map(mp => (
                   <button
                     key={mp.id}
                     onClick={() => {
@@ -1011,7 +1026,7 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                 {/* One door to the management surface — approvals and
                     transfers live inside the console now. Round J: parents
                     keep the door even with an empty roster. */}
-                {(managedProfiles.length > 0 || profile?.user_type === 'parent') && (
+                {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (managedProfiles.length > 0 || profile?.user_type === 'parent') && (
                   <button
                     onClick={() => {
                       router.push('/app/guardian');

@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
+import FamilyHome from '@/components/family/FamilyHome';
 import { formatDisplayName, getInitials, formatAge } from '@/lib/formatters';
 import { transferStateChip } from '@/lib/transfer-ui';
 import { parkPurgeDate } from '@/lib/account-park';
@@ -20,7 +21,12 @@ import {
   visibilityChip,
   type Chip,
 } from '@/lib/guardian-rollup';
-import { AGING_BADGE_MS, type QueueItem } from '@/lib/guardian-queue';
+import { AGING_BADGE_MS, type QueueItem as AnyQueueItem } from '@/lib/guardian-queue';
+
+// This (pre-redesign) console never shows a Controls ask: one can only be
+// created with the redesign on, where FamilyHome answers it. Typed out here
+// so every switch below stays exhaustive over the kinds this page draws.
+type QueueItem = Exclude<AnyQueueItem, { kind: 'control_ask' | 'copost_waiting' | 'cochat_request' | 'control_agreement' | 'club_coach' | 'ride_needed' | 'athlete_live' }>;
 import { signalCopy } from '@/lib/risk-signals';
 import GuardianWeekStrip from '@/components/calendar/GuardianWeekStrip';
 import { useFamilyWeek } from '@/lib/calendar/use-family-week';
@@ -175,7 +181,7 @@ function ChipPill({ chip }: { chip: Chip }) {
   );
 }
 
-export default function FamilyConsolePage() {
+function LegacyFamilyConsolePage() {
   const router = useRouter();
   const { user, loading, initialAuthCheckComplete, managedProfiles, activeProfile, setActiveProfile } = useAuth();
   const [state, setState] = useState<'loading' | 'ready'>('loading');
@@ -259,7 +265,7 @@ export default function FamilyConsolePage() {
         setAthletes(data.athletes ?? []);
         setReadOnly(data.readOnly === true);
         if (queueRes.ok) {
-          setQueueItems(queueData.items ?? []);
+          setQueueItems(((queueData.items ?? []) as AnyQueueItem[]).filter((i): i is QueueItem => i.kind !== 'control_ask' && i.kind !== 'copost_waiting' && i.kind !== 'cochat_request' && i.kind !== 'control_agreement' && i.kind !== 'club_coach' && i.kind !== 'ride_needed' && i.kind !== 'athlete_live'));
           setQueueError('');
         } else {
           setQueueError(queueData.error || 'Could not load the action queue');
@@ -923,4 +929,11 @@ export default function FamilyConsolePage() {
       />
     </div>
   );
+}
+
+// Family console redesign (docs/specs/family-console.md): with the flag on,
+// the redesigned home replaces this page at the same URL. Flag off = the
+// page above, untouched.
+export default function FamilyConsolePage() {
+  return FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? <FamilyHome /> : <LegacyFamilyConsolePage />;
 }

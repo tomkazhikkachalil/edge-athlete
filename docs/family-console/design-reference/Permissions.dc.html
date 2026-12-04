@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Permissions, parent view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.lamp{width:8px;height:8px;border-radius:50%;display:inline-block}
+</style>
+</helmet>
+<div style="width:390px;height:1380px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:16px">
+<a href="Child.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="display:flex;flex-direction:column;flex-grow:1"><span class="eng">Theo · 14</span><h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700">Controls</h1></div>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#a39fb4;border:1px solid #2e2a3c;border-radius:10px;padding:6px 10px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>Theo sees this</span>
+</div>
+
+<div style="margin:0 16px;padding:14px 12px 12px;border-radius:22px;background:#121018;border:1px solid rgba(139,92,246,.35);display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px"><span class="eng">Quick set</span><span style="font-size:12px;color:#a39fb4">{{presetHint}}</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+<button onClick="{{p.pick}}" aria-pressed="{{p.on}}" style="{{p.style}}">{{p.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display:flex;align-items:baseline;justify-content:space-between;padding:22px 20px 0"><span class="eng" style="color:#f1eff8">You and Theo</span><span style="font-size:12px;color:#a39fb4">How involved you are</span></div>
+<div style="display:flex;gap:14px;justify-content:center;padding:12px 16px 4px;font-size:12px;color:#a39fb4">
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#8b5cf6"></span>Together</span>
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#38bdf8"></span>Heads up</span>
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#34d399"></span>Their own</span>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;padding:10px 16px 0">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="padding:12px;border-radius:16px;background:#16141d;border:1px solid rgba(139,92,246,.22);display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 2px"><span style="font-size:15px;font-weight:600">{{r.label}}</span><span style="font-size:12px;color:#a39fb4;text-align:right">{{r.desc}}</span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:3px;border-radius:12px;background:#0d0c12;border:1px solid #2e2a3c">
+<sc-for list="{{r.opts}}" as="o" hint-placeholder-count="3">
+<button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px;padding:24px 16px 0">
+<div style="display:flex;align-items:baseline;justify-content:space-between;padding:0 4px 4px"><span class="eng" style="color:#f1eff8">Everyone else</span><span style="font-size:12px;color:#a39fb4">Who can reach Theo</span></div>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Who can find Theo</span><span style="font-weight:600;color:#c4b2ff">Approved fans</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Who can message</span><span style="font-weight:600;color:#c4b2ff">Mutual fans</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Who can tag</span><span style="font-weight:600;color:#c4b2ff">Fans only</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Blocked</span><span style="font-weight:600;color:#a39fb4">0</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Club verified adults</span><span style="font-weight:600;color:#c4b2ff">Pre-approved</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<div style="display:flex;align-items:baseline;justify-content:space-between;padding:18px 4px 4px"><span class="eng" style="color:#f1eff8">Live and time</span><span style="font-size:12px;color:#a39fb4">When and how Theo is seen</span></div>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="width:8px;height:8px;border-radius:50%;background:#f05252;box-shadow:0 0 6px #f05252"></span><span style="flex-grow:1">Who can watch live</span><span style="font-weight:600;color:#c4b2ff">Fans only</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><span style="flex-grow:1">Live location</span><span style="font-weight:600;color:#c4b2ff">After the round</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);color:#f1eff8;font-size:15px;text-align:left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c4b2ff" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"></path></svg><span style="flex-grow:1">Quiet hours</span><span style="font-weight:600;color:#c4b2ff">9 pm to 7 am</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1380}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { v: [1,1,1,0,1] }; }
+  renderVals() {
+    const v = this.state.v;
+    const C = ['#8b5cf6','#38bdf8','#34d399'], L = ['Together','Heads up','Their own'];
+    const R = [
+      ['Posts', ['You approve each one','Posts, you get a heads up','All theirs']],
+      ['Comments', ['You approve each one','Posts, you get a heads up','All theirs']],
+      ['Chats with kids', ['You OK each new contact','You see who and how often','Private']],
+      ['Chats with adults', ['You are in every chat','You see who','Private']],
+      ['Notifications', ['You get them all','You get safety alerts','Only theirs']]
+    ];
+    const P = [['Close',[0,0,0,0,0]],['Growing',[1,1,1,0,1]],['Ready',[2,2,2,1,2]]];
+    const match = P.findIndex(p => p[1].join() === v.join());
+    const presets = P.map(([label, vals], i) => ({ label, on: match === i, pick: () => this.setState({ v: vals.slice() }),
+      style: "height:46px;border-radius:12px;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;" + (match === i ? 'background:#2a2340;border:1px solid #8b5cf6;color:#f1eff8;box-shadow:0 0 12px rgba(139,92,246,.35)' : 'background:#16141d;border:1px solid #2e2a3c;color:#7d7891') }));
+    const rows = R.map(([label, d], ri) => ({ label, desc: d[v[ri]],
+      opts: L.map((ol, oi) => ({ label: ol, on: v[ri] === oi,
+        pick: () => { const n = v.slice(); n[ri] = oi; this.setState({ v: n }); },
+        style: 'height:36px;border-radius:9px;font-size:12px;font-weight:600;' + (v[ri] === oi ? 'background:#1d1a27;border:1px solid ' + C[oi] + ';color:' + C[oi] : 'background:transparent;border:1px solid transparent;color:#7d7891') })) }));
+    return { presets, rows, presetHint: match === -1 ? 'Custom' : 'Suggested for 14: Growing' };
+  }
+}
+</script>
+</body>
+</html>

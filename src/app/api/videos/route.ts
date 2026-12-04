@@ -137,6 +137,10 @@ export async function POST(request: NextRequest) {
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const input = parsed.value;
     const admin = getSupabaseAdmin();
+    // Lock now (328): a locked athlete adds no video and starts no broadcast.
+    if (await (await import('@/lib/family/safety-server')).isLocked(admin, user.id)) {
+      return NextResponse.json({ error: 'A guardian has locked this account. Ask them to unlock it.', code: 'account_locked' }, { status: 403 });
+    }
 
     let owner: { profileId: string } | { orgId: string };
     let channelOwner: ConnectionOwner;

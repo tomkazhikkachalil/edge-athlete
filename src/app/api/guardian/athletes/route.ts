@@ -133,12 +133,51 @@ export async function GET(request: NextRequest) {
       if (r.action === 'granted' && r.policy_version && !signedVersion.has(r.profile_id)) signedVersion.set(r.profile_id, r.policy_version);
     }
 
+    // Family console Controls (323): the preset name each plate shows.
+    // Informational: a failed read leaves it out, never fails the roster.
+    const controlsPreset = new Map<string, string | null>();
+    try {
+      const { data: controlRows } = await admin
+        .from('athlete_controls')
+        .select('profile_id, posts, comments, chats_kids, chats_adults, notifications')
+        .in('profile_id', ids);
+      const { presetOf, resolveControls } = await import('@/lib/family/controls');
+      const savedById = new Map((controlRows ?? []).map(r => [r.profile_id as string, r]));
+      for (const a of athletes) {
+        const row = a as unknown as { id: string; comment_moderation: string | null; visibility: string | null; messaging_permission: string | null };
+        controlsPreset.set(row.id, presetOf(resolveControls(savedById.get(row.id) ?? null, row.comment_moderation), row.visibility, row.messaging_permission));
+      }
+    } catch (e) {
+      console.error('[GUARDIAN] controls preset read failed:', e);
+    }
+
+    // Co-managers (327): what the caller is for each athlete (redesign
+    // only; a failed read leaves it out, never fails the roster).
+    const myAccess = new Map<string, { role: string; abilities: string[]; label: string | null; alerts: string }>();
+    if (FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2) {
+      try {
+        const { data: mine } = await admin
+          .from('profile_access')
+          .select('profile_id, role, can_schedule, can_approvals, can_chats, label, alerts')
+          .eq('user_id', user.id)
+          .in('profile_id', ids);
+        const { abilitiesOf } = await import('@/lib/family/managers');
+        for (const r of mine ?? []) {
+          myAccess.set(r.profile_id as string, { role: r.role as string, abilities: abilitiesOf(r), label: (r.label as string | null) ?? null, alerts: (r.alerts as string) ?? 'all' });
+        }
+      } catch (e) {
+        console.error('[GUARDIAN] my access read failed:', e);
+      }
+    }
+
     return NextResponse.json({
       policy,
       readOnly,
       athletes: athletes.map((a, i) => ({
         ...a,
+        ...(myAccess.has(a.id) ? { myAccess: myAccess.get(a.id) } : {}),
         ...summaries[a.id],
+        ...(controlsPreset.has(a.id) ? { controlsPreset: controlsPreset.get(a.id) ?? 'custom' } : {}),
         consentVersion: signedVersion.get(a.id) ?? null,
         statsCard: statsCards[i],
         deviations: deviationFields(

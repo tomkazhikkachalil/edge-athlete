@@ -40,6 +40,8 @@ import {
 } from '@/lib/formatters';
 import { getHandle } from '@/lib/profile-display';
 import FaIcon from '@/components/FaIcon';
+import FamilyMenuCard from '@/components/family/FamilyMenuCard';
+import ManagedWithStrip from '@/components/family/ManagedWithStrip';
 import { faBuilding } from '@/lib/icons/fa/building';
 import { faPlus } from '@/lib/icons/fa/plus';
 
@@ -334,6 +336,13 @@ export default function AthleteProfilePage() {
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-8">
+        {/* Family console redesign (screen 0), phones and tablets: the
+            Profile tab's badge leads here. Renders nothing unless the flag
+            is on and this account is a guardian. */}
+        <FamilyMenuCard className="lg:hidden mb-4" />
+        {/* Phase 3 (screen 12): a managed athlete sees who manages the
+            account with them. Renders nothing for anyone else. */}
+        <ManagedWithStrip className="mb-4" />
         {/* Profile Header Section */}
         <div className="bg-surface rounded-lg shadow-sm border border-border overflow-hidden mb-6 sm:mb-8">
           {/* Cover photo (3:1, cropped in the media editor; gradient until set)

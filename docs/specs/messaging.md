@@ -29,3 +29,17 @@ Hole 3 of `docs/SCALE_AUDIT.md`: `MessagesProvider` held ONE Realtime channel pe
 - **A channel budget:** a signed-in page holds at most 3 Realtime channels — the notifications channel, the open thread's channel, and presence while the dock is in use (a live round adds its two).
 - **Presence joins only while the dock is in use** — `ChatDock.tsx`: `presenceWanted = enabled && !suppressed && ((open && !hidden) || hasWindows)`; a null user id to `usePresence` leaves the channel (untrack is implicit in leaving) and clears the set. The dots and the Active now row show nobody while the dock is closed and re-sync on open (presence `sync` fires on join). Phones never mount the dock; the full Messages page (a suppressed route) shows no dots.
 - **Pinned by:** `src/lib/__tests__/realtime-subscriptions.test.ts` (the provider has no `.channel(`, no Supabase import, the bell filter and the effect's deps; the dock's `presenceWanted` line and the hook's null guard); `e2e/chat-dock.spec.ts` "a message to a closed thread bumps the dock list and badge live" (the panel open, the thread closed, B's API message appears in the list within 20 s — no reload, no poll); `direct-message`, `messaging-notifications`, `notifications-clear`, `messages-mobile` unchanged.
+
+## The chat tables are written by the server only (migration 325, Dec 4 2026)
+
+`conversations`, `conversation_participants` and `messages` take no write from a browser: 325 dropped the four baseline write policies and revoked INSERT / UPDATE / DELETE from `anon` and `authenticated`. Every write goes through a route with the service role, because the route is where blocks, who-can-message, a guardian's hold, a frozen thread and rate limits are checked. Reading is unchanged (the three SELECT policies, and realtime through them). A new chat feature adds a route, never a policy. Pinned by `src/lib/__tests__/chat-tables-server-only.test.ts`.
+
+## Co-chat (migration 326, Dec 4 2026)
+
+Rules: `docs/specs/family-console.md`, "Phase 4". What messaging code must know:
+
+- A conversation with `cochat_for` set is type `group` but is a three-way chat (adult, athlete, guardians). Name it with `coChatHeader`, never `conversation.name`. `conversationIdentity` already does.
+- `paused_at` / `closed_at` refuse sends (403, `code: cochat_paused | cochat_closed`); reading stays open. `sendRefusal` in `src/lib/family/cochat.ts` is the one rule; the composer is disabled by it.
+- `conversation_participants.seat_for` marks a guardian's seat. An admin cannot remove it; nobody is added to a co-chat; a co-chat is not renamed.
+- `get_conversation_list` (re-declared in 326) and `GET /api/messages/[id]` return `cochat_for`, `paused_at`, `closed_at` and each participant's `seat_for`.
+- Only `src/lib/family/cochat-server.ts` writes these four columns.

@@ -96,9 +96,11 @@ export async function POST(
       }
       // Viewer cap is route-layer by design — 048's cap trigger counts only
       // role='guardian' (deliberate, see migration 138).
-      if (grantRole === 'viewer' && rows.filter(g => g.role === 'viewer').length >= 2) {
+      // Co-managers (327): four helpers with the redesign on; two as before.
+      const helperCap = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? 4 : 2;
+      if (grantRole === 'viewer' && rows.filter(g => g.role === 'viewer').length >= helperCap) {
         return NextResponse.json(
-          { error: 'This athlete already has two view-only members.' },
+          { error: helperCap === 2 ? 'This athlete already has two view-only members.' : 'This athlete already has four helpers.' },
           { status: 409 }
         );
       }
@@ -133,6 +135,19 @@ export async function POST(
             new_role: 'viewer',
             actor_id: consumed.created_by ?? user.id,
           });
+          // Co-managers (327): the abilities and role word the guardian
+          // chose on the invite. Best-effort: without them the seat is
+          // view-only, which is the safe side.
+          const { data: grant } = await admin.from('guardian_invites').select('grant_label, grant_abilities').eq('id', consumed.id).maybeSingle();
+          const granted = Array.isArray(grant?.grant_abilities) ? (grant.grant_abilities as string[]) : [];
+          if (granted.length > 0 || grant?.grant_label) {
+            await admin.from('profile_access').update({
+              can_schedule: granted.includes('schedule'),
+              can_approvals: granted.includes('approvals'),
+              can_chats: granted.includes('chats'),
+              label: grant?.grant_label ?? null,
+            }).eq('user_id', user.id).eq('profile_id', childId).eq('role', 'viewer');
+          }
         }
       }
       if (grantError) {
@@ -146,6 +161,12 @@ export async function POST(
           extra: { childId, grantRole },
         });
         return NextResponse.json({ error: 'Could not grant access. Please try again.' }, { status: 500 });
+      }
+      // Co-managers (327): on the shared record.
+      {
+        const { recordFamilyActivity } = await import('@/lib/family/managers-server');
+        const { data: me } = await admin.from('profiles').select('first_name, full_name').eq('id', user.id).maybeSingle();
+        await recordFamilyActivity(admin, childId, user.id, 'manager_added', { name: me?.first_name || me?.full_name || 'Someone', role: grantRole });
       }
       // Tell the EXISTING guardian(s) someone joined (best-effort; the new
       // member is excluded — they just did it). Viewers are never safety

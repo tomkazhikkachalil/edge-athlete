@@ -26,13 +26,14 @@ const GATE_RE =
   // requireModerator (Support & Reporting, Spec 1) wraps requireAuth + the platform role (owner | moderator) with an intent.
   // requireActiveWriter (Support & Reporting, Spec 2) wraps requireAuth + the moderation write gate.
   // readAdminSession (the admin console's own door, Oct 19 2026) is the console cookie's verified read — /api/admin/me answers from it alone.
-  /\b(requireAuth|requireActiveWriter|getServerAuth|requireAdmin|requireModerator|readAdminSession|requireProfileRole|requireGuardianAccount|resolveActingProfile|getProfileRole|mayManagePostMedia|requireScout|openMatchWrite|CRON_SECRET|auth\.getUser)\b/;
+  // requireProfileRoleOrAbility (Family console, Phase 5) wraps requireAuth + the profile role matrix, widened to a helper's ability.
+  /\b(requireAuth|requireActiveWriter|getServerAuth|requireAdmin|requireModerator|readAdminSession|requireProfileRole|requireProfileRoleOrAbility|requireGuardianAccount|resolveActingProfile|getProfileRole|mayManagePostMedia|requireScout|openMatchWrite|CRON_SECRET|auth\.getUser)\b/;
 
 /** Gates that scope access to a PROFILE (not just "some session exists").
  *  requireAdmin qualifies: admin surfaces act cross-profile by design. */
 const PROFILE_GATE_RE =
   // resolveActivityAccess (activities/read-server.ts) is Training's one gate: getProfileRole + canViewProfile + blocks + departed.
-  /\b(requireProfileRole|resolveActingProfile|getProfileRole|mayManagePostMedia|canViewProfile|resolveActivityAccess|requireAdmin|requireModerator)\b/;
+  /\b(requireProfileRole|requireProfileRoleOrAbility|resolveActingProfile|getProfileRole|mayManagePostMedia|canViewProfile|resolveActivityAccess|requireAdmin|requireModerator)\b/;
 
 /**
  * Routes that are deliberately public — no cookie auth at all. Each entry
@@ -43,6 +44,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'live-now':
     'performance program Phase 2 (Nov 2026): the Live Now strip\'s ONE read — it calls the golf, sport-events and videos live-now GET handlers in-process with the same request, so their gates (requireAuth on the rounds, getServerAuth + the sport-event-view limiter on the events, getServerAuth on the broadcasts) run exactly as before; this file adds no rule and reads no table (open-path-cache.test.ts pins that)',
   health: 'liveness probe; returns no user data',
+  'share-card/[token]':
+    'Family console Phase 6c (330): the card behind a share link a guardian made. The 32-byte token is the key (only its sha256 is stored); unknown, expired, turned off, locked or no longer managed answers one 404; IP rate-limited (share-card); the payload carries no id, no handle and nothing to message with',
   'csp-report': 'browser-sent CSP violation sink; write-only, rate-limited',
   'posts/views': 'impact beacon (252, Oct 4 2026): a view / play signal signed in or out — answers 204 whatever happens (limited, bot, Sec-GPC / DNT, no salt, junk); the server decides whose view it was from a hashed daily mark and keeps only published posts the viewer may see and did not write; nothing about who is stored',
   signup: 'account creation IS the anonymous entry point; DOB/guardian gates inside',
@@ -116,6 +119,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
  * resolveActingProfile and remove it from this list.
  */
 const REVIEWED_SELF_SCOPED: Record<string, string> = {
+  'calendar/events/[id]/emergency':
+    'Family console Phase 6b (329): the gate is the CALLER\'s standing on the event (canScheduleForScope on the event\'s own org / team scope, inside the one-hour window), never a seat on the athlete; body.profileId only picks one row of the list that gate already produced, and a refusal is a 404. Pinned by e2e/family-console-v2 (schedule test)',
   'profile/[profileId]/unclaimed':
     'Sprint 4 PR 6b (312): signed-in only; readUnclaimed answers null (404) unless the target is an unclaimed placeholder whose page is open, or the viewer manages the tagging organization\'s videos (orgVideoAccess → manage_video). PATCH is that organization\'s video managers only',
   'profile/[profileId]/claim-request/[requestId]':

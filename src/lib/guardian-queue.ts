@@ -171,6 +171,92 @@ export type QueueItem =
         all_day: boolean;
         timezone: string;
       };
+    }
+  | {
+      /** Family console Controls (323): the athlete asked for one step more
+       *  freedom on a row. Allow / Not yet via
+       *  POST /api/guardian/control-asks/<id>. `row` and `requestedLevel`
+       *  are ControlRow / ControlLevel values (src/lib/family/controls.ts). */
+      kind: 'control_ask';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      row: string;
+      requestedLevel: string;
+    }
+  | {
+      /** Co-managers (327): the other guardian wants to loosen Controls and
+       *  the family asked that both agree. Agree / Not yet via
+       *  POST /api/guardian/control-agreements/<id>. */
+      kind: 'control_agreement';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      requestedByName: string;
+      /** The applyControls input being asked for, or `unlock` (328). */
+      change: { rows?: Record<string, string>; preset?: string; unlock?: boolean };
+    }
+  | {
+      /** Club-verified adults (328): staff who joined a club the athlete is
+       *  on the roster of. Pre-approve / Ask each time via
+       *  PATCH /api/guardian/athletes/<id>/safety. Guardians only. */
+      kind: 'club_coach';
+      /** `<athlete id>:<coach id>`. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      coach: { id: string; name: string; avatarUrl: string | null };
+      orgName: string;
+      setting: 'ask' | 'pre_approved';
+    }
+  | {
+      /** Who's taking them (329): an event in the next 24 hours nobody is
+       *  taking the athlete to. I will / Ask [name] via
+       *  POST /api/guardian/athletes/<id>/rides. A guardian or a helper
+       *  with Schedule. */
+      kind: 'ride_needed';
+      /** `<athlete id>:<event id>`. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      event: { id: string; title: string; starts_at: string };
+      /** True when another manager asked THIS viewer. */
+      askedYou: boolean;
+      askTarget: { id: string; firstName: string } | null;
+    }
+  | {
+      /** Live events (329): the athlete is in a live round. Watch opens
+       *  /live/<id>. Guardians only. */
+      kind: 'athlete_live';
+      /** The group post id. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      title: string;
+      canWatch: boolean;
+    }
+  | {
+      /** Co-chat (326): a chat the athlete may only have with a guardian in
+       *  it is waiting for one to join. Join / Decline via
+       *  POST /api/guardian/athletes/<athlete>/cochats/<id>. `title` is the
+       *  adult's name, or the group's. */
+      kind: 'cochat_request';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      group: boolean;
+      title: string;
+    }
+  | {
+      /** Co-posting (324): a guardian's post for the athlete is waiting for
+       *  the ATHLETE's OK. Not the guardian's move: shown so nothing
+       *  vanishes, never counted. The guardian can cancel it (DELETE). */
+      kind: 'copost_waiting';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      caption: string | null;
+      thumbnailUrl: string | null;
     };
 
 // ── Route row shapes ─────────────────────────────────────────────────────────
@@ -402,7 +488,13 @@ export function buildQueueItems(
   policy: HouseholdPolicy | null = null,
   riskRows: QueueRiskRow[] = [],
   rosterOffers: QueueRosterOfferRow[] = [],
-  photoConsentAsks: QueuePhotoConsentRow[] = []
+  photoConsentAsks: QueuePhotoConsentRow[] = [],
+  controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
+  coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = [],
+  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }; createdAt: string }> = [],
+  newCoaches: Array<{ athleteId: string; coachId: string; coachName: string; coachAvatarUrl: string | null; orgName: string; setting: 'ask' | 'pre_approved'; joinedAt: string }> = [],
+  ridesNeeded: Array<{ athleteId: string; event: { id: string; title: string; starts_at: string }; state: { kind: string }; askTarget: { id: string; firstName: string } | null }> = [],
+  liveRounds: Array<{ athleteId: string; roundId: string; title: string; startedAt: string; canWatch: boolean }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -427,6 +519,17 @@ export function buildQueueItems(
   for (const post of posts) {
     const athlete = athletesById.get(post.profile_id);
     if (!athlete) continue;
+    if (post.status === 'pending_athlete_ok') {
+      waiting.push({
+        kind: 'copost_waiting',
+        id: post.id,
+        athlete: toQueueAthlete(athlete),
+        createdAt: post.created_at,
+        caption: post.caption,
+        thumbnailUrl: post.thumbnailUrl,
+      });
+      continue;
+    }
     if (post.status === 'changes_requested') {
       waiting.push({
         kind: 'waiting_on_child',
@@ -663,5 +766,71 @@ export function buildQueueItems(
   waiting.sort((a, b) =>
     ('createdAt' in a ? a.createdAt : '').localeCompare('createdAt' in b ? b.createdAt : '')
   );
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Controls asks (323): oldest first, with the other things to decide.
+  const askItems: QueueItem[] = [];
+  for (const ask of controlAsks) {
+    const athlete = athletesById.get(ask.profileId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    askItems.push({
+      kind: 'control_ask',
+      id: ask.id,
+      athlete: toQueueAthlete(athlete),
+      createdAt: ask.createdAt,
+      row: ask.row,
+      requestedLevel: ask.requestedLevel,
+    });
+  }
+
+  // Co-chat requests (326): with the contact requests they replace.
+  const coChatItems: QueueItem[] = [];
+  for (const req of coChatRequests) {
+    const athlete = athletesById.get(req.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    coChatItems.push({
+      kind: 'cochat_request',
+      id: req.conversationId,
+      athlete: toQueueAthlete(athlete),
+      createdAt: req.createdAt,
+      group: req.group,
+      title: req.title,
+    });
+  }
+
+  // Control agreements (327).
+  const agreementItems: QueueItem[] = [];
+  for (const a of agreements) {
+    const athlete = athletesById.get(a.profileId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    agreementItems.push({ kind: 'control_agreement', id: a.id, athlete: toQueueAthlete(athlete), createdAt: a.createdAt, requestedByName: a.requestedByName, change: a.change });
+  }
+
+  // New club coaches (328).
+  const coachItems: QueueItem[] = [];
+  for (const c of newCoaches) {
+    const athlete = athletesById.get(c.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    coachItems.push({
+      kind: 'club_coach', id: `${c.athleteId}:${c.coachId}`, athlete: toQueueAthlete(athlete), createdAt: c.joinedAt,
+      coach: { id: c.coachId, name: c.coachName, avatarUrl: c.coachAvatarUrl }, orgName: c.orgName, setting: c.setting,
+    });
+  }
+
+  // Who's taking them, and live rounds (329).
+  const rideItems: QueueItem[] = [];
+  for (const r of ridesNeeded) {
+    const athlete = athletesById.get(r.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    rideItems.push({
+      kind: 'ride_needed', id: `${r.athleteId}:${r.event.id}`, athlete: toQueueAthlete(athlete), createdAt: r.event.starts_at,
+      event: r.event, askedYou: r.state.kind === 'asked', askTarget: r.askTarget,
+    });
+  }
+  const liveItems: QueueItem[] = [];
+  for (const l of liveRounds) {
+    const athlete = athletesById.get(l.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    liveItems.push({ kind: 'athlete_live', id: l.roundId, athlete: toQueueAthlete(athlete), createdAt: l.startedAt, title: l.title, canWatch: l.canWatch });
+  }
+
+  return [...liveItems, ...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...rideItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

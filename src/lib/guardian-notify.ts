@@ -67,7 +67,20 @@ export type GuardianNotificationType =
   // every friend-challenge bell (sent, answered, settled) is copied as well.
   | 'achievement'
   | 'challenge'
-  | 'challenge_result';
+  | 'challenge_result'
+  // Family console Controls (323): a post or comment that published at
+  // Heads up; the athlete asked for more freedom on a row.
+  | 'post_heads_up'
+  | 'comment_heads_up'
+  | 'control_ask'
+  | 'control_ask_result'
+  | 'copost_request'
+  | 'copost_result'
+  | 'cochat_request'
+  | 'cochat_result'
+  // Co-managers (327): one guardian's loosening waits for the other.
+  | 'control_agreement_request'
+  | 'control_agreement_result';
 
 export interface GuardianNotification {
   type: GuardianNotificationType;
@@ -112,13 +125,36 @@ export async function notifyGuardians(
   excludeUserId?: string | null
 ): Promise<void> {
   try {
-    const { data: rows } = await admin
-      .from('profile_access')
-      .select('user_id')
-      .eq('profile_id', profileId)
-      .eq('role', 'guardian');
-    const recipients = guardianRecipients(rows ?? [], excludeUserId);
+    // Co-managers (327): a helper with the matching ability is told about
+    // the requests they can answer, and every manager's own alert choice is
+    // followed (managerGetsNotice). Rows as they were before 327 read as a
+    // guardian at "all": exactly the old fan-out.
+    const [{ data: accessRows }, { data: athlete }] = await Promise.all([
+      admin
+        .from('profile_access')
+        .select('user_id, role, can_schedule, can_approvals, can_chats, alerts')
+        .eq('profile_id', profileId)
+        .in('role', ['guardian', 'viewer']),
+      admin.from('profiles').select('supervision_state').eq('id', profileId).maybeSingle(),
+    ]);
+    const { managerGetsNotice } = await import('./family/managers');
+    const { FYI_GUARDIAN_TYPES: fyi } = await import('./family/controls');
+    const supervised = athlete?.supervision_state === 'supervised';
+    const rows = (accessRows ?? []).filter(r =>
+      // A guardian of an athlete who is no longer managed is told as before.
+      r.role === 'guardian' ? managerGetsNotice(r, n.type, true, fyi) : managerGetsNotice(r, n.type, supervised, fyi)
+    );
+    const recipients = guardianRecipients(rows, excludeUserId);
     if (recipients.length === 0) return;
+    // Family console Controls (323): the Notifications level. FYI types go
+    // to guardians only at Together (the default); safety alerts, approvals
+    // and requests always go. Only an FYI type costs the read.
+    const { FYI_GUARDIAN_TYPES, guardianGetsNotification } = await import('./family/controls');
+    if (FYI_GUARDIAN_TYPES.includes(n.type)) {
+      const { readControls } = await import('./family/controls-server');
+      const controls = await readControls(admin, profileId);
+      if (!guardianGetsNotification(controls.notifications, n.type)) return;
+    }
     const { error } = await admin.from('notifications').insert(
       recipients.map(user_id => ({
         user_id,

@@ -331,6 +331,8 @@ export async function POST(request: NextRequest) {
     // Unconditional (Wave 1 inversion): the held pipeline is a safety
     // behavior, not a feature surface — no flag can disable it.
     let commentStatus: 'published' | 'pending_approval' = 'published';
+    // Family console Controls (323): Comments at Heads up tells the guardians.
+    let commentHeadsUp = false;
     if (!gate.actingAs) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const selfRole = await getProfileRole(user.id, user.id);
@@ -342,6 +344,11 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
         const { resolveCommentStatus } = await import('@/lib/supervised-gates');
         commentStatus = resolveCommentStatus(selfRole, modRow?.comment_moderation);
+        if (commentStatus === 'published') {
+          const { readControls } = await import('@/lib/family/controls-server');
+          const { sendsHeadsUp } = await import('@/lib/family/controls');
+          commentHeadsUp = sendsHeadsUp((await readControls(getSupabaseAdmin(), user.id, modRow?.comment_moderation ?? null)).comments);
+        }
       }
     }
 
@@ -459,6 +466,17 @@ export async function POST(request: NextRequest) {
         { comment, commentsCount: trueCount, mentionProfiles: [], held: true },
         { status: 201 }
       );
+    }
+    if (commentHeadsUp) {
+      const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
+      const childName = await profileFirstName(admin, authorId);
+      await notifyGuardians(admin, authorId, {
+        type: 'comment_heads_up',
+        title: `${childName} wrote a comment`,
+        actionUrl: `/athlete/${authorId}`,
+        actorId: authorId,
+        metadata: { comment_id: comment.id, post_id: postId },
+      });
     }
 
     // Mention notifications — best-effort, and only to people who can see
@@ -676,7 +694,9 @@ export async function PATCH(request: NextRequest) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const { resolveProfileAction } = await import('@/lib/profile-roles');
       const role = await getProfileRole(user.id, heldComment.profile_id);
-      if (!resolveProfileAction(role, 'approve_content')) {
+      // Co-managers (327): a helper with Approvals reviews too.
+      if (!resolveProfileAction(role, 'approve_content') &&
+          !(role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(admin, user.id, heldComment.profile_id, 'approvals'))) {
         return NextResponse.json({ error: 'Guardian access required' }, { status: 403 });
       }
       if (heldComment.status !== 'pending_approval') {
@@ -708,6 +728,7 @@ export async function PATCH(request: NextRequest) {
             metadata: { comment_id: commentId, post_id: heldComment.post_id, result: 'changes_requested' },
           });
         }
+        await (await import('@/lib/family/managers-server')).recordFamilyActivity(admin, heldComment.profile_id, user.id, 'comment_sent_back', { comment_id: commentId });
         return NextResponse.json({ ok: true, status: 'changes_requested' });
       }
       // Publishing a child's words requires approved consent — same gate as
@@ -785,6 +806,7 @@ export async function PATCH(request: NextRequest) {
           metadata: { comment_id: commentId, post_id: heldComment.post_id, result: action },
         });
       }
+      await (await import('@/lib/family/managers-server')).recordFamilyActivity(admin, heldComment.profile_id, user.id, action === 'approve' ? 'comment_approved' : 'comment_declined', { comment_id: commentId });
       return NextResponse.json({ ok: true, status: action === 'approve' ? 'published' : 'rejected' });
     }
 

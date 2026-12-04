@@ -2,6 +2,8 @@
 // sees WHO their child talks to, since when, and roughly how much — NEVER
 // what was said (standing line: no DM transcripts ever). Volume is a coarse
 // band, not a count, so the roster can't be read as a activity log.
+// Co-chat (326) does not change this file: a guardian reads a chat only by
+// JOINING it as a participant (family/cochat-server.ts), never through here.
 
 export type VolumeBand = 'few' | 'regular' | 'frequent';
 

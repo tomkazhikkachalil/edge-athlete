@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add an athlete</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.f{display:flex;flex-direction:column;gap:6px}
+.f label{font-size:13px;color:#a39fb4;font-weight:600}
+.f input{height:50px;border-radius:14px;background:#16141d;border:1px solid #2e2a3c;color:#f1eff8;padding:0 14px;font-size:16px;font-family:inherit}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:16px 16px 8px">
+<button onClick="{{back}}" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);color:#f1eff8;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+<div style="display:flex;flex-direction:column;flex-grow:1"><span class="eng">Step {{num}} of 4</span><h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700">{{title}}</h1></div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:4px 16px 20px">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<span style="display:flex;flex-direction:column;gap:6px;align-items:center"><span style="{{s.bar}}"></span><span style="{{s.labelStyle}}">{{s.label}}</span></span>
+</sc-for>
+</div>
+
+<div style="flex-grow:1;display:flex;flex-direction:column;gap:14px;padding:0 16px">
+
+<sc-if value="{{s1}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<div class="f"><label for="fn">First name</label><input id="fn" value="Maya"></div>
+<div class="f"><label for="ln">Last name</label><input id="ln" value="Lee"></div>
+</div>
+<div class="f"><label for="dob">Date of birth</label><input id="dob" value="[Date of birth]"></div>
+<div class="f"><label for="h">Username</label><input id="h" value="@skatermaya"></div>
+<span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#7ee0bd"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg>Available. No email needed for Maya.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{s2}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="padding:14px;border-radius:16px;background:#16141d;border:1px solid #2e2a3c;font-size:14px;line-height:1.5;color:#cfcbe0">I am Maya's parent or guardian. I agree to the terms and allow Edge Athlete to hold Maya's profile. <a href="#" style="font-weight:600">Read in full</a></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:#16141d;border:1px solid #2e2a3c">
+<button style="height:40px;border-radius:10px;background:#2a2340;border:1px solid #8b5cf6;color:#f1eff8;font-size:13px;font-weight:600">Draw</button>
+<button style="height:40px;border-radius:10px;background:transparent;border:0;color:#7d7891;font-size:13px;font-weight:600">Type</button>
+<button style="height:40px;border-radius:10px;background:transparent;border:0;color:#7d7891;font-size:13px;font-weight:600">Upload</button>
+</div>
+<div style="height:150px;border-radius:16px;background:#121018;border:1.5px dashed rgba(139,92,246,.45);display:flex;align-items:flex-end;padding:16px;box-sizing:border-box"><span style="flex-grow:1;border-top:1px solid #3a3548;padding-top:6px;font-size:12px;color:#7d7891">Sign here</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{s3}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<button style="height:96px;border-radius:16px;background:#2a2340;border:1px solid #8b5cf6;color:#f1eff8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px"><span style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;letter-spacing:.2em">• • • •</span><span style="font-size:14px;font-weight:600">PIN</span></button>
+<button style="height:96px;border-radius:16px;background:#16141d;border:1px solid #2e2a3c;color:#a39fb4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px"><span style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700">Aa1</span><span style="font-size:14px;font-weight:600">Password</span></button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<span style="height:60px;border-radius:14px;background:#16141d;border:1px solid #8b5cf6;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:24px">•</span>
+<span style="height:60px;border-radius:14px;background:#16141d;border:1px solid #8b5cf6;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:24px">•</span>
+<span style="height:60px;border-radius:14px;background:#16141d;border:1px solid #2e2a3c"></span>
+<span style="height:60px;border-radius:14px;background:#16141d;border:1px solid #2e2a3c"></span>
+</div>
+<button style="align-self:center;background:none;border:0;color:#a39fb4;font-size:14px;font-weight:600">Skip, I'll manage it for now</button>
+</div>
+</sc-if>
+
+<sc-if value="{{s4}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span style="font-size:14px;color:#a39fb4">Suggested for 11: Close. Change anytime.</span>
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+<button onClick="{{p.pick}}" style="{{p.style}}"><span style="{{p.lamp}}"></span><span style="display:flex;flex-direction:column;flex-grow:1;text-align:left"><span style="font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:.1em;text-transform:uppercase">{{p.label}}</span><span style="font-size:13px;color:#a39fb4">{{p.desc}}</span></span></button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+
+<div style="padding:16px 16px 28px">
+<sc-if value="{{notLast}}" hint-placeholder-val="{{true}}"><button onClick="{{next}}" style="width:100%;height:56px;border-radius:18px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;font-size:16px;font-weight:700">{{nextLabel}}</button></sc-if>
+<sc-if value="{{last}}" hint-placeholder-val="{{false}}"><a href="Main.dc.html" style="width:100%;height:56px;border-radius:18px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center">Finish</a></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { step: 0, preset: 0 }; }
+  renderVals() {
+    const st = this.state.step;
+    const T = ['Add your athlete','Sign consent','Maya’s login','Starting controls'];
+    const S = ['Athlete','Consent','Login','Controls'];
+    const steps = S.map((label, i) => ({ label,
+      bar: 'height:5px;width:100%;border-radius:3px;background:' + (i < st ? '#34d399' : i === st ? '#8b5cf6' : '#2e2a3c'),
+      labelStyle: 'font-size:11px;font-weight:600;color:' + (i === st ? '#f1eff8' : '#7d7891') }));
+    const P = [['Close','#34d399','You are part of everything'],['Growing','#8b5cf6','Heads up on most things'],['Ready','#f5b942','Mostly their own']];
+    const presets = P.map(([label, c, desc], i) => ({ label, desc, pick: () => this.setState({ preset: i }),
+      lamp: 'width:12px;height:12px;border-radius:50%;flex-shrink:0;background:' + c + (this.state.preset === i ? ';box-shadow:0 0 10px ' + c : ';opacity:.4'),
+      style: 'display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;color:#f1eff8;' + (this.state.preset === i ? 'background:#1d1a27;border:1px solid ' + c : 'background:#16141d;border:1px solid #2e2a3c') }));
+    return { steps, presets, num: st + 1, title: T[st], s1: st === 0, s2: st === 1, s3: st === 2, s4: st === 3,
+      notLast: st < 3, last: st === 3, nextLabel: st === 1 ? 'Sign and continue' : 'Next',
+      next: () => this.setState({ step: Math.min(3, st + 1) }), back: () => this.setState({ step: Math.max(0, st - 1) }) };
+  }
+}
+</script>
+</body>
+</html>

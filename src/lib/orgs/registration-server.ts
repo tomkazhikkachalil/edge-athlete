@@ -12,7 +12,9 @@
 //  * A SUPERVISED athlete never self-registers on any path; a guardian
 //    registers acting-for (route-vouched via requireProfileRole).
 //  * MEDICAL NOTES (answers.medicalNotes) are served ONLY by
-//    registrationsGET behind the manage_registration gate — never member
+//    registrationsGET behind the manage_registration gate (one other door
+//    since 329: /api/calendar/events/[id]/emergency, the event's coach,
+//    inside the event's window, by a guardian's choice) — never member
 //    previews, never athlete-facing echoes beyond the family's own
 //    submission, never any public surface.
 //  * A missing registration_windows table — or no open window — reads as

@@ -191,6 +191,58 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Co-chat (Family console, Phase 4; 326) — also AFTER the tier and
+      // block gates. With "Chats with adults" at Together, an adult and a
+      // managed athlete only talk in a chat a guardian sits in, whoever
+      // starts it. It replaces the first-contact hold for this pair.
+      const { oneToOneCoChat, findCoChat, openCoChat } = await import('@/lib/family/cochat-server');
+      const coChat = await oneToOneCoChat(supabase, user.id, participantId);
+      if (coChat.cochat) {
+        const { athleteId, adultId } = coChat;
+        let coChatId = await findCoChat(supabase, athleteId, adultId);
+        let isNew = false;
+        if (!coChatId) {
+          // Their old private thread, if there is one, becomes the co-chat.
+          const { data: mine } = await supabase
+            .from('conversation_participants')
+            .select('conversation_id, conversation:conversations!inner (id, type)')
+            .eq('profile_id', user.id)
+            .eq('conversation.type', 'direct');
+          const mineIds = (mine ?? []).map(c => c.conversation_id);
+          const { data: shared } = mineIds.length
+            ? await supabase.from('conversation_participants').select('conversation_id').in('conversation_id', mineIds).eq('profile_id', participantId).limit(1).maybeSingle()
+            : { data: null };
+          coChatId = (shared?.conversation_id as string | undefined) ?? null;
+        }
+        if (!coChatId) {
+          const { data: made, error: madeError } = await supabase
+            .from('conversations')
+            .insert({ type: 'group', created_by: user.id, cochat_for: athleteId })
+            .select('id')
+            .single();
+          if (madeError || !made) {
+            reportRouteError('POST /api/messages create co-chat error:', madeError);
+            return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+          }
+          const { error: seatsError } = await supabase.from('conversation_participants').insert([
+            { conversation_id: made.id, profile_id: user.id, role: 'admin' },
+            { conversation_id: made.id, profile_id: participantId, role: 'member' },
+          ]);
+          if (seatsError) {
+            reportRouteError('POST /api/messages add co-chat participants error:', seatsError);
+            await supabase.from('conversations').delete().eq('id', made.id);
+            return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+          }
+          coChatId = made.id as string;
+          isNew = true;
+        }
+        const state = await openCoChat(supabase, { conversationId: coChatId, athleteId, adultId, initiatorId: user.id, isNew });
+        return NextResponse.json(
+          { conversationId: coChatId, existing: !isNew, cochat: true, waiting: state.waiting, paused: state.paused },
+          { status: isNew ? 201 : 200 }
+        );
+      }
+
       // First-contact hold (Wave 3, mig 131) — runs AFTER the tier and block
       // gates: an unknown account reaching a supervised child gets a held
       // conversation the child can't see until a guardian approves.
@@ -314,52 +366,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid participant id' }, { status: 400 });
       }
 
-      // Enforce blocks + messaging permissions for every member — same rules
-      // as DMs. A 2-person "group" is functionally a DM, so group creation
-      // must not be a bypass for blocks or messaging_permission.
-      const idList = otherIds.join(',');
-      const { data: groupBlocks } = await supabase
-        .from('user_blocks')
-        .select('id')
-        .or(`and(blocker_id.eq.${user.id},blocked_id.in.(${idList})),and(blocked_id.eq.${user.id},blocker_id.in.(${idList}))`)  // hardening-ok: session UUID + DB-sourced UUID list
-        .limit(1);
-
-      if (groupBlocks && groupBlocks.length > 0) {
-        return NextResponse.json({ error: 'Cannot message one or more selected users' }, { status: 403 });
-      }
-
-      const [{ data: memberProfiles }, { data: iFollowRows }, { data: followMeRows }] = await Promise.all([
-        supabase.from('profiles').select('id, messaging_permission, departed_at').in('id', otherIds),
-        supabase.from('follows').select('following_id').eq('follower_id', user.id).in('following_id', otherIds).eq('status', 'accepted'),
-        supabase.from('follows').select('follower_id').eq('following_id', user.id).in('follower_id', otherIds).eq('status', 'accepted'),
-      ]);
-      const iFollow = new Set((iFollowRows || []).map(f => f.following_id));
-      const followsMe = new Set((followMeRows || []).map(f => f.follower_id));
-
-      for (const member of memberProfiles || []) {
-        // 238: a departed account is no longer on Edge Athlete.
-        if (member.departed_at) {
-          return NextResponse.json({ error: COPY.ACCOUNT.DEPARTED_DM }, { status: 404 });
-        }
-        const perm = member.messaging_permission || 'everyone';
-        if (
-          perm === 'nobody' ||
-          (perm === 'fans_only' && !iFollow.has(member.id)) ||
-          (perm === 'mutual_fans' && !(iFollow.has(member.id) && followsMe.has(member.id)))
-        ) {
-          return NextResponse.json({ error: 'One or more selected users are not accepting messages from you' }, { status: 403 });
-        }
-      }
-
-      // Outbound half for a supervised sender — reuses the follow sets just
-      // computed (nobody already rejected above).
-      if (senderSupervised && senderPermission !== 'everyone') {
-        const { outboundAllowed } = await import('@/lib/supervised-gates');
-        for (const id of otherIds) {
-          if (!outboundAllowed(senderPermission, iFollow.has(id), followsMe.has(id))) {
-            return NextResponse.json({ error: GUARDIAN_BLOCK_COPY }, { status: 403 });
-          }
-        }
+      // Blocks, each member's messaging setting, a supervised sender's own
+      // setting and first contact with a supervised child: ONE rule shared
+      // with the add-participants door (src/lib/messages/group-gates.ts). A
+      // 2-person "group" is functionally a DM, so a group must never be a
+      // way round what a DM is refused.
+      const { checkGroupMembers } = await import('@/lib/messages/group-gates-server');
+      const refusal = await checkGroupMembers(supabase, user.id, otherIds as string[]);
+      if (refusal) {
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
       }
 
       const { data: conv, error: convError } = await supabase
@@ -387,6 +402,11 @@ export async function POST(request: NextRequest) {
         await supabase.from('conversations').delete().eq('id', conv.id);
         return NextResponse.json({ error: 'Failed to create group' }, { status: 500 });
       }
+
+      // Co-chat (326): a managed athlete whose guardian must be in the room
+      // first does not see the group until one joins. Best-effort.
+      const { holdAthletesInGroup } = await import('@/lib/family/cochat-server');
+      await holdAthletesInGroup(supabase, conv.id, user.id);
 
       return NextResponse.json({ conversationId: conv.id, existing: false }, { status: 201 });
     }

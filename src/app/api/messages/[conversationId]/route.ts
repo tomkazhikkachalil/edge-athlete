@@ -3,6 +3,7 @@ import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
+import { FEATURE_FLAGS } from '@/lib/features';
 
 // ── GET /api/messages/[conversationId] ───────────────────────────────────────
 // Returns conversation details + cursor-paginated messages (50/page, newest first).
@@ -41,7 +42,7 @@ export async function GET(
     // Fetch conversation details
     const { data: conv, error: convError } = await supabase
       .from('conversations')
-      .select('id, type, name, avatar_url, created_by, created_at, updated_at')
+      .select('id, type, name, avatar_url, created_by, created_at, updated_at, cochat_for, paused_at, closed_at')
       .eq('id', conversationId)
       .single();
 
@@ -62,6 +63,7 @@ export async function GET(
         joined_at,
         left_at,
         held_at,
+        seat_for,
         profile:profiles (
           id,
           first_name,
@@ -113,6 +115,11 @@ export async function GET(
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
       .limit(limit + 1);
+    // Quiet hours (328): a message waiting for THIS viewer is not here yet.
+    // Asked only in a build with the redesign on (nothing can wait otherwise).
+    const quietOn = FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+    const quietFilter = `quiet_for.is.null,quiet_for.neq.${user.id},deliver_after.lte.${new Date().toISOString()}`;
+    if (quietOn) msgQuery = msgQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
 
     if (cursor) {
       msgQuery = msgQuery.lt('created_at', cursor);
@@ -441,12 +448,23 @@ export async function GET(
       .eq('conversation_id', conversationId)
       .neq('sender_id', user.id)
       .is('deleted_at', null);
+    if (quietOn) unreadQuery = unreadQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
 
     if (myParticipant.last_read_at) {
       unreadQuery = unreadQuery.gt('created_at', myParticipant.last_read_at);
     }
 
     const { count: unreadCount } = await unreadQuery;
+
+    // Club-verified adults (328): in a co-chat, the adult who is staff at a
+    // club whose roster the athlete is on carries the mark ("Coach").
+    let participantsOut: Array<Record<string, unknown>> = participants || [];
+    if (quietOn && conv.cochat_for) {
+      const { clubVerifiedAmong } = await import('@/lib/family/safety-server');
+      const adults = participantsOut.filter(p => !p.seat_for && p.profile_id !== conv.cochat_for).map(p => p.profile_id as string);
+      const verified = await clubVerifiedAmong(supabase, conv.cochat_for as string, adults);
+      if (verified.size > 0) participantsOut = participantsOut.map(p => (verified.has(p.profile_id as string) ? { ...p, club_verified: true } : p));
+    }
 
     const myParticipantFull = {
       ...myParticipant,
@@ -458,7 +476,7 @@ export async function GET(
     return NextResponse.json({
       conversation: {
         ...conv,
-        participants: participants || [],
+        participants: participantsOut,
         last_message: messages[0] || null,
         unread_count: unreadCount || 0,
         my_participant: myParticipantFull,
@@ -521,6 +539,13 @@ export async function PATCH(
     if (name !== undefined || avatar_url !== undefined) {
       if (myParticipant.role !== 'admin') {
         return NextResponse.json({ error: 'Only admins can update group settings' }, { status: 403 });
+      }
+      // Co-chat (326): its name is the people in it; it is never renamed.
+      {
+        const { data: kind } = await supabase.from('conversations').select('cochat_for').eq('id', conversationId).maybeSingle();
+        if (kind?.cochat_for) {
+          return NextResponse.json({ error: 'This chat cannot be renamed.' }, { status: 403 });
+        }
       }
 
       const updates: Record<string, string> = {};

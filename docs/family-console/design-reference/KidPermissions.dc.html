@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Permissions, athlete view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.lamp{width:8px;height:8px;border-radius:50%;display:inline-block}
+</style>
+</helmet>
+<div style="width:390px;height:740px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:16px">
+<a href="#" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="display:flex;flex-direction:column"><span class="eng">Your account</span><h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700">Controls</h1></div>
+</div>
+
+<div style="margin:0 16px;padding:14px;border-radius:18px;background:#121018;border:1px solid rgba(139,92,246,.35);display:flex;align-items:center;gap:12px">
+<span style="width:40px;height:40px;border-radius:50%;background:#3a2f10;color:#f5dc9a;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center">JL</span>
+<span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-size:15px;font-weight:600">Set by Jordan</span><span style="font-size:12px;color:#a39fb4">Growing · updated Nov 28</span></span>
+</div>
+
+<div style="display:flex;gap:14px;justify-content:center;padding:16px 16px 4px;font-size:12px;color:#a39fb4">
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#8b5cf6"></span>Together</span>
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#38bdf8"></span>Heads up</span>
+<span style="display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#34d399"></span>Your own</span>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;padding:10px 16px 0">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="padding:12px 12px 12px 14px;border-radius:16px;background:#16141d;border:1px solid rgba(139,92,246,.22);display:flex;align-items:center;gap:12px">
+<span style="{{r.lamp}}"></span>
+<span style="display:flex;flex-direction:column;flex-grow:1;min-width:0"><span style="font-size:15px;font-weight:600">{{r.label}}</span><span style="font-size:12px;color:#a39fb4">{{r.desc}}</span></span>
+<sc-if value="{{r.canAsk}}" hint-placeholder-val="{{true}}"><button onClick="{{r.ask}}" style="height:36px;padding:0 14px;border-radius:10px;background:transparent;border:1px solid rgba(139,92,246,.5);color:#c4b2ff;font-size:13px;font-weight:600">Ask</button></sc-if>
+<sc-if value="{{r.asked}}" hint-placeholder-val="{{false}}"><span style="height:36px;padding:0 12px;border-radius:10px;background:#2a2340;color:#c4b2ff;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px"><span class="lamp" style="background:#f5b942;box-shadow:0 0 6px #f5b942"></span>Asked</span></sc-if>
+</div>
+</sc-for>
+</div>
+
+<p style="margin:18px 20px 0;font-size:13px;color:#a39fb4;text-align:center;line-height:1.45">Tap Ask to request more freedom. Jordan gets it right away.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":740}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { asked: [false,false,true,false,false] }; }
+  renderVals() {
+    const v = [1,1,1,0,1], C = ['#8b5cf6','#38bdf8','#34d399'], a = this.state.asked;
+    const R = [
+      ['Posts', ['Jordan approves each one','Posts right away, Jordan gets a heads up','All yours']],
+      ['Comments', ['Jordan approves each one','Posts right away, Jordan gets a heads up','All yours']],
+      ['Chats with kids', ['Jordan OKs new contacts','Jordan sees who, never what','Private']],
+      ['Chats with adults', ['Jordan is in every chat','Jordan sees who','Private']],
+      ['Notifications', ['Jordan gets them too','Jordan gets safety alerts','Only yours']]
+    ];
+    const rows = R.map(([label, d], i) => ({ label, desc: d[v[i]], asked: a[i], canAsk: !a[i] && v[i] < 2,
+      ask: () => { const n = a.slice(); n[i] = true; this.setState({ asked: n }); },
+      lamp: 'width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + C[v[i]] + ';box-shadow:0 0 8px ' + C[v[i]] }));
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>

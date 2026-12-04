@@ -14,7 +14,7 @@ const route = fs.readFileSync(path.join(process.cwd(), 'src/app/api/messages/[co
 describe('POST /api/messages/[id]/messages: one pass over the rows every rule reads', () => {
   it('the sender profile and the members (with conversation + profile embedded) are read together, once', () => {
     expect(route).toMatch(/const \[\{ data: senderProfile \}, \{ data: memberRows \}\] = await Promise\.all\(\[/);
-    expect(route).toContain("conversation:conversations!inner (type, name, frozen_at), profile:profiles (id, handle, supervision_state, messaging_permission)");
+    expect(route).toContain("conversation:conversations!inner (type, name, frozen_at, cochat_for, paused_at, closed_at), profile:profiles (id, handle, supervision_state, messaging_permission)");
     expect(route).toContain(".select('supervision_state, messaging_permission, first_name, last_name, full_name')");
     expect(route.match(/\.from\('profiles'\)/g)?.length).toBe(1);
     expect(route.match(/\.from\('conversation_participants'\)/g)?.length).toBe(1);
@@ -25,7 +25,7 @@ describe('POST /api/messages/[id]/messages: one pass over the rows every rule re
   it('the frozen rule, the participant guard and the fan-out read the embedded rows', () => {
     expect(route).toContain('if (conversation?.frozen_at) {');
     expect(route).toContain('const me = members.find(m => m.profile_id === user.id && !m.held_at) ?? null;');
-    expect(route).toContain('const recipients = others.filter(m => m.is_muted === false && !m.held_at);');
+    expect(route).toContain('const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor);');
     expect(route).toContain('const others = members.filter(m => m.profile_id !== user.id);');
   });
   it('the supervised path reads both follow directions in one trip; the refusals keep their copy', () => {

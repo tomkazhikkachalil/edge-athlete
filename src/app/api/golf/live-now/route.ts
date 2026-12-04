@@ -82,6 +82,14 @@ export async function GET(request: NextRequest) {
     // Privacy: only surface rounds the viewer could open — public rounds, or
     // rounds the viewer plays in. (Followed users' private rounds stay
     // hidden; the posts API enforces the same rule on tap-through.)
+    // Family console (329): a managed athlete's round may keep its course
+    // from people who are not playing in it. One read, only in a redesign
+    // build; a live round here is live, so "after" hides too.
+    const stamps = await (await import('@/lib/family/safety-server')).readRoundStamps(
+      getSupabaseAdmin(), groupRows.map(r => (r as { id: string }).id)
+    );
+    const courseHidden = (sc: { group_post: { id: string }; participants?: Array<{ participant: { profile_id: string } }> }) =>
+      !!stamps.get(sc.group_post.id)?.family_live_location && !(sc.participants || []).some(p => p.participant.profile_id === viewer.id);
     const rounds = (groupRows || [])
       .map(row => transformGroupPostToScorecard(row))
       .filter(sc => sc !== null)
@@ -95,7 +103,7 @@ export async function GET(request: NextRequest) {
       .map(sc => ({
         group_post_id: sc.group_post.id,
         post_id: sc.group_post.post_id ?? null,
-        course_name: sc.golf_data.course_name,
+        course_name: courseHidden(sc) ? null : sc.golf_data.course_name,
         holes_played: sc.golf_data.holes_played,
         date: sc.group_post.date,
         players: (sc.participants || [])

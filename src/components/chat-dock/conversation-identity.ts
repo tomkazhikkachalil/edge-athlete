@@ -1,4 +1,5 @@
 import { formatDisplayName, getInitials } from '@/lib/formatters';
+import { coChatHeader } from '@/lib/family/cochat';
 import type { Conversation, ParticipantProfile } from '@/types/messages';
 
 // Single source of truth for how the dock labels a conversation. This
@@ -28,7 +29,9 @@ export function conversationIdentity(
   currentUserId: string
 ): ConversationIdentity {
   if (conversation.type === 'group') {
-    const title = conversation.name || 'Group';
+    // Co-chat (326): named for the people in it, never "Group".
+    const coChat = coChatHeader(conversation, conversation.participants ?? [], currentUserId);
+    const title = coChat?.title ?? (conversation.name || 'Group');
     return {
       title,
       avatarUrl: conversation.avatar_url ?? null,

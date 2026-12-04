@@ -5,6 +5,8 @@
 // TIMESTAMPS AND COUNTS ONLY. It must never receive, and its callers must
 // never select, a message content column. A signal says "worth a look",
 // never what was said — guardians who want the content ask their kid.
+// (Co-chat, 326: a guardian reads only a chat they sit in as a participant.
+// That is the chat's own door; this module still never sees content.)
 //
 // Detectors are pure over ISO timestamp arrays so the node suite can pin
 // the thresholds. Windows are anchored to the UTC day (startOfUtcDay) so a

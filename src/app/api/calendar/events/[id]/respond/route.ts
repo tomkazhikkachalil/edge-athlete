@@ -47,7 +47,9 @@ export async function POST(
       body.targetProfileId !== user.id
     ) {
       const role = await getProfileRole(user.id, body.targetProfileId);
-      if (role !== 'guardian') {
+      // Co-managers (327): a helper with Schedule answers invites too.
+      if (role !== 'guardian' &&
+          !(role === 'viewer' && await (await import('@/lib/family/managers-server')).canManage(getSupabaseAdmin(), user.id, body.targetProfileId, 'schedule'))) {
         return NextResponse.json(
           { error: 'You do not have permission to respond for this athlete' },
           { status: 403 }
@@ -226,6 +228,10 @@ export async function POST(
       status as 'accepted' | 'declined' | 'maybe'
     );
 
+    // Co-managers (327): an answer given FOR a managed athlete goes on the shared record.
+    if (respondAs !== user.id && (status === 'accepted' || status === 'declined')) {
+      await (await import('@/lib/family/managers-server')).recordFamilyActivity(getSupabaseAdmin(), respondAs, user.id, status === 'accepted' ? 'invite_accepted' : 'invite_declined', { event_id: id });
+    }
     return NextResponse.json({ guest: updated, updated_count: updatedCount });
   } catch (error) {
     if (error instanceof Response) return error;

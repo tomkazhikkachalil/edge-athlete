@@ -112,6 +112,10 @@ export async function POST(request: NextRequest) {
   }
   const refusal = await activeWriterRefusal(user.id);
   if (refusal) return refusal;
+  // Lock now (328): a locked athlete starts no round and no shared post.
+  if (await (await import('@/lib/family/safety-server')).isLocked(getSupabaseAdmin(), user.id)) {
+    return NextResponse.json({ error: 'A guardian has locked this account. Ask them to unlock it.', code: 'account_locked' }, { status: 403 });
+  }
 
   try {
     // Creates a post + fans out to N participants — bucketed like posts.
@@ -252,6 +256,11 @@ export async function POST(request: NextRequest) {
 
     // Create group post. "Already played" rounds post as completed (FINAL,
     // never LIVE); live rounds start pending and advance from score activity.
+    // Family console (329): a managed athlete's LIVE round follows what their
+    // guardians chose for "who can watch live" and the course. The DATABASE
+    // stamps it (trigger family_live_stamp), because this table is writable
+    // from the browser: nothing to do here, and a round already played
+    // (status completed) is never stamped.
     const { data: groupPost, error: createError } = await db
       .from('group_posts')
       .insert({

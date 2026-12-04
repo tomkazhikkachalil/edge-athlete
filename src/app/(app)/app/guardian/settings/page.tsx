@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { auditFieldLabel, auditValueLabel } from '@/lib/family/controls';
 import SectionInfo from '@/components/SectionInfo';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -54,6 +55,8 @@ const FIELD_TITLES: Record<SafetyField, string> = {
 
 /** Human label for a stored value, for the safety feed. */
 function valueLabel(field: string, value: string | null): string {
+  const control = auditValueLabel(field, value);
+  if (control !== null) return control;
   if (value === null) return '—';
   const options = FIELD_OPTIONS[field as SafetyField];
   return options?.find(o => o.value === value)?.label ?? value;
@@ -478,7 +481,7 @@ export default function HouseholdSettingsPage() {
                               {event.actor?.name ?? 'A guardian'}
                             </span>{' '}
                             <span className="text-secondary">
-                              changed {event.athlete.name}&apos;s {FIELD_TITLES[event.field as SafetyField]?.toLowerCase() ?? event.field}
+                              changed {event.athlete.name}&apos;s {FIELD_TITLES[event.field as SafetyField]?.toLowerCase() ?? auditFieldLabel(event.field) ?? event.field}
                             </span>
                             {/* Old → new on its OWN line (375px chip rule). */}
                             <span className="block text-xs text-muted mt-0.5">

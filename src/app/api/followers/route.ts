@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth, requireProfileRole, getSupabaseAdmin } from '@/lib/auth-server';
+import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
+import { requireProfileRoleOrAbility } from '@/lib/family/manager-gate';
 import { isUuid } from '@/lib/uuid';
 import { canViewProfile } from '@/lib/privacy';
 import { notifyGuardians, notifyUser, profileFirstName } from '@/lib/guardian-notify';
@@ -129,7 +130,8 @@ export async function GET(request: NextRequest) {
       // supervised athlete, everyone else 403s. The child's own view is
       // untouched ("either can approve" keeps the child in control too).
       if (profileId !== user.id) {
-        await requireProfileRole(request, profileId, 'manage_privacy');
+        // Co-managers (327): a helper with Approvals reads them too.
+        await requireProfileRoleOrAbility(request, profileId, 'manage_privacy', 'approvals');
       }
 
       const supabaseAdmin = getSupabaseAdmin();
@@ -227,7 +229,7 @@ export async function POST(request: NextRequest) {
     // can never act on a request that isn't theirs to decide.
     let actingFor = user.id;
     if (typeof body.profileId === 'string' && body.profileId && body.profileId !== user.id) {
-      await requireProfileRole(request, body.profileId, 'manage_privacy');
+      await requireProfileRoleOrAbility(request, body.profileId, 'manage_privacy', 'approvals');
       actingFor = body.profileId;
     }
 
@@ -283,6 +285,9 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      if (followerId && actingFor !== user.id) {
+        await (await import('@/lib/family/managers-server')).recordFamilyActivity(supabaseAdmin, actingFor, user.id, 'fan_allowed', { follower_id: followerId });
+      }
       return NextResponse.json({ success: true, message: 'Follow request accepted' });
     }
 

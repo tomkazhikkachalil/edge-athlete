@@ -63,6 +63,18 @@ export const FEATURE_FLAGS = {
    */
   FEATURE_CONNECTED_APPS: process.env.NEXT_PUBLIC_FEATURE_CONNECTED_APPS === '1',
 
+  /**
+   * Family console redesign (docs/specs/family-console.md, Dec 2026). A pure
+   * SURFACE switch (the flag doctrine above): on swaps the guardian screens
+   * for the redesigned ones and adds the menu card + needs-you badge for
+   * guardians. Off = today's console, byte for byte. It reads only together
+   * with FEATURE_GUARDIAN_PROFILES and never gates a safety behaviour.
+   * OFF in production, CI and .env.local until each phase is signed off.
+   */
+  FEATURE_FAMILY_CONSOLE_V2:
+    process.env.NEXT_PUBLIC_FEATURE_GUARDIAN_PROFILES === '1' &&
+    process.env.NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 === '1',
+
   // Future feature flags can be added here
   // FEATURE_PUBLIC_PROFILES: false,
   // FEATURE_MESSAGING: false,

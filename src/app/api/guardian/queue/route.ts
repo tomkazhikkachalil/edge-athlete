@@ -36,11 +36,20 @@ export async function GET(request: NextRequest) {
 
     const { data: accessRows, error: accessError } = await admin
       .from('profile_access')
-      .select('profiles!profile_access_profile_id_fkey(id, first_name, last_name, full_name, handle, avatar_url, supervision_state, deletion_requested_at, visibility, messaging_permission, comment_moderation, dob, jurisdiction)')
+      .select('role, can_schedule, can_approvals, can_chats, profiles!profile_access_profile_id_fkey(id, first_name, last_name, full_name, handle, avatar_url, supervision_state, deletion_requested_at, visibility, messaging_permission, comment_moderation, dob, jurisdiction)')
       .eq('user_id', user.id)
-      .eq('role', 'guardian')
+      // Co-managers (327): a helper's rows ride along; what they see is cut
+      // to their abilities at the end (seesQueueKind). A viewer with no
+      // ability, or of an athlete who runs their own account, sees nothing.
+      .in('role', ['guardian', 'viewer'])
       .order('granted_at', { ascending: true });
     if (accessError) throw accessError;
+    const accessByAthlete = new Map(
+      (accessRows ?? []).map(r => [
+        ((r.profiles as unknown as { id: string } | null)?.id) ?? '',
+        r as unknown as import('@/lib/family/managers').AccessFacts,
+      ])
+    );
 
     // Parked athletes (30-day soft delete) have exactly one action — restore —
     // which lives in its own hub section, not the queue.
@@ -59,7 +68,9 @@ export async function GET(request: NextRequest) {
         .from('posts')
         .select('id, profile_id, caption, created_at, status, post_media (media_url, thumbnail_url, media_type, display_order)')
         .in('profile_id', ids)
-        .in('status', ['pending_approval', 'changes_requested'])
+        // pending_athlete_ok (324): a co-post waiting on the athlete rides
+        // along as a muted row too.
+        .in('status', ['pending_approval', 'changes_requested', 'pending_athlete_ok'])
         .order('created_at', { ascending: true }),
       admin
         .from('post_comments')
@@ -245,9 +256,26 @@ export async function GET(request: NextRequest) {
       parseHouseholdPolicy(guardianRow?.household_policy),
       (riskQ.data ?? []) as QueueRiskRow[],
       rosterOffers,
-      photoConsentAsks
+      photoConsentAsks,
+      // Family console Controls (323): open asks (never throws; none = []).
+      await (await import('@/lib/family/controls-server')).readPendingAsks(admin, ids),
+      // Co-chat (326): chats waiting for a guardian to join (never throws).
+      await (await import('@/lib/family/cochat-server')).readCoChatRequests(admin, ids),
+      // Co-managers (327): a loosening waiting for the OTHER guardian.
+      (await (await import('@/lib/family/managers-server')).readPendingAgreements(admin, ids)).filter(a => a.requestedBy !== user.id),
+      // Club-verified adults (328): new staff at an athlete's club (never throws).
+      await (await import('@/lib/family/safety-server')).readNewCoaches(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id)),
+      // Who's taking them (329): events in the next 24 hours with nobody
+      // (never throws). The org / team merge is several reads per athlete:
+      // asked only in a redesign build, only for managed athletes.
+      await (await import('@/lib/family/rides-server')).readRidesNeeded(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id), user.id),
+      // Live events (329): a managed athlete in a live round (never throws).
+      await (await import('@/lib/family/safety-server')).readLiveRounds(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id))
     );
-    return NextResponse.json({ items });
+    const { seesQueueKind } = await import('@/lib/family/managers');
+    const supervisedIds = new Set(roster.filter(p => p.supervision_state === 'supervised').map(p => p.id));
+    const visible = items.filter(i => seesQueueKind(accessByAthlete.get(i.athlete.id), i.kind, supervisedIds.has(i.athlete.id)));
+    return NextResponse.json({ items: visible });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('[GUARDIAN] queue error:', error);

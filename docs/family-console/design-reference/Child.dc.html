@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Athlete page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.lamp{width:8px;height:8px;border-radius:50%;display:inline-block}
+.row{display:flex;align-items:center;gap:12px;padding:14px;background:#16141d;border:1px solid rgba(139,92,246,.22);border-radius:16px;color:#f1eff8;width:100%;box-sizing:border-box;text-align:left;font-size:15px}
+</style>
+</helmet>
+<div style="width:390px;height:960px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 16px 0">
+<a href="Main.dc.html" aria-label="Back to Family" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<button style="height:44px;padding:0 14px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);color:#f1eff8;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px">Switch athlete<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<a href="CoPost.dc.html" aria-label="New post with Maya" style="width:44px;height:44px;border-radius:14px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+</div>
+
+<div style="display:flex;align-items:center;gap:16px;padding:20px 20px 16px">
+<div style="position:relative;width:76px;height:76px">
+<span style="width:76px;height:76px;border-radius:50%;background:#2a2340;border:2px solid #34d399;box-sizing:border-box;color:#c4b2ff;font-size:24px;font-weight:700;display:flex;align-items:center;justify-content:center">ML</span>
+<button aria-label="Change photo" style="position:absolute;right:-4px;bottom:-4px;width:30px;height:30px;border-radius:50%;background:#221f2d;border:2px solid #0d0c12;color:#f1eff8;display:flex;align-items:center;justify-content:center;padding:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3"></circle></svg></button>
+</div>
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700">Maya Lee</h1>
+<span style="font-size:13px;color:#a39fb4">11 · @skatermaya · <a href="#" style="font-weight:600">Edit profile</a></span>
+<span style="display:flex;gap:10px;font-size:11px;color:#a39fb4;margin-top:2px"><span style="display:flex;align-items:center;gap:5px"><span class="lamp" style="background:#34d399;box-shadow:0 0 6px #34d399"></span>Consent</span><span style="display:flex;align-items:center;gap:5px"><span class="lamp" style="background:#34d399;box-shadow:0 0 6px #34d399"></span>Login</span><span style="display:flex;align-items:center;gap:5px"><span class="lamp" style="background:#34d399;box-shadow:0 0 6px #34d399"></span>Private</span></span>
+</div>
+</div>
+
+<a href="Approve.dc.html" style="margin:0 16px;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#2a2340;border:1px solid #8b5cf6;color:#f1eff8">
+<span style="min-width:28px;height:28px;border-radius:9px;background:#f5b942;color:#1b1406;font-family:'Space Grotesk',sans-serif;font-weight:700;display:flex;align-items:center;justify-content:center">2</span>
+<span style="font-size:15px;font-weight:600;flex-grow:1">Waiting for you</span>
+<span style="font-size:14px;font-weight:600;color:#c4b2ff">Review</span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c4b2ff" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+</a>
+
+<div role="tablist" style="margin:18px 16px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:#16141d;border:1px solid rgba(139,92,246,.25);border-radius:14px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<button role="tab" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;padding:18px 16px 0">
+
+<sc-if value="{{isSafety}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<a href="Lock.dc.html" class="row" style="border-color:rgba(240,82,82,.45)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f58a8a" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg><span style="flex-grow:1;font-weight:600;color:#f58a8a">Lock now</span><span style="font-size:13px;color:#a39fb4">Freeze everything</span></a>
+<span class="eng" style="padding:6px 4px 0">Quick set</span>
+<div style="position:relative;background:#121018;border:1px solid rgba(139,92,246,.35);border-radius:22px;padding:16px 12px 12px">
+<div style="position:absolute;left:52px;right:52px;top:40px;height:6px;border-radius:3px;background:#2e2a3c;box-shadow:inset 0 1px 2px #000"></div>
+<div style="position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+<button onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:10px;color:#f1eff8">
+<span style="height:48px;display:flex;align-items:center;justify-content:center">
+<sc-if value="{{m.on}}" hint-placeholder-val="{{false}}"><span style="{{m.knob}}"><span style="width:14px;height:14px;border-radius:50%;background:#0d0c12;box-shadow:inset 0 1px 2px #000"></span></span></sc-if>
+<sc-if value="{{m.off}}" hint-placeholder-val="{{true}}"><span style="width:14px;height:14px;border-radius:50%;background:#3a3548;border:2px solid #121018"></span></sc-if>
+</span>
+<span style="{{m.labelStyle}}">{{m.label}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+<p style="margin:2px 4px 6px;font-size:14px;color:#a39fb4;line-height:1.45">{{summary}}</p>
+<button class="row"><span style="flex-grow:1">Who sees Maya</span><span style="font-weight:600;color:#c4b2ff">{{vis}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button class="row"><span style="flex-grow:1">Who can message</span><span style="font-weight:600;color:#c4b2ff">{{dm}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button class="row"><span style="flex-grow:1">Comments</span><span style="font-weight:600;color:#c4b2ff">{{cm}}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button class="row"><span style="flex-grow:1">Recruiting</span><span style="font-weight:600;color:#a39fb4">Off · Share card</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<a href="Permissions.dc.html" class="row" style="justify-content:center;color:#c4b2ff;font-weight:600">All controls</a>
+</div>
+</sc-if>
+
+<sc-if value="{{isPeople}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="eng" style="padding:0 4px">Who's around Maya</span>
+<button class="row"><span style="flex-grow:1">Fans</span><span style="font-family:'Space Grotesk',sans-serif;font-weight:700">12</span><span style="font-size:12px;font-weight:700;color:#1b1406;background:#f5b942;border-radius:7px;padding:1px 7px">1 new</span></button>
+<button class="row"><span style="flex-grow:1">Talks with</span><span style="font-family:'Space Grotesk',sans-serif;font-weight:700">3</span></button>
+<button class="row"><span style="flex-grow:1">Tagged in</span><span style="font-family:'Space Grotesk',sans-serif;font-weight:700">2</span></button>
+<button class="row"><span style="flex-grow:1">Blocked</span><span style="font-family:'Space Grotesk',sans-serif;font-weight:700">0</span></button>
+<p style="margin:4px;font-size:13px;color:#a39fb4;display:flex;align-items:center;gap:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>You see who and how often, never what was said.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{isSchedule}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="eng" style="padding:0 4px">Next two weeks</span>
+<div class="row"><span style="display:flex;flex-direction:column;align-items:center;width:44px"><span class="eng" style="font-size:10px">Sat</span><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">5</span></span><span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-weight:600">[Practice]</span><span style="font-size:13px;color:#a39fb4">9:00 · [Rink name]</span><span style="font-size:12px;color:#8fd3f5;margin-top:2px">Alex is taking Maya</span></span><button style="height:36px;padding:0 12px;border-radius:10px;background:transparent;border:1px solid #2e2a3c;color:#a39fb4;font-size:13px">Decline</button></div>
+<div class="row"><span style="display:flex;flex-direction:column;align-items:center;width:44px"><span class="eng" style="font-size:10px">Wed</span><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">9</span></span><span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-weight:600">[Game]</span><span style="font-size:13px;color:#f5b942">Who's taking Maya?</span></span><button style="height:36px;padding:0 12px;border-radius:10px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;font-size:13px;font-weight:700">I will</button></div>
+<button class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f05252" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span style="flex-grow:1">Emergency info for coaches</span><span style="color:#a39fb4;font-size:13px">During events</span></button>
+<button class="row"><span style="flex-grow:1">Clubs and leagues</span><span style="font-family:'Space Grotesk',sans-serif;font-weight:700">1</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a39fb4" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+<button class="row" style="justify-content:center;color:#c4b2ff;font-weight:600">Register with a club</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isAccount}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:10px">
+<span class="eng" style="padding:0 4px">Account</span>
+<button class="row"><span class="lamp" style="background:#34d399;box-shadow:0 0 6px #34d399"></span><span style="flex-grow:1">Consent</span><span style="color:#a39fb4;font-size:14px">Signed</span></button>
+<button class="row"><span class="lamp" style="background:#34d399;box-shadow:0 0 6px #34d399"></span><span style="flex-grow:1">Login</span><span style="color:#a39fb4;font-size:14px">PIN</span></button>
+<a href="Managers.dc.html" class="row"><span style="display:flex"><span style="width:26px;height:26px;border-radius:50%;background:#2a2340;color:#c4b2ff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #16141d">JL</span><span style="width:26px;height:26px;border-radius:50%;background:#221f2d;color:#a39fb4;font-size:16px;display:flex;align-items:center;justify-content:center;border:2px dashed #3a3548;margin-left:-6px">+</span></span><span style="flex-grow:1">Managers</span><span style="color:#a39fb4;font-size:14px">3</span></a>
+<a href="Handover.dc.html" class="row"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c4b2ff" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9M17 6l3 3M15 8l2 2"></path></svg><span style="flex-grow:1">Hand over the keys</span><span style="color:#a39fb4;font-size:14px">At 13</span></a>
+<button style="margin-top:8px;height:44px;border-radius:14px;background:transparent;border:1px solid rgba(240,82,82,.4);color:#f58a8a;font-size:14px;font-weight:600">Withdraw consent and delete</button>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":960}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'safety', mode: 'locked' }; }
+  renderVals() {
+    const tab = this.state.tab, mode = this.state.mode;
+    const T = [['safety','Controls'],['people','People'],['schedule','Schedule'],['account','Account']];
+    const tabs = T.map(([id,label]) => ({ label, pick: () => this.setState({ tab: id }),
+      style: 'height:40px;border:0;border-radius:10px;font-size:13px;font-weight:600;' + (tab===id ? 'background:#2a2340;color:#f1eff8;box-shadow:inset 0 0 0 1px #8b5cf6' : 'background:transparent;color:#a39fb4') }));
+    const M = {
+      locked: { label:'Close', color:'#34d399', vis:'Approved fans', dm:'Nobody', cm:'You review', summary:'Hidden from search. Nobody can message Maya. You see comments first.' },
+      team:   { label:'Growing', color:'#8b5cf6', vis:'Approved fans', dm:'Mutual fans', cm:'You review', summary:'Hidden from search. Teammates Maya follows back can message.' },
+      open:   { label:'Ready', color:'#f5b942', vis:'Everyone', dm:'Fans only', cm:'Instant', summary:'Anyone can find Maya. Fans can message. Comments post right away.' }
+    };
+    const modes = ['locked','team','open'].map(id => {
+      const on = mode === id, c = M[id].color;
+      return { label: M[id].label, on, off: !on, pick: () => this.setState({ mode: id }),
+        knob: 'width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%,#4a4558,#1d1a27 70%);border:2px solid ' + c + ';box-shadow:0 0 14px ' + c + '66,0 4px 10px #000',
+        labelStyle: "font-family:'Space Grotesk',sans-serif;font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:" + (on ? c : '#7d7891') };
+    });
+    const cur = M[mode];
+    return { tabs, modes, summary: cur.summary, vis: cur.vis, dm: cur.dm, cm: cur.cm,
+      isSafety: tab==='safety', isPeople: tab==='people', isSchedule: tab==='schedule', isAccount: tab==='account' };
+  }
+}
+</script>
+</body>
+</html>

@@ -45,7 +45,8 @@ export interface StatLinePostOrigin {
  *  carries no finite stat. `occurred_on` is the line's date, else the day
  *  the post was created. */
 export function fromStatLinePost(post: StatLinePostOrigin): PerformanceRow | null {
-  if (post.status === 'pending_approval') return null;
+  // Held for a guardian (051) or for the athlete's OK (324): not counted yet.
+  if (post.status === 'pending_approval' || post.status === 'pending_athlete_ok') return null;
   if (!isStatLineData(post.stats_data)) return null;
   const checked = validateStatLine(post.stats_data, post.sport_key, '9999-12-31');
   if (!checked.ok) return null;

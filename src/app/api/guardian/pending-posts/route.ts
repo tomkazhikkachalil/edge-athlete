@@ -55,7 +55,8 @@ export async function GET(request: NextRequest) {
           last_name,
           full_name,
           handle,
-          avatar_url
+          avatar_url,
+          school
         )
       `)
       .in('profile_id', managedIds)

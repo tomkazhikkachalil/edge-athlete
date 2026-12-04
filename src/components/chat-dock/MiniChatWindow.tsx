@@ -5,6 +5,8 @@ import LazyImage from '@/components/LazyImage';
 import GifPickerModal from '@/components/GifPickerModal';
 import MessageBubble from '@/components/messages/MessageBubble';
 import MessageInput from '@/components/messages/MessageInput';
+import CoChatBanner from '@/components/messages/CoChatBanner';
+import { COCHAT_PLACEHOLDER, bubbleRole, sendRefusal } from '@/lib/family/cochat';
 import TypingIndicator from '@/components/messages/TypingIndicator';
 import { useMiniThread } from './useMiniThread';
 import { conversationIdentity, isConversationPartnerOnline } from './conversation-identity';
@@ -119,6 +121,8 @@ export default function MiniChatWindow({
         </button>
       </div>
 
+      <CoChatBanner conversation={conversation} currentUserId={currentUserId} compact />
+
       {/* Messages — newest-first + column-reverse = free stick-to-bottom. */}
       <div className="flex-1 overflow-y-auto flex flex-col-reverse px-2 py-2 gap-1 bg-surface-muted/50">
         {thread.loading ? (
@@ -141,6 +145,7 @@ export default function MiniChatWindow({
                 onReply={thread.handleReply}
                 onMessageEdited={thread.handleMessageEdited}
                 participants={activeParticipantProfiles}
+                roleLabel={bubbleRole((conversation.participants ?? []).find(p => p.profile_id === message.sender_id))}
               />
             ))}
             {thread.hasMore && (
@@ -169,6 +174,8 @@ export default function MiniChatWindow({
           initialText={initialDraft}
           onTextChange={handleTextChange}
           participants={activeParticipantProfiles}
+          disabled={!!sendRefusal(conversation)}
+          placeholder={conversation.cochat_for ? COCHAT_PLACEHOLDER : undefined}
         />
       </div>
 

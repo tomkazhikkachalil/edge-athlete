@@ -1,0 +1,265 @@
+# Family console redesign (Convention 62)
+
+**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1 to 5 are built; phase 6 is not.
+
+## The rules
+
+1. **One flag.** `FEATURE_FAMILY_CONSOLE_V2` (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1`, and it only reads together with `FEATURE_GUARDIAN_PROFILES`). Off in production, CI and `.env.local`. Off means today's console exactly. It is a surface switch and never gates a safety behaviour (the flag doctrine in `src/lib/features.ts`).
+2. **Same URLs.** The redesign replaces screens at the routes that already exist (`/app/guardian`, `/app/guardian/athlete/[id]`, `/app/guardian/add-athlete`, `/consent/[id]`, `/credentials/[id]`, `/app/transfer/[id]`), so the tab-bar, chat-dock and sign-in destination rules keep holding. The one new route is `/app/guardian/review`; with the flag off it redirects to `/app/guardian/approvals`.
+3. **One implementation of every action.** The new screens send the requests the old ones send (`src/components/family/queue-actions.ts` is the list). No route handler changed in Phase 1 and it has no migration; Phase 2 adds migration 323 and its own routes.
+4. **Shared screens get inert additions only.** `FamilyMenuCard` and `NeedsBadge` render nothing unless the flag is on AND the account is a guardian (`managedProfiles.length > 0 || user_type === 'parent'`, the header's existing test). They sit in `AppHeader` (avatar, dropdown, the menu button, the drawer), `TabBar` (the Profile tab) and at the top of the guardian's own `/athlete` page below `lg`.
+5. **The app's tokens, not the mockup's.** Colours, type and radii come from `globals.css` (`ea-surface`, `bg-brand-soft`, `bg-warning`, `bg-success`, `bg-danger`, …) in light, dark and Ink. The mockup's hex values and stand-in fonts are not copied (SPEC 2.8, README).
+6. **"Needs you" is one number.** `src/lib/family/needs-count.ts`: an item waiting on the athlete is never counted; a consent gap and a login gap for one athlete count once. The badge, the menu card and the home read one module-level store (`useFamilyNeeds`), fetched only for a guardian with the flag on, refreshed on focus at most every 5 minutes.
+
+## Phase 1: what is where
+
+| Screen (SPEC) | Code | Notes |
+| --- | --- | --- |
+| 0 Menu card, badge | `family/FamilyMenuCard.tsx`, `family/NeedsBadge.tsx` | On a phone the card is in the ☰ drawer and on the guardian's own profile; the number is on ☰ and the Profile tab (Tom, Dec 3). |
+| 1 Family home, desktop three columns | `family/FamilyHome.tsx`, `family/NeedsYouList.tsx` | All 13 queue kinds, inline. Post: Reject (confirm), Send back (`SendBackSheet`, quick notes), Approve. Parked athletes, the view-only seat and the error states are kept. |
+| 2 Athlete page, four tabs | `app/guardian/athlete/[profileId]/page.tsx` + `family/athlete-page-bits.tsx` | The page keeps its sections; with the flag on a `show(tab)` test and `Fold` rows arrange them under Controls / People / Schedule / Account. Flag off, `Fold` passes its children through. |
+| 3 Review | `family/ReviewDeck.tsx`, `app/guardian/review/page.tsx` | Posts and held comments, oldest first (`review-order.ts`). A swipe is a shortcut for the buttons. The tab bar is hidden there. |
+| 4 Hand over the keys | `family/HandoverDial.tsx` in `app/transfer/[profileId]` | An extra view of the same countdown (`handover-dial.ts`); the ceremony is unchanged. |
+| 11 Add an athlete | `family/SetupSteps.tsx` on the three existing pages | Step bar, straight on from athlete to consent, "Skip, I'll manage it for now" on login. `?setup=1` marks a setup visit; a later visit to consent or login shows no step bar. Three steps: the fourth (Controls) is Phase 2. |
+
+## Phase 2: Controls (migration 323)
+
+A guardian chooses, per athlete, how involved they are in five rows, each at **Together / Heads up / Their own**. Rules: `src/lib/family/controls.ts` (pure, tested). One reader and one writer: `src/lib/family/controls-server.ts`.
+
+**The rule that keeps today's app.** `athlete_controls` has a row only once a guardian has saved Controls. No row = every row Together (Comments follows `profiles.comment_moderation`), and Together is what the app did before 323. Controls can only be saved with the redesign on (the save routes answer 404 with it off). The gates that FOLLOW a saved level are not flag-gated: a flag never gates a safety behaviour. A failed read answers the defaults, so an outage can only tighten.
+
+| Row | Together | Heads up | Their own | Where it is decided |
+| --- | --- | --- | --- | --- |
+| Posts | held for approval | publishes; guardians get `post_heads_up` | publishes | `supervisedPostDecision` ← `POST /api/posts`, the media-replace route |
+| Comments | held (`comment_moderation = held`) | publishes; `comment_heads_up` | publishes (`instant`) | `resolveCommentStatus` (unchanged) + `sendsHeadsUp` in `/api/comments` |
+| Chats with kids | a new contact is held for the guardian's OK | no hold; listed for the guardian | no hold; not listed unless held, denied or blocked | `decideFirstContact({ holdNewContacts })`, the contacts route |
+| Chats with adults | a new adult is held for the guardian's OK | no hold; listed | **not offered** (Tom, Dec 3) | the same |
+| Notifications | everything guardians get today | FYI types stop (`FYI_GUARDIAN_TYPES`) | the same, and the athlete's digest is not copied | `notifyGuardians`, `digest-server.ts` |
+
+Fixed at every level:
+- Consent must be approved before a post publishes without review; until then it is held, whatever the level.
+- Golf rounds and equipment photos keep skipping approval (unchanged).
+- Safety alerts, approvals, requests, consent and handover notices always reach guardians.
+- **A guardian never sees what is said in a chat.** Controls only decide whether a new contact needs an OK and whether the contact appears in the list (who, since when, how often).
+- A guardian's denial of a contact holds at every level. A chat the athlete starts is never held (unchanged). "Who can message = Nobody" still stops all chats.
+- Group chats stay strict at every level: a managed athlete joins one only through someone they know (`src/lib/messages/group-gates.ts`).
+- Comments has ONE fact: the column decides held or not; the saved level only says whether an instant comment is a heads-up or silent, so the old setting and the row cannot disagree.
+
+**Kid or adult (Tom, Dec 3).** A kid is an ATHLETE account whose birth date says under 16 (`KID_UNDER_AGE`). Everything else, including an account with no birth date, is an adult: when unsure, the stricter row applies. So a 16 or 17 year old teammate falls under Chats with adults. The birth date of an account not set up by a parent is self-declared.
+
+**Quick set.** Close (all Together; private; messages Nobody), Growing (Posts, Comments, Kids chats, Notifications Heads up; Adults Together; private; Mutual fans), Ready (those four Their own; Adults Heads up; public; Fans only). Anything else reads Custom. Suggested: under 13 Close, 13 to 15 Growing, 16+ Ready. A preset also sets who sees the profile and who can message, through `applySafetyPatch`; Ready without approved consent applies everything except public and says so. New athletes still start on Close.
+
+**Ask.** A managed athlete sees the five rows read-only at the top of Settings → Privacy (`AthleteControls`), with Ask on any row that can go one step freer. One open ask per row (`control_asks`), every guardian is told (`control_ask`), and the Needs you card answers Allow / Not yet (`POST /api/guardian/control-asks/[id]`); Allow moves that row to the level asked for. The first guardian to answer wins; the athlete is told (`control_ask_result`).
+
+**Every change is recorded** in `safety_settings_audit` (`control_posts` … `control_notifications`), shown in the household safety feed. Two guardians: either can change Controls, the last change wins. "Both must agree" is Phase 5.
+
+| Screen (SPEC) | Code |
+| --- | --- |
+| 8 Controls (guardian) | `family/ControlsPanel.tsx` at the top of the athlete page's Controls tab; the old Comments fold is replaced by the Comments row; "Everyone else" is the existing Who sees / Who can message folds |
+| 9 Controls (athlete) | `family/AthleteControls.tsx` in Settings → Privacy; the guardian previews the wording with "[Athlete] sees this" |
+| 11 step 4 | `app/guardian/setup-controls/[profileId]`: the three preset cards; Login's Done and Skip lead to it in a setup visit |
+| 13 Ask card | `control_ask` in `guardian-queue.ts`, `NeedsYouList.tsx`, `queue-actions.ts` |
+
+Not built in Phase 2: Who can tag (no tag setting exists), Club verified adults, Who can watch live, Live location, Quiet hours (Phase 6); co-chat, which replaces "held for your OK" on Chats with adults (Phase 4).
+
+## Phase 3: Co-posting (migration 324)
+
+A guardian no longer posts AS the athlete. They post WITH them: one post at a time, the athlete can OK it first, and the post carries both names. Rules: `src/lib/family/copost.ts` (pure, tested). The one writer of the athlete's answer: `src/lib/family/copost-server.ts`.
+
+**"Post as" with the redesign on.** It is one client switch (`activeProfile`, `src/lib/auth.tsx`), so it is removed in one place: the switch never turns on, a remembered one is cleared, the yellow bar has nothing to show and the header's "Your athletes" switchers are not drawn. The SERVER gate (`resolveActingProfile`) is unchanged: the console's own pages, uploads, videos and sport events use it. So with the redesign on, a guardian's comment, live activity recording and new event are the guardian's own. With it off, "Post as" is exactly as before.
+
+**Post with [Athlete]** (Tom, Dec 3: posts and sport posts, through the normal composer). The plate button opens `CreatePostModal` inside `<ActingScope athlete>` (`auth.tsx`): the composer, its upload queue and the sport sections read `activeProfile` as they always have, for that subtree only, and nothing is remembered when it closes. The button needs approved consent (the server refuses otherwise). `family/CoPostPanel.tsx` adds the author plate and athlete picker (locked once anything is entered: the media is already going to that athlete's storage), "Seen by" (the athlete's account decides, never the post), the switch, and "How it shows".
+
+**"[Athlete] OKs it first"** (Tom, Dec 3). A switch, on by default when the athlete has a login; with no login it is not shown and the post goes straight up, as it always has (`okSwitch`). On, `POST /api/posts` saves the post as **`pending_athlete_ok`** (`waitsForAthlete`: a guardian's post, asked, and the athlete can sign in; the server checks the login itself). While it waits:
+- nobody but the athlete is served it (every other reader shows `published` only; the single-post gate serves a non-published post to its owner alone);
+- no `post_tags` rows are written, on create or on an edit (the tag trigger notifies on insert); `posts.tags` holds the list;
+- no sport is declared and no stat line is counted (`fromStatLinePost` skips both held statuses);
+- the athlete gets `copost_request`; the guardian's Needs you shows a quiet, uncounted "Waiting on Maya's OK" row with Cancel (the ordinary delete, behind a confirm that names what is lost).
+
+**The answer** is the athlete's own session only (`mayAnswerCoPost`): `PATCH /api/posts` `athlete_ok` / `athlete_decline`. A guardian gets 403 and `approve` answers 400: a guardian can cancel a co-post, never OK it for the athlete. `answerCoPost` moves the row with a compare-and-set on the status (two taps, or a cancel racing an OK, change one row once). OK: `published`, dated now, then the tag rows, the sport and the stat line, as a published post does at create. Decline: `rejected`. The guardian gets `copost_result` either way. An OK'd co-post does not also pass through the guardian's approval queue, and the Controls heads-up does not fire for it. The hold itself is only reachable with the redesign on (without it the athlete has no screen to answer on); the answer is never flag-gated.
+
+**Both names** (Tom, Dec 3: only on posts a guardian made). The post already records its human author (`created_by_user_id`, 090). The posts route adds `created_by.family_role` (`familyAuthorRoles`: one query per page, only when the page has such posts). With the redesign on the card reads "with Jordan · Guardian" for a guardian, "with Jordan" for a former guardian who kept a view-only seat after the handover, and keeps "Posted by" for anyone else (an event host's result). Off: "Posted by", as before. Comments keep "via Jordan".
+
+**The athlete's side** (screen 12). The waiting post is a card in their own feed and profile: "Jordan wants to post with you", **Not this one** / **OK, post it** (`PostCard`). Their own held posts name the guardian when there is exactly one ("Waiting for Jordan's OK", "Sent back by Jordan"), else "a guardian". Their profile shows "Managed with Jordan", the door to their Controls, and a link per waiting co-post that opens it (`family/ManagedWithStrip.tsx`; names from `GET /api/profile/controls`, requests from `GET /api/profile/copost-requests`, which is not flag-gated: a waiting post must always be answerable). The profile is a grid, so the link is how the request is reached there; the bell notice opens the same card.
+
+Not in Phase 3, on purpose: a golf round made with the athlete posts straight away (it goes through `group-posts`, which has no held state); "Upload for the family" posts straight to each athlete; the pair avatar on the feed card (the byline carries the second name); the chat "Show Jordan" restyle (Phase 4); quiet hours (Phase 6).
+
+At the handover nothing is rewritten: a co-post still waiting stays the athlete's to answer, and the guardian's name stays on posts they made.
+
+## Phase 4: Co-chat (migration 326)
+
+Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together, an adult and a managed athlete only talk in a chat a guardian sits in.
+
+**The promise, restated.** A guardian reads only the chats they have joined. Chats between kids are never shown to a guardian, at any level. (Before Phase 4 a guardian read no chat at all; `contact-roster.ts` and `risk-signals.ts` still never read a message.)
+
+**When a one-to-one must be a co-chat** (`oneToOneNeedsCoChat`, `src/lib/family/cochat.ts`): the redesign is on, exactly one of the two is supervised, that athlete has a saved Controls row with `chats_adults = together`, the other person is not a kid (an athlete account under 16), and is not the athlete's guardian. A follow is NO exception (Tom reversed the follow rule on Dec 4: the presets' messaging setting only lets followers in, so the exception left co-chat nothing to cover). It does not matter who writes first. It overrides an approved contact. Two managed athletes are always kid to kid.
+
+**Storage.** `conversations.cochat_for` (the athlete), `paused_at`, `closed_at`; `conversation_participants.seat_for` on a guardian's row. A co-chat is type `group`, so the "find the direct thread" lookups never mistake it for a private chat. One writer: `src/lib/family/cochat-server.ts`. The chat tables take no browser write (325).
+
+**States.**
+- *Waiting, new thread:* the one who did NOT start it has `held_at` on their row and does not see the thread; the starter can keep writing; it delivers when a guardian joins.
+- *Paused* (`paused_at`): an existing thread that became a co-chat, or the last guardian left. Everyone reads, nobody sends (`code: cochat_paused`).
+- *Open:* at least one participant with `seat_for` = the athlete.
+- *Closed* (`closed_at`): the handover. Read-only for good (`code: cochat_closed`).
+
+**The seat.** `POST /api/guardian/athletes/[profileId]/cochats/[conversationId]` `{ decision: 'join' | 'decline' }`, guardians only, not flag-gated (a waiting chat must always be answerable). Join: the guardian becomes a participant with `seat_for`, holds and the pause clear, the adult is recorded as an approved contact and told. Either guardian can join, both can; whoever joins reads the chat from its first message. Decline: both leave and the contact is denied (what Deny does); a retry asks again. Nobody is added to a co-chat, it is not renamed, and an admin cannot remove a guardian's seat. A guardian leaves like anyone; the last one leaving pauses the chat and asks the guardians again. Removing a co-guardian removes their seats.
+
+**Groups.** Any group with the athlete and an adult who is not their guardian in it: the athlete's own row is held until one of THEIR guardians is in the group (a guardian already a member counts). A follow is no exception here. The guardian who joins sees the whole group; the group shows "Parents are in this chat" to its members. Checked on create, on add, and when a seated guardian leaves. Decline: the athlete leaves the group.
+
+**Saving Together.** When Controls are saved and `chats_adults` becomes a saved Together, the athlete's existing chats follow (`sweepForTogether`): one-to-one chats with an adult become paused co-chats, groups with an adult are held. The send route applies the same rule to any chat the sweep missed.
+
+**The queue.** `cochat_request` (one card per waiting chat, Join the chat / Decline, counted with requests). The legacy console does not draw it. Notices `cochat_request` (guardians) and `cochat_result` (the adult); after that a co-chat alerts like any chat, with the normal mute.
+
+**The thread.** Header: the adult's name, "With Maya and you". Banner: who is in the room, or that it waits. "Message the group". "Guardian" after a seated parent's name on a bubble. An ordinary chat renders exactly as before.
+
+**Handover.** `executeTransfer` finalize: guardians leave every seat, co-chats close, leftover holds clear. The athlete keeps the old chats as history and starts private ones freely.
+
+**Known edges.**
+- The messaging setting (`messaging_permission`) is still checked BEFORE co-chat: it decides who may write at all, co-chat decides how. Close (`nobody`) refuses every adult; Growing (`mutual_fans`) lets a mutual follower in, as a co-chat.
+- The "Coach" bubble label is not built (there is no coach account type; it needs a staff-and-roster read).
+- The contacts roster does not yet mark "you are in this chat".
+- A 16 or 17 year old teammate counts as an adult.
+
+## Phase 5: Co-managers (migration 327)
+
+Tom's decisions, Dec 4 2026: two guardians plus up to four helpers; a helper can be given Schedule, Approvals and Chats, never Controls; "both guardians must agree to loosen" is a switch, off by default; each manager picks All / Safety and requests / Weekly summary only.
+
+**A helper is a `viewer` access row with abilities.** `profile_access.can_schedule`, `can_approvals`, `can_chats`, `label`, `alerts`. Rules: `src/lib/family/managers.ts` (pure). One writer: `managers-server.ts`. A guardian has every ability whatever the columns say. `managerCan` answers false for a `viewer` row once the athlete is no longer supervised: after the handover a former guardian holds a `viewer` row too, and it must carry nothing.
+
+**What each ability opens** (everything else keeps `requireProfileRole`, untouched):
+- *Approvals:* approve / decline / send back a held post or comment, open a held post, read and answer fan requests.
+- *Schedule:* answer a calendar invite for the athlete.
+- *Chats:* join or decline a co-chat (the seat is `seat_for`, as a guardian's).
+- **Guardians only, on purpose:** Controls and everything else under `manage_privacy`, answering an Ask (Allow changes Controls), consent, login, people, handover, delete, photo consent, a club's roster invite, safety signals.
+
+The gate for these is `mayAct` / `requireProfileRoleOrAbility` (`src/lib/family/manager-gate.ts`): today's role rule first, then the helper's ability.
+
+**Caps.** Two guardians (unchanged, DB trigger). Helpers: four with the redesign on, two with it off (route layer, as before). Abilities can only be granted with the redesign on; the gates that FOLLOW a granted ability are not flag-gated.
+
+**The queue.** `GET /api/guardian/queue` reads the caller's guardian AND viewer rows and cuts the result with `seesQueueKind`: a guardian sees every kind; a helper only `approve_post`, `release_comment`, `follow_request` (Approvals), `calendar_invite` (Schedule), `cochat_request` (Chats); a viewer with no ability sees nothing.
+
+**Notices.** `notifyGuardians` selects recipients with `managerGetsNotice`: a guardian at All gets what they got before; at Safety and requests, not the FYI kinds; at Weekly summary only, just the always-kinds (safety alert, moderation notice, transfer, consent, a new manager, control agreements). A helper gets only the requests their abilities answer, none at Weekly summary only, never a safety alert.
+
+**How guardians decide.** `athlete_family_settings.loosen_needs_both` (no row = off). With it on and two guardians, a Controls save that moves any row toward Their own saves NOTHING and creates a `control_agreements` row (one open per athlete; a newer one replaces it); the other guardian gets a `control_agreement` item, Agree / Not yet; Agree applies the stored change in the asker's name. Tightening never waits. The asker cannot answer their own request. Allowing an Ask with the switch on answers 409 `needs_agreement` (it goes through Controls). Removing a guardian withdraws an open request. Approvals and requests: first to act; the second answer finds nothing waiting.
+
+**Recent.** `family_activity` (profile, actor, kind, detail; never message or post content), written by `recordFamilyActivity` at each decision: approvals, fan requests, Asks, chat joins, invite answers, control changes, agreements, managers added / removed / changed. Read on the Managers screen with `activityLine`.
+
+**Screens.** Athlete page, Account tab: Managers (people with four lamps, a helper's ability chips, the pending agreement, How you decide, Your alerts, Recent) above "Guardians and family", whose invite gains a role word and ability chips for a helper. A helper's Family home: the "Helper" chip, their role and abilities on each plate, their own alert choice, and the Needs you items they can answer.
+
+**Routes.** `GET/PATCH /api/guardian/athletes/[id]/managers` (read; own alerts; the switch, guardians only). `PATCH /api/guardian/athletes/[id]/guardians` (a helper's abilities and role word, guardians only). `POST /api/guardian/control-agreements/[id]`.
+
+**Known edges.**
+- Schedule covers calendar invites only (club registration and carpools are not built as helper actions; a roster invite stays the guardian's).
+- A helper cannot open the guardian's athlete page: they act from Needs you and the review screen.
+- If both guardians choose Weekly summary only, nobody is belled for a held post; Needs you still shows it.
+- The weekly summary itself is email, which is parked (email deferred until public).
+- "Recent" starts at 327: earlier actions are not back-filled.
+
+## Phase 6a: Lock now, club-verified adults, quiet hours (migration 328)
+
+Tom's decisions, Dec 4 2026: Phase 6 is three parts (6a safety, 6b schedule and live, 6c extras); quiet hours hold INCOMING messages only, the athlete can still write. Mine, stated to him: a guardian's own message is never held; a lock is stricter than every Control.
+
+Rules: `src/lib/family/safety.ts` (pure). One writer: `safety-server.ts`. Route: `GET / PATCH / POST /api/guardian/athletes/[id]/safety` (read: any seat; write: a guardian, `manage_privacy`; redesign builds only). Screen: `SafetyPanel` on the athlete page's Controls tab (the dial above Controls, the two settings below).
+
+**Lock now.** A row in `athlete_locks` = locked. Locking keeps `profiles.visibility` and `messaging_permission` in the row's `snapshot`, then sets `private` and `nobody`. While the row exists:
+- `canViewProfile` answers no to everyone but the athlete and their managers (it reads the lock only in a redesign build);
+- `supervisedPostDecision` holds every new post for a guardian;
+- the athlete's sends are refused (the existing `nobody` kill-switch) and nobody new can write to them;
+- `POST /api/group-posts` and `POST /api/videos` answer 403 `account_locked` (no round, no shared post, no broadcast starts);
+- a Controls save answers 409 `account_locked` (the lock holds what it will put back);
+- the other guardians get a `safety_alert`; the athlete's own Controls screen says the account is locked.
+Hold the dial two seconds to lock; a tap unlocks and puts the snapshot back. Either guardian locks. **Unlock follows "both must agree"** (327): with the switch on and two guardians it becomes a `control_agreements` row with `change: { unlock: true }`, answered by the other guardian from Needs you. A second lock keeps the first lock's snapshot.
+
+**Club-verified adults.** `isClubVerified`: the adult holds a live staff seat (`kind = staff` or role owner / manager / admin / staff, `status = active`, not expired) at an org where the athlete has a roster row (`active` or `placed`). Derived on read, never stored. `athlete_family_settings.club_verified` is `ask` (default) or `pre_approved`. Pre-approved changes ONE thing: when a club-verified adult's chat with the athlete would wait for a guardian (`openCoChat`), every guardian is seated at once and the chat opens. A guardian is still in the chat. It applies only where co-chat applies (Chats with adults at Together). In a co-chat the thread read marks the adult `club_verified` and the bubble says "Coach". A staff member who joined in the last 30 days makes a `club_coach` Needs you card (guardians only): Pre-approve / Ask each time saves the setting for every club-verified adult and records `coach_noted`, so that coach is not asked about again.
+
+**Quiet hours.** `athlete_family_settings.quiet_start / quiet_end / quiet_tz` (the guardian's device zone at save; a window may cross midnight). A message sent to a managed athlete inside the window, in their one-to-one chat or their co-chat, is stored with `messages.quiet_for` = the athlete and `deliver_after` = the window's end. Until then the athlete does not have it: the messages read policy (so realtime too), `get_conversation_list`, `get_unread_message_count` and the thread read all skip it; no bell is written for them. Everyone else in the chat sees it at once. A guardian's message is never held; the athlete's own sending is never held. Turning quiet hours off delivers what waits. The athlete's Controls screen says "Quiet hours start at 9 pm".
+
+**Known edges.**
+- A lock closes the profile and everything read through `canViewProfile`; posts ALREADY in a fan's feed are not pulled from that feed while locked.
+- Helpers are not told about a lock (a `safety_alert` goes to guardians only) and cannot lock.
+- One open agreement per athlete (327): an unlock request replaces a waiting Controls request and the other way round.
+- Quiet hours do not hold messages in ordinary group chats, and "school hours" as a second window is not built.
+- A held message appears at its sent time in the thread; nothing rings at delivery, the unread count simply appears.
+- Setting pre-approved or turning quiet hours off does not wait for the other guardian, even with "both must agree" on.
+- No `NEXT_PUBLIC` flag gates the gates: they read the rows. Only the screens and the writers need the redesign build.
+
+## Phase 6b: live events, who's taking them, emergency info for coaches (migration 329)
+
+Tom said go on 6b, Dec 4 2026 (SPEC 2.7 F3, F6, F8). Rules: `src/lib/family/live.ts` and `rides.ts` (pure). Writers: `safety-server.ts` (the three settings, the round stamp) and `rides-server.ts` (`event_takers`). The settings ride the same route as 6a: `PATCH /api/guardian/athletes/[id]/safety` with `{ liveWatch }`, `{ liveLocation }` or `{ emergencyInfo }`.
+
+**Who can watch live** (`athlete_family_settings.live_watch`: nobody | managers | fans; NULL = everyone, today's behaviour). It applies to a round the managed athlete STARTS, from the next one. `POST /api/group-posts` asks `liveStampFor`: for a restricted setting the round is created `participants_only` with `family_live_watch` and `family_live_restore` (what to go back to). Because the round really is participants-only, every reader that already honours visibility hides it with no change: RLS, realtime, the header count, `me_pulse`, the live list, media. The one app gate that lets more people in is the live page's data route, `GET /api/group-posts/[id]/scorecard`, through `familyRoundView`: Managers = any seat on the athlete; Fans only = a manager or an accepted fan; Nobody = only the players. A round the athlete made private is left as they made it. The trigger `family_live_restore` puts the visibility back when the round is completed or cancelled (four writers end a round; the trigger is the one place) and keeps it fixed while the round is live, so the athlete cannot open it up by editing it.
+
+**Live location** (`live_location`: hidden | after; NULL = shown). Golf records no player GPS: "location" is the course. The stamp `family_live_location` rides the round. For a viewer who is not a player and not a manager, `stripScorecardLocation` removes the course, its coordinates, the weather and the title ("Golf round") from the scorecard payload, the live list's `course_name`, and `GET /api/group-posts/[id]`. Hidden: always. After the round: while it is live.
+
+**"[Athlete] is live".** A guardian's Needs you item (`athlete_live`, from `readLiveRounds`): Watch opens `/live/<id>` when a manager may open it; at Nobody the card says only the players can see it.
+
+**Who's taking them.** `event_takers` (one row per event and athlete: `taker_id`, or `asked_id`). A guardian or a helper with Schedule: `GET / POST /api/guardian/athletes/[id]/rides` (`take` | `ask` | `clear`). The event must be on the athlete's calendar (`loadEventForViewer`), which includes club and team events with no invite row. The line under each event on the Schedule tab: "[Name] is taking Maya" / "Who's taking Maya?" with I will, Ask [name], Not me. An event starting within 24 hours with nobody taking them makes a `ride_needed` item (helpers with Schedule see it); once someone is asked, the card is theirs alone. The one asked is belled (`carpool_update`). This sits beside carpool (139), which stays what it was: seats offered between families.
+
+**Emergency info for coaches** (`athlete_family_settings.emergency_info`: never | during_events; default never). `GET / POST /api/calendar/events/[id]/emergency`. The caller must be staff who may schedule for the event's own org / team scope (`canScheduleForScope`), the event must be inside its window (one hour before the start to one hour after the end; no end = two hours long), and the athlete must be managed, set to During events, registered at that org, and on the event. GET lists names only. POST `{ profileId }` returns the emergency contact and medical notes from the newest registration and records `emergency_viewed` (who, which event) in the family's Recent. Everyone else, any other time: 404. This is the ONE door to medical notes wider than the registrar's (`manage_registration`, 162). The event modal shows the section to the coach in a redesign build.
+
+**Known edges.**
+- A setting applies to rounds started after it is saved; a round already live keeps its stamp.
+- A restricted round does not appear in fans' Live lists; managers reach it from the card, fans from a link.
+- Rounds someone ELSE starts with the athlete in them, sport events and live video broadcasts do not follow "who can watch live".
+- Hidden hides the course on the live page and the round read; the post that goes to the feed after the round still names the course in its title.
+- A fan let in by "Fans only" gets the page's data but not realtime score pushes (RLS still says participants only); the page refreshes on its own reads.
+- A raw database read of a PUBLIC round's row still has the course in it (location-only settings do not change visibility).
+- "Who's taking them" skips all-day events. The 24 hour card costs several reads per managed athlete (the org / team merge): redesign builds only.
+- Emergency info needs a club registration with answers; an athlete with none is never listed.
+
+## Phase 6c: weekly recap, review hints, recruiting share card, record export (migration 330)
+
+Tom said go on 6c, Dec 4 2026 (SPEC 2.7 F4, F7, F9, F10). His decisions: hints read the caption only, with no AI; the export is a spreadsheet file (CSV) only. Rules: `src/lib/family/share-card.ts`, `hints.ts`, `record.ts` (pure). Server: `extras-server.ts`. Only the share card needs the database.
+
+**Weekly recap.** `GET /api/guardian/athletes/[id]/recap` (any manager). The last seven days of a managed athlete, from what is already recorded: activities (activities not marked "only me", completed workouts, completed golf rounds), new bests (one per exercise whose week beats the history, by `prs.ts`; plus one when an 18-hole round is lower than every earlier one), published posts, and a photo from the newest of those posts. A week with nothing makes no card. The card sits on the family home under This week; "Open" goes to the athlete's profile. Read only: nothing is published. There is no Share button (told to Tom: sharing a child's week outward is a decision for later).
+
+**Review hints.** `captionHints` matches the caption (or a held comment) against the athlete's own first and last name and school, and against the shape of a street address, a phone number and an email. Amber chip "Spotted: [thing]" with Show, which marks the words. Text only: no photo is read, nothing is sent anywhere, no AI. A hint never blocks and changes no decision. `pending-posts` now also returns the author's `school`.
+
+**Recruiting share card** (`athlete_share_cards`, 330). Guardians only: `GET / POST { days: 7 | 30 | 90 } / DELETE /api/guardian/athletes/[id]/share-card`. One link at a time: a new one ends the old one. The link is shown once, when made; only the sha256 of its token is stored. The page is `/athlete/card/[token]` (open while the launch gate is up), fed by `GET /api/share-card/[token]`: no account, rate limited by IP, never cached, `noindex`. The card: name, photo, sport, school, class year, height, and the headline numbers a visitor to the athlete's public Stats would see (golf: the last ten completed rounds). No id, no handle, no way to message, follow or open the profile. Unknown, expired, turned off, locked (Lock now) or no longer managed: one 404, and the page says "This link has ended". It is separate from Recruiting status, which stays what it was. Making and ending a link are lines in Recent.
+
+**Export record.** Managers screen, beside Recent, guardians only: `POST /api/guardian/athletes/[id]/record` returns a CSV (When, Area, Who, What), newest first: `consent_records` plus every `family_activity` row (approvals, control and manager changes, safety, schedule, emergency info views, share card links). Cells are escaped by `csvEscape` (a cell can never run as a formula). At most 5,000 rows, and the file says so past that. The export itself is a line in Recent. No PDF.
+
+**Known edges.**
+- The recap counts published posts only, and a new best needs earlier history to beat: a first lift or a first round is a baseline.
+- The card names the athlete in full: that is the point of it, and the guardian is told before making the link. It shows only public-Stats numbers, so a private athlete's card can have few or none (golf rounds always count).
+- A link survives Lock now (closed while locked, open again after) and ends for good at the handover.
+- Hints cannot see a jersey, a street sign or a house number in a photo; the SPEC's photo hints are not built.
+- Approvals made before Phase 5 (327) are not in the record: nothing wrote them down then.
+
+## Phase 7: the check before go-live (Dec 4 2026)
+
+Everything from Phases 1 to 6 on one branch (`release/family-console`), checked together. What the check changed:
+
+**The round stamp belongs to the database.** `group_posts` is writable from the browser by its creator, so a route cannot be what stamps a round or keeps the stamp. 329 now carries two triggers: `family_live_stamp` (BEFORE INSERT: a managed athlete's live golf round is stamped from `athlete_family_settings`, whoever inserts it) and `family_live_restore` (BEFORE UPDATE, every update: a browser can never change the three `family_live_*` columns; visibility is fixed while the round carries `family_live_restore`; it goes back when the round ends). "A browser" is a request whose JWT role is `authenticated` or `anon`. The app no longer stamps (`liveStampFor` and `roundStamp` are gone); `live.ts` keeps the readers' rules.
+
+**A course kept back closes the row too.** With Live location at Hidden or After the round, the round is `participants_only` while live even when Everyone may watch (`family_live_watch` NULL with `family_live_restore = 'public'` means everyone, through the round's own gate, without the course). A public row is readable through a dozen doors (`/api/golf/scorecards`, the round list, feed embeds, PostgREST itself); only `GET /api/group-posts/[id]/scorecard` strips the course. Side effect: such a round is not in the Live lists while it is live.
+
+**A guardian's ordinary membership is a seat that can end.** `afterLeave` re-judges a group when ANY member leaves or is removed, not only a seated guardian: if the athlete's guardian was an ordinary member (which counts as the seat) and is gone, the athlete's row is held again.
+
+**The join door opens only a waiting chat.** `joinCoChat` / `declineCoChat` answer 404 unless the conversation is this athlete's co-chat, or the athlete's row is held, or a guardian is already seated for them. A guardian (or a helper with Chats) can no longer add themselves to any group the athlete is in, a kids-only group above all.
+
+**Emergency info is for the athletes on that event.** The athlete must be a guest of the event or on the roster of the very team / division / club it is for (not "can see the event", which any club member can). The window counts at most twelve hours of an event, whatever end it carries.
+
+**The handover ends the family's settings** (`src/lib/family/handover-server.ts`, called by `executeTransfer`, not behind the switch): a lock lifts with its snapshot put back, waiting messages are delivered, the settings row, Controls, pending asks and agreements, share links and rides are cleared. Before this a lock in force at the handover would have stayed with nobody able to lift it.
+
+**The red safety card** has Review, Lock now (a link to the Controls tab's two-second hold; never one tap from a list) and Got it.
+
+**Still different from the SPEC, on purpose (Tom's decisions):** the adult-chat rule holds at Together only, not Heads up (SPEC 2.4 says both); no photo hints; CSV only; no recap Share.
+
+## Where Phase 1 differs from the SPEC, on purpose
+
+- **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.
+- **Tags** have no rule setting today: People shows "Tagged in" with remove.
+- **Schedule tab** has the next two weeks with Decline and a link to Explore. Roster invites and photo consent stay in Needs you. "Who's taking them" and emergency info are Phase 6.
+- **Lock now, share card, recap, quiet hours, hints, export** are Phase 6.
+
+## Open before later phases
+
+- SPEC 2.5 and 2.6 open decisions (the guardian cap, who counts as an adult, whether a non-guardian may hold Controls).
+- Co-chat (Phase 4) seats a guardian in a thread; today's rule in code and docs is that a guardian never sees message content (`contact-roster.ts`, `risk-signals.ts`). That rule has to be restated before Phase 4.
+- An accepted follow still approves a contact without the guardian (`first-contact.ts`), and a managed athlete can follow a public account on their own. Decide before Phase 4.
+- (Closed Dec 3, PR #1686: adding people to a group thread now follows the direct-message rules.)
+
+## Tests
+
+`src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `controls.test.ts` (levels, presets, kid or adult, Ask, what each level does). `copost.test.ts` (the switch, who answers, the wording, and the server path pinned: no tag rows while waiting, one writer). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.

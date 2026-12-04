@@ -71,7 +71,7 @@ describe('a round is born a draft; nothing auto-posts; one writer publishes', ()
   });
   it('the door is PATCH /api/posts action post, behind the owner / write_content gate', () => {
     const src = code('src/app/api/posts/route.ts');
-    expect(src).toMatch(/\['pin', 'unpin', 'approve', 'reject', 'request_changes', 'post'\]\.includes\(action\)/);
+    expect(src).toMatch(/\['pin', 'unpin', 'approve', 'reject', 'request_changes', 'post', 'athlete_ok', 'athlete_decline'\]\.includes\(action\)/);
     const gateIdx = src.indexOf("if (!(await sessionMayManagePostContent(user.id, post.profile_id))) {\n      return NextResponse.json({ error: action === 'post'");
     const postIdx = src.indexOf("if (action === 'post') {");
     expect(gateIdx).toBeGreaterThan(0);

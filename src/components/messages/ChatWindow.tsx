@@ -13,6 +13,8 @@ import MessageInput from './MessageInput';
 import { useThreadScroll } from './useThreadScroll';
 import TypingIndicator from './TypingIndicator';
 import GroupSettingsModal from './GroupSettingsModal';
+import CoChatBanner from './CoChatBanner';
+import { COCHAT_PLACEHOLDER, bubbleRole, coChatHeader, sendRefusal } from '@/lib/family/cochat';
 import PostDetailModal from '@/components/PostDetailModal';
 import GifPickerModal from '@/components/GifPickerModal';
 import { loadDraft, saveDraft } from '@/components/chat-dock/drafts';
@@ -598,8 +600,11 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
   }, [conversationId, router]);
 
   // Conversation header helpers
+  // Co-chat (326): the adult's name and who is with them; null for any other chat.
+  const coChat = conversation ? coChatHeader(conversation, conversation.participants, currentUserId) : null;
   const getHeaderName = () => {
     if (!conversation) return '';
+    if (coChat) return coChat.title;
     if (conversation.type === 'group') return conversation.name || 'Group Chat';
     const other = conversation.participants.find(p => p.profile_id !== currentUserId);
     if (!other?.profile) return 'Unknown';
@@ -615,6 +620,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
 
   const getHeaderAvatarName = () => {
     if (!conversation) return '';
+    if (coChat) return coChat.title;
     if (conversation.type === 'group') return conversation.name || 'Group';
     const other = conversation.participants.find(p => p.profile_id !== currentUserId);
     if (!other?.profile) return 'Unknown';
@@ -743,7 +749,9 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
           >
             <span className="truncate">{getHeaderName()}</span>
           </button>
-          {conversation?.type === 'group' && (
+          {coChat ? (
+            <p className="text-xs text-faint truncate" data-cochat-subtitle="">{coChat.subtitle}</p>
+          ) : conversation?.type === 'group' && (
             <p className="text-xs text-faint truncate">
               {conversation.participants.filter(p => !p.left_at).length} members
             </p>
@@ -804,7 +812,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
                   </button>
                 )}
 
-                {!isDM && isAdmin && (
+                {!isDM && isAdmin && !conversation?.cochat_for && (
                   <button
                     onClick={() => { setShowGroupSettings(true); setShowMenu(false); }}
                     className="w-full text-left px-4 py-2.5 text-sm text-secondary hover:bg-surface-muted flex items-center gap-3"
@@ -860,6 +868,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
 
       {/* First-contact hold (131): the counterpart's guardian hasn't approved
           this conversation yet — say so honestly; composing stays open. */}
+      {conversation && <CoChatBanner conversation={conversation} currentUserId={currentUserId} />}
       {otherHeld && (
         <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2">
           <FaIcon icon={faUserClock} />
@@ -914,6 +923,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
                   onScrollToMessage={handleScrollToMessage}
                   onMessageEdited={handleMessageEdited}
                   participants={activeParticipantProfiles}
+                  roleLabel={bubbleRole(conversation?.participants.find(p => p.profile_id === msg.sender_id))}
                 />
               </div>
             ))}
@@ -964,6 +974,8 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         onTextChange={handleDraftChange}
         participants={activeParticipantProfiles}
         autoFocus={autoFocusComposer}
+        disabled={!!conversation && !!sendRefusal(conversation)}
+        placeholder={conversation?.cochat_for ? COCHAT_PLACEHOLDER : undefined}
       />
 
       {/* Group Settings Modal */}

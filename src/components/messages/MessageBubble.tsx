@@ -50,6 +50,8 @@ interface Props {
   onMessageEdited?: (messageId: string, content: string, edited_at: string) => void;
   /** Active members, for @mention rendering + the action sheet replica. */
   participants?: ParticipantProfile[];
+  /** Co-chat (326): the small word after the sender's name ("Guardian"). */
+  roleLabel?: string | null;
 }
 
 function getRelativeTime(dateStr: string): string {
@@ -74,6 +76,7 @@ export default function MessageBubble({
   onScrollToMessage,
   onMessageEdited,
   participants,
+  roleLabel,
 }: Props) {
   const { theme } = useTheme();
   const [showMenu, setShowMenu] = useState(false);
@@ -221,7 +224,10 @@ export default function MessageBubble({
               {getInitials(senderName)}
             </div>
           )}
-          <span className="text-xs font-medium text-tertiary">{senderName}</span>
+          <span className="text-xs font-medium text-tertiary">
+            {senderName}
+            {roleLabel && <span className="font-normal text-faint" data-bubble-role=""> · {roleLabel}</span>}
+          </span>
         </div>
       )}
 
