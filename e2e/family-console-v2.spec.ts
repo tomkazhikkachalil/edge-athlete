@@ -546,7 +546,7 @@ test('Family console v2, co-posting: Post with the athlete, the athlete OKs or d
   }
 });
 
-test('Family console v2, co-chat: an adult and the athlete only chat with a guardian in it; groups, leaving, the follow rule, the handover close @mobile', async ({ browser }, testInfo) => {
+test('Family console v2, co-chat: an adult and the athlete only chat with a guardian in it; groups, leaving, a follow is no exception, the handover close @mobile', async ({ browser }, testInfo) => {
   test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
   test.setTimeout(300_000);
   const admin = adminClient();
@@ -597,7 +597,7 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     res = await oldCtx.request.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: `Old hello ${n}` } });
     expect(res.ok(), await res.text()).toBe(true);
     expect(await conv(oldId)).toMatchObject({ type: 'direct', cochat_for: null });
-    // A fan Maya follows keeps a private chat (the follow rule).
+    // A fan Maya follows: a follow is no exception.
     await admin.from('follows').insert({ follower_id: maya, following_id: fan.id, status: 'accepted' });
     await admin.from('approved_contacts').upsert(
       { child_profile_id: maya, contact_profile_id: fan.id, status: 'approved', source: 'guardian_decision' },
@@ -611,17 +611,17 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { chats_adults: 'together', posts: 'heads_up' } } });
     expect(res.ok(), await res.text()).toBe(true);
     await openDoor();
-    // The old chat is now a paused co-chat; the followed fan's chat is untouched.
+    // Both old chats are now paused co-chats, the followed fan's too.
     expect(await conv(oldId)).toMatchObject({ type: 'group', cochat_for: maya });
     expect((await conv(oldId))?.paused_at).toBeTruthy();
-    expect(await conv(fanId)).toMatchObject({ type: 'direct', cochat_for: null, paused_at: null });
+    expect(await conv(fanId)).toMatchObject({ type: 'group', cochat_for: maya });
     res = await oldCtx.request.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: 'still there?' } });
     expect(res.status()).toBe(403);
     expect((await res.json()).code).toBe('cochat_paused');
     res = await child.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: 'hi' } });
     expect(res.status()).toBe(403);
     res = await fanCtx.request.post(`/api/messages/${fanId}/messages`, { data: { type: 'text', content: `Fan hello ${n}` } });
-    expect(res.ok(), await res.text()).toBe(true);
+    expect((await res.json()).code).toBe('cochat_paused');
 
     // ── A new adult writes first: Maya sees nothing, the guardian is asked.
     res = await coachCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
@@ -644,12 +644,12 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     await expect(coachPage.locator('[data-cochat-banner="wait"]')).toContainText('Waiting for a parent to join');
     await shot(coachPage, '06-co-chat-waiting');
 
-    // ── The guardian's Needs you: two chats to join. Join the coach's.
+    // ── The guardian's Needs you: three chats to join. Join the coach's.
     const page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto('/app/guardian');
     const home = page.locator('[data-family-home]');
-    await expect(home.locator('[data-family-need="cochat_request"]')).toHaveCount(2);
+    await expect(home.locator('[data-family-need="cochat_request"]')).toHaveCount(3);
     const card = home.locator('[data-family-need="cochat_request"]').filter({ hasText: 'Sam Daniels and Maya want to chat' });
     await expect(card).toContainText('You see everything said in it');
     await noOverflow(page, 'needs you with co-chat');
@@ -707,6 +707,27 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     expect((await child.get(`/api/messages/${scoutId}`)).status()).toBe(404);
     const { data: denied } = await admin.from('approved_contacts').select('status').eq('child_profile_id', maya).eq('contact_profile_id', scout.id).single();
     expect(denied?.status).toBe('denied');
+
+    // ── The Growing dial (mutual followers only): a stranger is refused as
+    // before; a mutual follower gets in, and it is still a co-chat.
+    await admin.from('profiles').update({ messaging_permission: 'mutual_fans' }).eq('id', maya);
+    const mentor = await createQaUser({ displayName: 'Mo Mentor', firstName: 'Mo', lastName: 'Mentor' });
+    const stranger = await createQaUser({ displayName: 'Sol Stranger', firstName: 'Sol', lastName: 'Stranger' });
+    userIds.push(mentor.id, stranger.id);
+    await admin.from('follows').insert([
+      { follower_id: maya, following_id: mentor.id, status: 'accepted' },
+      { follower_id: mentor.id, following_id: maya, status: 'accepted' },
+    ]);
+    const mentorCtx = await open(mentor);
+    const strangerCtx = await open(stranger);
+    res = await strangerCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.status()).toBe(403);
+    res = await mentorCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await res.json()).toMatchObject({ cochat: true, waiting: true });
+    await mentorCtx.close();
+    await strangerCtx.close();
+    await openDoor();
 
     // ── A group with an adult in it: hidden from Maya until her guardian joins.
     res = await coachCtx.request.post('/api/messages', { data: { type: 'group', name: `U14 Blue ${n}`, participantIds: [maya, fan.id] } });

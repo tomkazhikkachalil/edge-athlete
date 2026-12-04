@@ -65,15 +65,9 @@ export async function oneToOneCoChat(
   if (supervised.length !== 1) return { cochat: false };
   const athleteId = supervised[0];
   const adultId = athleteId === aId ? bId : aId;
-  const [together, facts, { data: followRows }] = await Promise.all([
+  const [together, facts] = await Promise.all([
     adultsTogether(admin, athleteId),
     personFacts(admin, athleteId, [adultId]),
-    admin
-      .from('follows')
-      .select('follower_id')
-      .eq('status', 'accepted')
-      .or(`and(follower_id.eq.${athleteId},following_id.eq.${adultId}),and(follower_id.eq.${adultId},following_id.eq.${athleteId})`) // hardening-ok: DB-sourced UUIDs
-      .limit(1),
   ]);
   const person = facts.get(adultId);
   const needs = oneToOneNeedsCoChat({
@@ -82,7 +76,6 @@ export async function oneToOneCoChat(
     adultsTogether: together,
     contactIsKid: !!person?.isKid,
     contactIsGuardian: !!person?.isGuardian,
-    followEitherDirection: (followRows ?? []).length > 0,
   });
   return needs ? { cochat: true, athleteId, adultId } : { cochat: false };
 }

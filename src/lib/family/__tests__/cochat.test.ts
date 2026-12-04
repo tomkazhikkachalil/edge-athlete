@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { oneToOneNeedsCoChat, groupNeedsSeat, sendRefusal, coChatHeader, coChatBanner, bubbleRole, requestLine } from '../cochat';
 
-const base = { enabled: true, athleteSupervised: true, adultsTogether: true, contactIsKid: false, contactIsGuardian: false, followEitherDirection: false };
+const base = { enabled: true, athleteSupervised: true, adultsTogether: true, contactIsKid: false, contactIsGuardian: false };
 
 describe('co-chat: when a one-to-one must have a guardian', () => {
   it('an adult and a managed athlete at Together', () => {
@@ -12,10 +12,9 @@ describe('co-chat: when a one-to-one must have a guardian', () => {
     expect(oneToOneNeedsCoChat({ ...base, athleteSupervised: false })).toBe(false);
     expect(oneToOneNeedsCoChat({ ...base, adultsTogether: false })).toBe(false);
   });
-  it('a kid, the guardian, and a followed adult keep a private chat', () => {
+  it('a kid and the guardian keep a private chat (a follow is no exception)', () => {
     expect(oneToOneNeedsCoChat({ ...base, contactIsKid: true })).toBe(false);
     expect(oneToOneNeedsCoChat({ ...base, contactIsGuardian: true })).toBe(false);
-    expect(oneToOneNeedsCoChat({ ...base, followEitherDirection: true })).toBe(false);
   });
 });
 

@@ -1,5 +1,15 @@
 # Development Log
 
+## December 4, 2026 (01:16) — Co-chat: a follow is no longer an exception (Tom reversed the follow rule)
+
+**Why.** Phase 4 shipped Tom's follow rule (a followed adult keeps a private one-to-one). Testing showed what it did with the presets: Close sets messaging to nobody and Growing to mutual followers only, and a mutual follow was exactly what the rule exempted, so under both presets a one-to-one co-chat could never start. Tom chose to drop the exception: a follow lets an adult in; the chat still needs a parent.
+
+**What changed.** `oneToOneNeedsCoChat` no longer takes a follow; `oneToOneCoChat` no longer reads follows (one read fewer per create and per supervised send). The sweep now pauses existing chats with followed adults too. Controls wording: "This is true for adults Maya follows too." Spec updated. The messaging setting is unchanged and still runs first (Close still refuses every adult).
+
+**Proof.** `npm run verify` exit 0 (7,422 tests in 738 files). Staging, flag ON, `mobile`: all four `family-console-v2` tests passed; the co-chat one now proves a followed adult's old chat pauses when Together is saved (`cochat_paused`), the guardian has three Join cards, and with messaging at mutual followers a stranger is refused (403) while a mutual follower gets a waiting co-chat. Flag-off specs not rerun: the changed rule only runs with the redesign on.
+
+**Not done.** As the Phase 4 entry.
+
 ## December 4, 2026 (01:06) — Family console redesign, Phase 4: co-chat (migration 326). With "Chats with adults" at Together, an adult and a managed athlete only talk in a chat a guardian sits in
 
 **Why.** Tom approved the plan for the design's Phase 4 (`docs/family-console/SPEC.txt` screen 6). His decisions (Dec 3 and 4): either direction; existing one-to-one chats with adults pause until a parent joins; either guardian can join and reads the whole chat; a follow keeps a one-to-one private; the last parent leaving pauses the chat; every group with an adult in it needs a parent before the athlete sees it, and the parent sees the whole group; at the handover the parent is removed, old co-chats stay as read-only history; alerts like any chat. The standing promise changes from "a guardian reads no chat" to "a guardian reads only the chats they have joined; chats between kids are never shown". Rules: `docs/specs/family-console.md`, "Phase 4".

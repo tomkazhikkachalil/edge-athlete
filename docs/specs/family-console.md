@@ -92,7 +92,7 @@ Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together,
 
 **The promise, restated.** A guardian reads only the chats they have joined. Chats between kids are never shown to a guardian, at any level. (Before Phase 4 a guardian read no chat at all; `contact-roster.ts` and `risk-signals.ts` still never read a message.)
 
-**When a one-to-one must be a co-chat** (`oneToOneNeedsCoChat`, `src/lib/family/cochat.ts`): the redesign is on, exactly one of the two is supervised, that athlete has a saved Controls row with `chats_adults = together`, the other person is not a kid (an athlete account under 16), is not the athlete's guardian, and neither follows the other (an accepted follow either way keeps the chat private: the follow rule). It does not matter who writes first. It overrides an approved contact. Two managed athletes are always kid to kid.
+**When a one-to-one must be a co-chat** (`oneToOneNeedsCoChat`, `src/lib/family/cochat.ts`): the redesign is on, exactly one of the two is supervised, that athlete has a saved Controls row with `chats_adults = together`, the other person is not a kid (an athlete account under 16), and is not the athlete's guardian. A follow is NO exception (Tom reversed the follow rule on Dec 4: the presets' messaging setting only lets followers in, so the exception left co-chat nothing to cover). It does not matter who writes first. It overrides an approved contact. Two managed athletes are always kid to kid.
 
 **Storage.** `conversations.cochat_for` (the athlete), `paused_at`, `closed_at`; `conversation_participants.seat_for` on a guardian's row. A co-chat is type `group`, so the "find the direct thread" lookups never mistake it for a private chat. One writer: `src/lib/family/cochat-server.ts`. The chat tables take no browser write (325).
 
@@ -106,7 +106,7 @@ Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together,
 
 **Groups.** Any group with the athlete and an adult who is not their guardian in it: the athlete's own row is held until one of THEIR guardians is in the group (a guardian already a member counts). A follow is no exception here. The guardian who joins sees the whole group; the group shows "Parents are in this chat" to its members. Checked on create, on add, and when a seated guardian leaves. Decline: the athlete leaves the group.
 
-**Saving Together.** When Controls are saved and `chats_adults` becomes a saved Together, the athlete's existing chats follow (`sweepForTogether`): one-to-one chats with an adult (no follow) become paused co-chats, groups with an adult are held. The send route applies the same rule to any chat the sweep missed.
+**Saving Together.** When Controls are saved and `chats_adults` becomes a saved Together, the athlete's existing chats follow (`sweepForTogether`): one-to-one chats with an adult become paused co-chats, groups with an adult are held. The send route applies the same rule to any chat the sweep missed.
 
 **The queue.** `cochat_request` (one card per waiting chat, Join the chat / Decline, counted with requests). The legacy console does not draw it. Notices `cochat_request` (guardians) and `cochat_result` (the adult); after that a co-chat alerts like any chat, with the normal mute.
 
@@ -115,7 +115,7 @@ Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together,
 **Handover.** `executeTransfer` finalize: guardians leave every seat, co-chats close, leftover holds clear. The athlete keeps the old chats as history and starts private ones freely.
 
 **Known edges.**
-- The messaging setting (`messaging_permission`) is checked BEFORE co-chat. Close sets it to `nobody` and Growing to `mutual_fans`, and a mutual follow is exactly what the follow rule exempts: with those presets an adult cannot open a one-to-one co-chat at all (refused, or private by the follow rule). One-to-one co-chat is reachable only with the setting at `everyone`. Groups are not affected the same way. Open for Tom.
+- The messaging setting (`messaging_permission`) is still checked BEFORE co-chat: it decides who may write at all, co-chat decides how. Close (`nobody`) refuses every adult; Growing (`mutual_fans`) lets a mutual follower in, as a co-chat.
 - The "Coach" bubble label is not built (there is no coach account type; it needs a staff-and-roster read).
 - The contacts roster does not yet mark "you are in this chat".
 - A 16 or 17 year old teammate counts as an adult.

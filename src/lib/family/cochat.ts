@@ -3,8 +3,10 @@
 // only in a chat a guardian sits in. Pure rules, no imports.
 
 /** Does a ONE-TO-ONE chat between this athlete and this person have to be a
- *  co-chat? Tom, Dec 3–4 2026: either direction; a mutual follow keeps a
- *  private chat; a kid (under 16) and the athlete's own guardian never count. */
+ *  co-chat? Tom, Dec 3–4 2026: either direction; a kid (under 16) and the
+ *  athlete's own guardian never count. A follow is NO exception (Tom, Dec 4:
+ *  reversed, because the presets' messaging setting only lets followers in,
+ *  so the exception left nothing for co-chat to cover). */
 export function oneToOneNeedsCoChat(input: {
   /** The redesign is on (without it a guardian has no screen to join from). */
   enabled: boolean;
@@ -13,11 +15,9 @@ export function oneToOneNeedsCoChat(input: {
   adultsTogether: boolean;
   contactIsKid: boolean;
   contactIsGuardian: boolean;
-  followEitherDirection: boolean;
 }): boolean {
   if (!input.enabled || !input.athleteSupervised || !input.adultsTogether) return false;
-  if (input.contactIsKid || input.contactIsGuardian) return false;
-  return !input.followEitherDirection;
+  return !input.contactIsKid && !input.contactIsGuardian;
 }
 
 /** Does a GROUP need one of this athlete's guardians in it before the

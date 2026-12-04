@@ -294,8 +294,8 @@ export default function ControlsPanel({
       {!asAthlete && data.controls.chats_adults === 'together' && (
         <p className="px-1 text-xs text-muted">
           Chats with adults: an adult and {firstName} only chat with you in the chat, whoever writes first. A group chat with an adult in it opens
-          for {firstName} once you join, and you see the whole group. An adult {firstName} follows, or who follows {firstName}, can still chat with
-          them privately. You only see chats you have joined. Chats between kids are never shown to you.
+          for {firstName} once you join, and you see the whole group. This is true for adults {firstName} follows too. You only see chats you
+          have joined. Chats between kids are never shown to you.
         </p>
       )}
       {data.saved && data.updatedAt && (
