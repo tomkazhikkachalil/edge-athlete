@@ -183,6 +183,17 @@ export type QueueItem =
       createdAt: string;
       row: string;
       requestedLevel: string;
+    }
+  | {
+      /** Co-posting (324): a guardian's post for the athlete is waiting for
+       *  the ATHLETE's OK. Not the guardian's move: shown so nothing
+       *  vanishes, never counted. The guardian can cancel it (DELETE). */
+      kind: 'copost_waiting';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      caption: string | null;
+      thumbnailUrl: string | null;
     };
 
 // ── Route row shapes ─────────────────────────────────────────────────────────
@@ -440,6 +451,17 @@ export function buildQueueItems(
   for (const post of posts) {
     const athlete = athletesById.get(post.profile_id);
     if (!athlete) continue;
+    if (post.status === 'pending_athlete_ok') {
+      waiting.push({
+        kind: 'copost_waiting',
+        id: post.id,
+        athlete: toQueueAthlete(athlete),
+        createdAt: post.created_at,
+        caption: post.caption,
+        thumbnailUrl: post.thumbnailUrl,
+      });
+      continue;
+    }
     if (post.status === 'changes_requested') {
       waiting.push({
         kind: 'waiting_on_child',

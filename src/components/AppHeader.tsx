@@ -630,10 +630,11 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                           re-checked server-side on every write. */}
                       {FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && (
                         <div className="py-1 border-b border-border-subtle">
-                          <p className="px-4 pt-1 pb-0.5 text-[10px] font-semibold text-faint uppercase tracking-wide">
+                          {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (<p className="px-4 pt-1 pb-0.5 text-[10px] font-semibold text-faint uppercase tracking-wide">
                             Your athletes
-                          </p>
-                          {managedProfiles.map(mp => (
+                          </p>)}
+                          {/* Family console v2 (Phase 3): no "Post as" switch. A guardian posts WITH an athlete from the console. */}
+{(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? [] : managedProfiles).map(mp => (
                             <button
                               key={mp.id}
                               onClick={() => {
@@ -1000,10 +1001,11 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                 breakpoint silently removes features. */}
             {FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && (
               <div className="pt-2 mt-2 border-t border-border">
-                <p className="px-4 pb-1 text-[10px] font-semibold text-faint uppercase tracking-wide">
+                {!FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && (<p className="px-4 pb-1 text-[10px] font-semibold text-faint uppercase tracking-wide">
                   Your athletes
-                </p>
-                {managedProfiles.map(mp => (
+                </p>)}
+                {/* Family console v2 (Phase 3): no "Post as" switch. A guardian posts WITH an athlete from the console. */}
+{(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? [] : managedProfiles).map(mp => (
                   <button
                     key={mp.id}
                     onClick={() => {

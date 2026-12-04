@@ -1,6 +1,6 @@
 # Family console redesign (Convention 62)
 
-**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1 and 2 are built; phases 3 to 6 are not.
+**Source.** Tom's design export of December 3, 2026, kept verbatim in `docs/family-console/` (`SPEC.txt`, `BUILD-GUIDE.txt`, 24 images, the mockup files). Six phases; this file records what is BUILT and the rules it follows. Phases 1, 2 and 3 are built; phases 4 to 6 are not.
 
 ## The rules
 
@@ -62,9 +62,32 @@ Fixed at every level:
 
 Not built in Phase 2: Who can tag (no tag setting exists), Club verified adults, Who can watch live, Live location, Quiet hours (Phase 6); co-chat, which replaces "held for your OK" on Chats with adults (Phase 4).
 
+## Phase 3: Co-posting (migration 324)
+
+A guardian no longer posts AS the athlete. They post WITH them: one post at a time, the athlete can OK it first, and the post carries both names. Rules: `src/lib/family/copost.ts` (pure, tested). The one writer of the athlete's answer: `src/lib/family/copost-server.ts`.
+
+**"Post as" with the redesign on.** It is one client switch (`activeProfile`, `src/lib/auth.tsx`), so it is removed in one place: the switch never turns on, a remembered one is cleared, the yellow bar has nothing to show and the header's "Your athletes" switchers are not drawn. The SERVER gate (`resolveActingProfile`) is unchanged: the console's own pages, uploads, videos and sport events use it. So with the redesign on, a guardian's comment, live activity recording and new event are the guardian's own. With it off, "Post as" is exactly as before.
+
+**Post with [Athlete]** (Tom, Dec 3: posts and sport posts, through the normal composer). The plate button opens `CreatePostModal` inside `<ActingScope athlete>` (`auth.tsx`): the composer, its upload queue and the sport sections read `activeProfile` as they always have, for that subtree only, and nothing is remembered when it closes. The button needs approved consent (the server refuses otherwise). `family/CoPostPanel.tsx` adds the author plate and athlete picker (locked once anything is entered: the media is already going to that athlete's storage), "Seen by" (the athlete's account decides, never the post), the switch, and "How it shows".
+
+**"[Athlete] OKs it first"** (Tom, Dec 3). A switch, on by default when the athlete has a login; with no login it is not shown and the post goes straight up, as it always has (`okSwitch`). On, `POST /api/posts` saves the post as **`pending_athlete_ok`** (`waitsForAthlete`: a guardian's post, asked, and the athlete can sign in; the server checks the login itself). While it waits:
+- nobody but the athlete is served it (every other reader shows `published` only; the single-post gate serves a non-published post to its owner alone);
+- no `post_tags` rows are written, on create or on an edit (the tag trigger notifies on insert); `posts.tags` holds the list;
+- no sport is declared and no stat line is counted (`fromStatLinePost` skips both held statuses);
+- the athlete gets `copost_request`; the guardian's Needs you shows a quiet, uncounted "Waiting on Maya's OK" row with Cancel (the ordinary delete, behind a confirm that names what is lost).
+
+**The answer** is the athlete's own session only (`mayAnswerCoPost`): `PATCH /api/posts` `athlete_ok` / `athlete_decline`. A guardian gets 403 and `approve` answers 400: a guardian can cancel a co-post, never OK it for the athlete. `answerCoPost` moves the row with a compare-and-set on the status (two taps, or a cancel racing an OK, change one row once). OK: `published`, dated now, then the tag rows, the sport and the stat line, as a published post does at create. Decline: `rejected`. The guardian gets `copost_result` either way. An OK'd co-post does not also pass through the guardian's approval queue, and the Controls heads-up does not fire for it. The hold itself is only reachable with the redesign on (without it the athlete has no screen to answer on); the answer is never flag-gated.
+
+**Both names** (Tom, Dec 3: only on posts a guardian made). The post already records its human author (`created_by_user_id`, 090). The posts route adds `created_by.family_role` (`familyAuthorRoles`: one query per page, only when the page has such posts). With the redesign on the card reads "with Jordan · Guardian" for a guardian, "with Jordan" for a former guardian who kept a view-only seat after the handover, and keeps "Posted by" for anyone else (an event host's result). Off: "Posted by", as before. Comments keep "via Jordan".
+
+**The athlete's side** (screen 12). The waiting post is a card in their own feed and profile: "Jordan wants to post with you", **Not this one** / **OK, post it** (`PostCard`). Their own held posts name the guardian when there is exactly one ("Waiting for Jordan's OK", "Sent back by Jordan"), else "a guardian". Their profile shows "Managed with Jordan", the door to their Controls, and a link per waiting co-post that opens it (`family/ManagedWithStrip.tsx`; names from `GET /api/profile/controls`, requests from `GET /api/profile/copost-requests`, which is not flag-gated: a waiting post must always be answerable). The profile is a grid, so the link is how the request is reached there; the bell notice opens the same card.
+
+Not in Phase 3, on purpose: a golf round made with the athlete posts straight away (it goes through `group-posts`, which has no held state); "Upload for the family" posts straight to each athlete; the pair avatar on the feed card (the byline carries the second name); the chat "Show Jordan" restyle (Phase 4); quiet hours (Phase 6).
+
+At the handover nothing is rewritten: a co-post still waiting stays the athlete's to answer, and the guardian's name stays on posts they made.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
-- **Post as stays.** "Post with [Athlete]" and removing "Post as" are Phase 3; the plate button is today's Post as and the yellow bar is unchanged.
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.
 - **Tags** have no rule setting today: People shows "Tagged in" with remove.
 - **Schedule tab** has the next two weeks with Decline and a link to Explore. Roster invites and photo consent stay in Needs you. "Who's taking them" and emergency info are Phase 6.
@@ -79,4 +102,4 @@ Not built in Phase 2: Who can tag (no tag setting exists), Club verified adults,
 
 ## Tests
 
-`src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `controls.test.ts` (levels, presets, kid or adult, Ask, what each level does). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.
+`src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `controls.test.ts` (levels, presets, kid or adult, Ask, what each level does). `copost.test.ts` (the switch, who answers, the wording, and the server path pinned: no tag rows while waiting, one writer). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.

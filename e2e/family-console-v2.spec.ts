@@ -1,5 +1,6 @@
 import { readFileSync, mkdirSync } from 'fs';
 import { test, expect, type Page } from './helpers/test';
+import { captionField, composeFooter, postSlide, slidePost } from './helpers/composer';
 import {
   adminClient, createQaChild, createQaUser, deleteQaUser, guardianFlagOn, loadEnv, mintStorageState, E2E_BASE_URL,
 } from './helpers/qa-user';
@@ -96,7 +97,9 @@ test('Family console v2: menu card and badge, home, review, athlete tabs, setup 
     await expect(setup).toContainText("Finish Theo's setup");
     await expect(setup).toContainText('1 of 3');
     await expect(home.locator(`[data-family-plate="${theo}"]`)).toContainText('Sign consent');
-    await expect(home.locator(`[data-family-plate="${maya}"]`).getByRole('button', { name: 'Post as' })).toBeVisible();
+    // Phase 3: "Post as" is gone; a guardian posts WITH the athlete.
+    await expect(home.getByRole('button', { name: 'Post as' })).toHaveCount(0);
+    await expect(home.locator(`[data-family-plate="${maya}"] [data-family-post-with="${maya}"]`)).toHaveText('Post with Maya');
     await noOverflow(page, 'home');
     await shot(page, '01-home');
 
@@ -376,6 +379,165 @@ test('Family console v2, Controls: Quick set, a level changes what the server do
     await expect(page.locator('[data-family-home]')).toBeVisible();
     expect((await admin.from('athlete_controls').select('posts').eq('profile_id', theo).single()).data?.posts).toBe('heads_up');
     // Consent is not approved for Theo: Heads up or not, his post is still held.
+    await page.close();
+    await childCtx.close();
+    await ctx.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});
+
+test('Family console v2, co-posting: Post with the athlete, the athlete OKs or declines, both names, no Post as @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(300_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+  const statusOf = async (caption: string) =>
+    (await admin.from('posts').select('id, status, profile_id, created_by_user_id').eq('caption', caption).maybeSingle()).data;
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    userIds.push(parent.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).eq('id', parent.id);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const theo = await createQaChild(parent.id, { firstName: 'Theo', lastName: 'Lee', handle: `qatheo${n}`, ageYears: 9 });
+    const state = await mintStorageState(parent);
+    const ctx = await browser.newContext({ storageState: state as never, viewport, baseURL: E2E_BASE_URL });
+    const api = ctx.request;
+    for (const id of [maya, theo]) {
+      const res = await api.post(`/api/guardian/athletes/${id}/consent`, {
+        multipart: {
+          method: 'typed_signature',
+          evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') },
+        },
+      });
+      expect(res.ok(), await res.text()).toBe(true);
+    }
+    // Maya can sign in; Theo has no login.
+    let res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    res = await childCtx.request.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+
+    // ── No "Post as": a leftover selection is cleared, no yellow bar, no switcher.
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto('/app/guardian');
+    const home = page.locator('[data-family-home]');
+    await expect(home).toBeVisible();
+    await page.evaluate(id => window.localStorage.setItem('ea:active-profile', id), maya);
+    await page.reload();
+    await expect(home).toBeVisible();
+    await expect(page.locator(`[data-family-post-with="${maya}"]`).first()).toBeVisible();
+    await expect(page.getByText('Posting as')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Post as' })).toHaveCount(0);
+    expect(await page.evaluate(() => window.localStorage.getItem('ea:active-profile'))).toBeNull();
+
+    // ── Screen 7: Post with Maya. The switch is on: it waits for her.
+    const ask = `Tournament weekend ${n}`;
+    await page.locator(`[data-family-post-with="${maya}"]`).first().click();
+    const plate = page.locator('[data-copost-plate]');
+    await expect(plate).toContainText('Maya Lee with you');
+    await expect(plate).toContainText('Goes on Maya\u2019s profile');
+    await expect(page.locator('[data-copost-ask-first]')).toHaveAttribute('data-copost-ask-first', 'on');
+    await expect(page.locator('[data-copost-how-it-shows]')).toContainText('with Jordan · Guardian');
+    await expect(page.locator('[data-copost-seen-by]')).toHaveText('Maya\u2019s fans');
+    await captionField(page).fill(ask);
+    await expect(composeFooter(page).locator('[data-slide-label]')).toHaveText('Slide to send to Maya');
+    await noOverflow(page, 'post with');
+    await shot(page, '07-post-with-ok-first');
+    // The slide's keyboard path (its name says where the post goes).
+    const sendKey = postSlide(page);
+    await expect(sendKey).toHaveAttribute('aria-label', 'Slide to send to Maya');
+    await expect(sendKey).not.toHaveAttribute('aria-disabled', 'true');
+    await sendKey.focus();
+    await sendKey.press('Enter');
+    await expect(page.locator('[data-family-sent-note]')).toContainText('Sent to Maya');
+    let row = await statusOf(ask);
+    expect(row).toMatchObject({ status: 'pending_athlete_ok', profile_id: maya, created_by_user_id: parent.id });
+    // The guardian's home shows it waiting, uncounted; the athlete was asked.
+    await expect(page.locator('[data-family-need="copost_waiting"]')).toContainText('Waiting on Maya\u2019s OK');
+    const { data: asked } = await admin.from('notifications').select('type, title').eq('user_id', maya).eq('type', 'copost_request');
+    expect(asked).toEqual([{ type: 'copost_request', title: 'Jordan wants to post with you' }]);
+    // Nobody else is served it, and the guardian cannot OK it for her.
+    res = await api.get(`/api/posts?userId=${maya}`);
+    expect(JSON.stringify(await res.json())).not.toContain(ask);
+    res = await api.patch('/api/posts', { data: { postId: row!.id, action: 'athlete_ok' } });
+    expect(res.status()).toBe(403);
+    res = await api.patch('/api/posts', { data: { postId: row!.id, action: 'approve' } });
+    expect(res.status()).toBe(400);
+    await shot(page, '07-waiting-row');
+
+    // ── Screen 12: Maya sees the request and says OK.
+    const kid = await childCtx.newPage();
+    kid.setDefaultTimeout(20_000);
+    await kid.goto('/athlete');
+    await expect(kid.locator('[data-managed-with]')).toContainText('Managed with Jordan');
+    const link = kid.locator('[data-copost-request-link]');
+    await expect(link).toContainText('Jordan wants to post with you');
+    await shot(kid, '12-managed-with');
+    await link.click();
+    const request = kid.locator('[data-post-detail] [data-copost-request]');
+    await expect(request).toContainText('Jordan wants to post with you');
+    await noOverflow(kid, 'athlete request');
+    await shot(kid, '12-copost-request');
+    await request.locator('[data-copost-ok]').click();
+    await expect(kid.locator('[data-post-detail] [data-copost-posted]')).toBeVisible();
+    row = await statusOf(ask);
+    expect(row?.status).toBe('published');
+    const { data: told } = await admin.from('notifications').select('title').eq('user_id', parent.id).eq('type', 'copost_result');
+    expect(told).toEqual([{ title: 'Maya said OK. Your post is up' }]);
+    // A second answer changes nothing.
+    res = await childCtx.request.patch('/api/posts', { data: { postId: row!.id, action: 'athlete_decline' } });
+    expect(res.status()).toBe(400);
+    // Both names on the card.
+    await kid.reload();
+    await expect(kid.locator('[data-post-detail] [data-post-byline]')).toHaveText('with Jordan · Guardian');
+    await shot(kid, '12-both-names');
+
+    // ── "Not this one": a second request, declined. It is gone, the guardian is told.
+    const no = `Not this one ${n}`;
+    res = await api.post('/api/posts', { data: { caption: no, visibility: 'private', targetProfileId: maya, athleteOkFirst: true } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await statusOf(no))?.status).toBe('pending_athlete_ok');
+    await kid.goto('/athlete');
+    await kid.locator('[data-copost-request-link]').click();
+    await kid.locator('[data-post-detail] [data-copost-request]').locator('[data-copost-decline]').click();
+    await expect(kid.locator('[data-post-detail] [data-copost-declined]')).toBeVisible();
+    expect((await statusOf(no))?.status).toBe('rejected');
+    const { data: toldNo } = await admin.from('notifications').select('title').eq('user_id', parent.id).eq('type', 'copost_result').order('created_at', { ascending: false }).limit(1);
+    expect(toldNo?.[0]?.title).toBe('Maya said not this one');
+
+    // ── The guardian cancels one that is still waiting.
+    const gone = `Changed my mind ${n}`;
+    res = await api.post('/api/posts', { data: { caption: gone, visibility: 'private', targetProfileId: maya, athleteOkFirst: true } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await page.reload();
+    await page.locator('[data-family-need="copost_waiting"]').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Delete the post' }).click();
+    await expect(page.locator('[data-family-need="copost_waiting"]')).toHaveCount(0);
+    expect(await statusOf(gone)).toBeNull();
+
+    // ── Theo has no login: no switch, and the post goes straight up (as today).
+    const direct = `Theo at practice ${n}`;
+    await page.locator(`[data-family-post-with="${theo}"]`).first().click();
+    await expect(page.locator('[data-copost-plate]')).toContainText('Theo Lee with you');
+    await expect(page.locator('[data-copost-ask-first]')).toHaveCount(0);
+    await captionField(page).fill(direct);
+    await expect(composeFooter(page).locator('[data-slide-label]')).toHaveText('Slide to post');
+    await shot(page, '07-post-with-no-login');
+    await slidePost(page);
+    await expect(page.locator('[data-family-sent-note]')).toContainText('Posted on Theo');
+    expect(await statusOf(direct)).toMatchObject({ status: 'published', profile_id: theo, created_by_user_id: parent.id });
+    // Asking for the OK anyway changes nothing for an athlete who cannot answer.
+    res = await api.post('/api/posts', { data: { caption: `${direct} 2`, visibility: 'private', targetProfileId: theo, athleteOkFirst: true } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await statusOf(`${direct} 2`))?.status).toBe('published');
+
+    await kid.close();
     await page.close();
     await childCtx.close();
     await ctx.close();

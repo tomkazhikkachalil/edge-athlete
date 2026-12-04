@@ -45,6 +45,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/** Family console v2: "Post as" is gone (docs/specs/family-console.md, Phase 3). */
+const NO_POST_AS = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -66,6 +69,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setActiveProfile = useCallback((p: Profile | null) => {
+    // Family console v2 (Phase 3): there is no "Post as" mode. A guardian
+    // posts WITH an athlete, one post at a time (<ActingScope>).
+    if (NO_POST_AS && p) return;
     setActiveProfileState(p);
     try {
       if (p) window.localStorage.setItem(ACTIVE_PROFILE_KEY, p.id);
@@ -98,6 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .filter(Boolean);
     setManagedProfiles(athletes);
     // Restore a persisted acting-as selection (only if still managed).
+    // With the redesign on there is none: a leftover one is cleared.
+    if (NO_POST_AS) {
+      try { window.localStorage.removeItem(ACTIVE_PROFILE_KEY); } catch {}
+      return;
+    }
     try {
       const savedId = window.localStorage.getItem(ACTIVE_PROFILE_KEY);
       if (savedId) {
@@ -446,6 +457,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+/**
+ * Co-posting (Family console, Phase 3): everything inside composes for ONE
+ * managed athlete, for as long as it is mounted. The composer, its upload
+ * queue and the sport sections read `activeProfile` exactly as they always
+ * have; nothing outside this subtree changes, and nothing is remembered.
+ * The server re-checks the guardian on every write, as before.
+ */
+export function ActingScope({ athlete, children }: { athlete: Profile | null; children: React.ReactNode }) {
+  const outer = useContext(AuthContext);
+  const value = useMemo(
+    () => (outer && athlete ? { ...outer, activeProfile: athlete } : outer),
+    [outer, athlete]
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

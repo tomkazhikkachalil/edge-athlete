@@ -47,6 +47,9 @@ import { COPY } from '@/lib/copy';
 import { useToast } from '@/components/Toast';
 import { formatDisplayName, getInitials } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth';
+import { FEATURE_FLAGS } from '@/lib/features';
+import { COPOST_PENDING, coPostByline, firstNameOf } from '@/lib/family/copost';
+import { guardianWord, useMyGuardians } from '@/components/family/useMyGuardians';
 import WorkoutPostCard from './workouts/WorkoutPostCard';
 import ActivityPostCard from './activities/ActivityPostCard';
 import { getHandle } from '@/lib/profile-display';
@@ -136,6 +139,9 @@ interface Post {
     last_name: string | null;
     full_name: string | null;
     handle: string | null;
+    /** Co-posting (Phase 3): 'guardian' / 'viewer' when the author is the
+     *  profile's family; null for anyone else (an event host's result). */
+    family_role?: 'guardian' | 'viewer' | null;
   } | null;
   /** Approval pipeline (051/129): 'published' | 'pending_approval' |
    *  'rejected' | 'changes_requested'; 'draft' (253) — recorded, not yet
@@ -248,6 +254,35 @@ function PostCard({
   // controls are disabled instead of silently acting as the guardian.
   const { activeProfile } = useAuth();
   const actingAs = !!activeProfile;
+  // Family console v2 (Phase 3): the athlete's own cards name their guardian,
+  // and a guardian's co-post waits here for the athlete's answer.
+  const familyV2 = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+  const myGuardians = useMyGuardians();
+  const [coPostAnswer, setCoPostAnswer] = useState<'ok' | 'declined' | null>(null);
+  const [coPostBusy, setCoPostBusy] = useState(false);
+  const coPostWaiting = post.status === COPOST_PENDING && coPostAnswer === null;
+  const coPostAuthor = firstNameOf(post.created_by, 'Your guardian');
+  const answerCoPost = async (accept: boolean) => {
+    if (coPostBusy) return;
+    setCoPostBusy(true);
+    try {
+      const res = await fetch('/api/posts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postId: post.id, action: accept ? 'athlete_ok' : 'athlete_decline' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showError('Could not save your answer', typeof body.error === 'string' ? body.error : 'Please try again.');
+        return;
+      }
+      setCoPostAnswer(accept ? 'ok' : 'declined');
+    } catch {
+      showError('Could not save your answer', 'Please try again.');
+    } finally {
+      setCoPostBusy(false);
+    }
+  };
   const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
   // The tab's liked truth first, the row second (src/lib/likes/store.ts):
   // a refetch that resolved nobody cannot empty a heart this tab filled.
@@ -635,6 +670,15 @@ function PostCard({
     }
   };
 
+  // "Not this one": the post is gone from the athlete's lists at once.
+  if (coPostAnswer === 'declined') {
+    return (
+      <div className="ea-surface mb-6 rounded-lg px-4 py-3 text-sm text-secondary" role="status" data-copost-declined="">
+        You said not this one. {coPostAuthor} has been told, and nobody else saw it.
+      </div>
+    );
+  }
+
   return (
     <div
       ref={cardRef}
@@ -672,12 +716,50 @@ function PostCard({
           )}
         </div>
       )}
+      {/* Co-posting (324, design screen 12): a guardian wrote this for the
+          athlete's profile and it waits for the athlete's answer. Only the
+          athlete is ever served the row. */}
+      {coPostWaiting && (
+        <div className="border-b border-border bg-brand-soft px-4 py-3" data-copost-request="">
+          <p className="text-sm font-semibold text-primary">{coPostAuthor} wants to post with you</p>
+          <p className="text-xs text-secondary">Goes on your profile. Nobody else sees it until you say OK.</p>
+          {currentUserId === post.profile.id && (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                disabled={coPostBusy}
+                onClick={() => void answerCoPost(false)}
+                className="ea-interactive min-h-[44px] flex-1 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-secondary disabled:opacity-60"
+                data-copost-decline=""
+              >
+                Not this one
+              </button>
+              <button
+                type="button"
+                disabled={coPostBusy}
+                onClick={() => void answerCoPost(true)}
+                className="ea-interactive min-h-[44px] flex-1 rounded-xl bg-brand px-3 text-sm font-bold text-inverse disabled:opacity-60"
+                data-copost-ok=""
+              >
+                OK, post it
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {coPostAnswer === 'ok' && (
+        <div className="px-4 py-2 bg-surface-sunken border-b border-border text-xs font-medium text-secondary" role="status" data-copost-posted="">
+          Posted. {coPostAuthor} has been told.
+        </div>
+      )}
       {/* Round D: a held/rejected post is visible to its author — say what
           state it's in instead of letting it look published. */}
       {post.status === 'pending_approval' && (
-        <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2">
+        <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2" data-post-waiting="">
           <FaIcon icon={faHourglassHalf} />
-          Waiting for a guardian&apos;s OK — not visible to anyone else yet.
+          {familyV2
+            ? <>Waiting for {guardianWord(myGuardians)}&apos;s OK. Not visible to anyone else yet.</>
+            : <>Waiting for a guardian&apos;s OK — not visible to anyone else yet.</>}
         </div>
       )}
       {/* Spec 2 (223): hidden by moderation — the author still sees it, with the reason it is gone for everyone else. */}
@@ -716,7 +798,9 @@ function PostCard({
         <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs font-medium text-amber-800 dark:text-amber-200">
           <div className="flex items-center gap-2">
             <FaIcon icon={faRotateLeft} />
-            A guardian asked for changes — not visible to anyone else.
+            {familyV2
+              ? <>Sent back by {guardianWord(myGuardians)}. Not visible to anyone else.</>
+              : <>A guardian asked for changes — not visible to anyone else.</>}
             {onEdit && (
               <button
                 type="button"
@@ -805,8 +889,11 @@ function PostCard({
               {post.created_by && post.created_by.id !== post.profile.id && (
                 <span className="text-xs text-muted flex items-center gap-1 min-w-0">
                   <FaIcon icon={faUserShield} />
-                  <span className="truncate">
-                    Posted by {formatDisplayName(post.created_by.first_name, null, post.created_by.last_name, post.created_by.full_name)}
+                  <span className="truncate" data-post-byline="">
+                    {/* Phase 3: family reads "with Jordan"; anyone else keeps "Posted by". */}
+                    {familyV2 && post.created_by.family_role
+                      ? (post.created_by.family_role === 'guardian' ? coPostByline(firstNameOf(post.created_by, 'a guardian')) : `with ${firstNameOf(post.created_by, 'family')}`)
+                      : <>Posted by {formatDisplayName(post.created_by.first_name, null, post.created_by.last_name, post.created_by.full_name)}</>}
                   </span>
                 </span>
               )}

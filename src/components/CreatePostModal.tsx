@@ -27,6 +27,8 @@ import { useDirtyClose } from '@/hooks/useDirtyClose';
 import ConfirmModal from '@/components/ConfirmModal';
 import ChoiceDialog from '@/components/mech/ChoiceDialog';
 import SlideToConfirm from '@/components/mech/SlideToConfirm';
+import { CoPostAuthorPlate, CoPostOptions, type CoPostSetup } from '@/components/family/CoPostPanel';
+import { okSwitch, slideLabel } from '@/lib/family/copost';
 import { COPY } from '@/lib/copy';
 import { MediaEditor, warmEditorChunk } from '@/components/media-editor';
 import { validateFiles } from '@/lib/media/validation';
@@ -76,6 +78,10 @@ interface CreatePostModalProps {
   /** Cross-cutting category stamped on the created post (077) — the Training
    *  tab passes 'training'. Not user-editable in the composer. */
   defaultPostCategory?: 'training';
+  /** Family console, Phase 3: a guardian posting WITH an athlete. The caller
+   *  wraps this modal in <ActingScope> so the post targets the athlete; this
+   *  only adds the author plate, "Seen by", the OK switch and the preview. */
+  coPost?: CoPostSetup;
 }
 
 interface MediaFile {
@@ -161,8 +167,19 @@ export default function CreatePostModal({
   onPostCreated,
   defaultSportKey = 'general',
   openSportPicker = false,
-  defaultPostCategory
+  defaultPostCategory,
+  coPost
 }: CreatePostModalProps) {
+  // "[Athlete] OKs it first": on whenever the athlete can answer (okSwitch).
+  const coPostAthleteId = coPost?.athlete.id ?? null;
+  const coPostSwitch = okSwitch(!!coPost?.athlete.hasLogin);
+  const [askFirst, setAskFirst] = useState(coPostSwitch.defaultOn);
+  const [askFirstFor, setAskFirstFor] = useState(coPostAthleteId);
+  if (askFirstFor !== coPostAthleteId) {
+    // Another athlete was picked: the switch starts from THEIR default.
+    setAskFirstFor(coPostAthleteId);
+    setAskFirst(coPostSwitch.defaultOn);
+  }
   const { showError } = useToast();
   const router = useRouter();
   const { activeProfile, profile } = useAuth();
@@ -909,6 +926,9 @@ export default function CreatePostModal({
         // Guardian-profiles: post to the acting-as athlete's profile.
         // Server re-authorizes (guardian row + approved consent).
         ...(activeProfile ? { targetProfileId: activeProfile.id } : {}),
+        // Co-posting (324): the athlete OKs it first. The server decides
+        // again (a guardian's post, an athlete who can sign in).
+        ...(coPost && coPostSwitch.shown && askFirst ? { athleteOkFirst: true } : {}),
       };
 
 
@@ -1267,6 +1287,7 @@ export default function CreatePostModal({
                 )}
               </div>
 
+              {coPost && <CoPostAuthorPlate setup={coPost} locked={!nothingEntered || isSubmitting} />}
               <div className="ea-mech-compose-grid">
                 <div className="ea-mech-compose-col">
                   {mediaBlock}
@@ -1314,6 +1335,9 @@ export default function CreatePostModal({
                     <div data-composer-audience="">
                       <FeedToggle on={feedSwitch} onChange={setFeedSwitch} kind={feedKind} place={defaultPostCategory === 'training' ? 'in Training' : undefined} accountVisibility={account?.visibility ?? null} />
                     </div>
+                  )}
+                  {coPost && (
+                    <CoPostOptions setup={coPost} askFirst={askFirst} onAskFirst={setAskFirst} showSwitch={coPostSwitch.shown} />
                   )}
                 </div>
               </div>
@@ -1382,6 +1406,9 @@ export default function CreatePostModal({
                 busyLabel="Posting"
                 doneLabel="Posted"
                 ariaLabel="Slide to post"
+                {...(coPost && coPostSwitch.shown && askFirst
+                  ? { ...(uploading ? {} : { label: slideLabel(coPost.athlete.firstName, true) }), busyLabel: 'Sending', doneLabel: 'Sent', ariaLabel: slideLabel(coPost.athlete.firstName, true) }
+                  : {})}
                 onConfirm={() => { void handleSubmit(); }}
                 disabled={!readyToPost}
                 busy={isSubmitting}

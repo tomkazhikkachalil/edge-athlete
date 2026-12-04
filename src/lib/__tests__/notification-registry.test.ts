@@ -83,6 +83,8 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'consent_result',
       'control_ask',
       'control_ask_result',
+      'copost_request',
+      'copost_result',
       'event_cancelled',
       'event_invite',
       'event_response',

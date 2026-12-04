@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
-import { useAuth } from '@/lib/auth';
+import dynamic from 'next/dynamic';
+import { ActingScope, useAuth } from '@/lib/auth';
 import AppHeader from '@/components/AppHeader';
 import GuardianWeekStrip from '@/components/calendar/GuardianWeekStrip';
 import { useFamilyWeek } from '@/lib/calendar/use-family-week';
@@ -24,15 +25,18 @@ import { faBoxArchive } from '@/lib/icons/fa/box-archive';
 import { faCalendarDay } from '@/lib/icons/fa/calendar-day';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { faChevronRight } from '@/lib/icons/fa/chevron-right';
-import { faCircleCheck } from '@/lib/icons/fa/circle-check';
 import { faGear } from '@/lib/icons/fa/gear';
 import { faImages } from '@/lib/icons/fa/images';
 import { faPlus } from '@/lib/icons/fa/plus';
-import { faRightLeft } from '@/lib/icons/fa/right-left';
+import { faPenToSquare } from '@/lib/icons/fa/pen-to-square';
 import { faRotateRight } from '@/lib/icons/fa/rotate-right';
 import { faShieldHalved } from '@/lib/icons/fa/shield-halved';
 import { faSliders } from '@/lib/icons/fa/sliders';
 import NeedsYouList, { type NeedsAthlete } from './NeedsYouList';
+import type { CoPostSetup } from './CoPostPanel';
+
+// The composer is heavy and opened by one button: loaded on first use.
+const CreatePostModal = dynamic(() => import('@/components/CreatePostModal'), { ssr: false });
 import { SETUP_QUERY } from './SetupSteps';
 import { useFamilyNeeds } from './useFamilyNeeds';
 import { BTN_BRAND_OUTLINE, BTN_GHOST, BTN_PRIMARY, CARD, CARD_WARN, Eyebrow, Lamp, RingAvatar } from './ui';
@@ -74,7 +78,10 @@ function presetChipLabel(value: string): string {
 
 export default function FamilyHome() {
   const router = useRouter();
-  const { user, profile, loading, initialAuthCheckComplete, managedProfiles, activeProfile, setActiveProfile } = useAuth();
+  const { user, profile, loading, initialAuthCheckComplete, managedProfiles } = useAuth();
+  // Co-posting (Phase 3): the athlete the composer is open for, or none.
+  const [postWithId, setPostWithId] = useState<string | null>(null);
+  const [sentNote, setSentNote] = useState('');
   const needs = useFamilyNeeds();
   const refreshNeeds = needs.refresh;
   const [state, setState] = useState<'loading' | 'ready'>('loading');
@@ -174,9 +181,8 @@ export default function FamilyHome() {
     const ring = transferred ? ('none' as const) : ringState(a.consentState, a.hasLogin);
     const progress = setupProgress(a.consentState, a.hasLogin, a.id);
     const managed = managedProfiles.find(mp => mp.id === a.id) ?? null;
-    const isActing = activeProfile?.id === a.id;
     const next = transferred ? undefined : nextByChild.get(a.id);
-    return { transferred, ring, progress, managed, isActing, next };
+    return { transferred, ring, progress, managed, next };
   };
 
   const statusBadge = (a: HomeAthlete) => {
@@ -197,16 +203,38 @@ export default function FamilyHome() {
     );
   };
 
-  const postAsButton = (a: HomeAthlete, className: string) => {
-    const { transferred, managed, isActing } = plateBits(a);
-    if (transferred || !managed) return null;
+  // "Post with Maya" (design screen 7) replaces "Post as": it opens the
+  // composer for that athlete, for one post. Posting needs approved consent
+  // (the server refuses otherwise), so the button waits for it.
+  const postWithButton = (a: HomeAthlete, className: string) => {
+    const { transferred, managed } = plateBits(a);
+    if (transferred || !managed || readOnly || a.consentState !== 'approved') return null;
     return (
-      <button type="button" onClick={() => setActiveProfile(isActing ? null : managed)} className={`${isActing ? BTN_PRIMARY : BTN_BRAND_OUTLINE} ${className}`}>
-        <FaIcon icon={isActing ? faCircleCheck : faRightLeft} className="text-xs" />
-        {isActing ? 'Posting as. Switch back' : 'Post as'}
+      <button type="button" onClick={() => { setSentNote(''); setPostWithId(a.id); }} className={`${BTN_BRAND_OUTLINE} ${className}`} data-family-post-with={a.id}>
+        <FaIcon icon={faPenToSquare} className="text-xs" />
+        <span className="truncate">Post with {firstName(a)}</span>
       </button>
     );
   };
+
+  const canPostWith = (a: HomeAthlete) =>
+    a.supervision_state !== 'self' && a.consentState === 'approved' && managedProfiles.some(mp => mp.id === a.id);
+  const postWith = postWithId ? active.find(a => a.id === postWithId && canPostWith(a)) ?? null : null;
+  const postWithProfile = postWith ? managedProfiles.find(mp => mp.id === postWith.id) ?? null : null;
+  const person = (a: HomeAthlete) => ({
+    id: a.id,
+    firstName: firstName(a),
+    fullName: [a.first_name, a.last_name].filter(Boolean).join(' ') || a.display_name || firstName(a),
+    avatarUrl: a.avatar_url,
+  });
+  const coPost: CoPostSetup | null = postWith
+    ? {
+        athlete: { ...person(postWith), visibility: postWith.visibility, hasLogin: postWith.hasLogin },
+        guardian: { firstName: profile?.first_name?.trim() || 'you', avatarUrl: profile?.avatar_url ?? null },
+        others: active.filter(a => a.id !== postWith.id && canPostWith(a)).map(person),
+        onPick: setPostWithId,
+      }
+    : null;
 
   const nextLine = (a: HomeAthlete) => {
     const { next } = plateBits(a);
@@ -363,6 +391,12 @@ export default function FamilyHome() {
                 </section>
               )}
 
+              {sentNote && (
+                <div role="status" className={`${CARD} flex items-center gap-3 px-4 py-3 text-sm text-secondary`} data-family-sent-note="">
+                  <Lamp tone="ok" />
+                  <span className="min-w-0 flex-1">{sentNote}</span>
+                </div>
+              )}
               {(needs.items.length > 0 || needs.error || actionError) && (
                 <section aria-label="Needs you" className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
@@ -433,6 +467,7 @@ export default function FamilyHome() {
                         </div>
                         {nextLine(a)}
                         {!transferred && !readOnly && ring === 'setup' && progress.next ? (
+                          <>
                           <div className="flex gap-2">
                             <Link href={`${progress.next.href}${SETUP_QUERY}`} className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-warning px-4 text-sm font-bold text-inverse">
                               {progress.next.label}
@@ -440,9 +475,12 @@ export default function FamilyHome() {
                             </Link>
                             <Link href={`/app/guardian/athlete/${a.id}`} className={BTN_GHOST}>Open</Link>
                           </div>
+                          {/* Consent done, no login yet: a guardian can still post with them. */}
+                          {postWithButton(a, 'w-full')}
+                          </>
                         ) : (
                           <div className="flex gap-2">
-                            {postAsButton(a, 'flex-1')}
+                            {postWithButton(a, 'flex-1')}
                             {!transferred && !readOnly ? (
                               <Link href={`/app/guardian/athlete/${a.id}`} className={`${BTN_GHOST} flex-1`}>
                                 Open
@@ -492,7 +530,7 @@ export default function FamilyHome() {
                         {plateBits(selected).progress.next!.label}
                       </Link>
                     )}
-                    {postAsButton(selected, '')}
+                    {postWithButton(selected, '')}
                     <dl className="flex flex-col gap-2">
                       {[
                         ['Who sees ' + firstName(selected), selected.visibility === 'public' ? 'Everyone' : 'Approved fans'],
@@ -524,6 +562,26 @@ export default function FamilyHome() {
           </div>
         )}
       </main>
+
+      {/* Post with [Athlete]: the app's composer, composing for that athlete
+          for as long as it is open. Nothing is remembered after it closes. */}
+      {coPost && postWithProfile && (
+        <ActingScope athlete={postWithProfile}>
+          <CreatePostModal
+            isOpen
+            onClose={() => setPostWithId(null)}
+            userId={user.id}
+            coPost={coPost}
+            onPostCreated={created => {
+              const status = (created as { status?: string } | null)?.status;
+              setSentNote(status === 'pending_athlete_ok'
+                ? `Sent to ${coPost.athlete.firstName}. It goes up when they say OK.`
+                : `Posted on ${coPost.athlete.firstName}’s profile.`);
+              refreshNeeds();
+            }}
+          />
+        </ActingScope>
+      )}
     </div>
   );
 }

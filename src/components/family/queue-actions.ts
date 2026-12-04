@@ -79,6 +79,12 @@ export function decideAgePreset(item: Kind<'age_preset_prompt'>, decision: 'appl
   }, 'Could not record the decision');
 }
 
+/** Co-posting (324): take back a post still waiting for the athlete's OK.
+ *  The same delete every post uses; the server re-checks the guardian. */
+export function cancelCoPost(postId: string): Promise<void> {
+  return send(`/api/posts?postId=${encodeURIComponent(postId)}`, { method: 'DELETE' }, 'Could not cancel the post');
+}
+
 export type ReviewAction = 'approve' | 'reject' | 'request_changes';
 
 export function decidePost(postId: string, action: ReviewAction, note?: string): Promise<void> {

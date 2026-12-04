@@ -3,10 +3,11 @@
 
 import type { QueueItem } from '../guardian-queue';
 
-/** A sent-back item is the athlete's move, not the guardian's: it stays in
+/** A sent-back item, or a co-post waiting for the athlete's OK (324), is
+ *  the athlete's move, not the guardian's: it stays in
  *  the list (so nothing vanishes) but is never counted. */
 export function isActionable(item: QueueItem): boolean {
-  return item.kind !== 'waiting_on_child';
+  return item.kind !== 'waiting_on_child' && item.kind !== 'copost_waiting';
 }
 
 export interface NeedsCount {

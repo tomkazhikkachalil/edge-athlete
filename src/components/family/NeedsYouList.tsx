@@ -21,6 +21,7 @@ import SendBackSheet from './SendBackSheet';
 import { SETUP_QUERY } from './SetupSteps';
 import {
   acknowledgeSignal,
+  cancelCoPost,
   decideAgePreset,
   decidePost,
   decideYesNo,
@@ -85,6 +86,7 @@ export default function NeedsYouList({
   const [sendBack, setSendBack] = useState<Extract<QueueItem, { kind: 'approve_post' }> | null>(null);
   const [rejecting, setRejecting] = useState<Extract<QueueItem, { kind: 'approve_post' }> | null>(null);
   const [ageApply, setAgeApply] = useState<Extract<QueueItem, { kind: 'age_preset_prompt' }> | null>(null);
+  const [cancelling, setCancelling] = useState<Extract<QueueItem, { kind: 'copost_waiting' }> | null>(null);
 
   const byId = new Map(athletes.map(a => [a.id, a]));
   const first = (item: QueueItem) => byId.get(item.athlete.id)?.firstName || item.athlete.name;
@@ -112,7 +114,7 @@ export default function NeedsYouList({
         const busy = acting === item.id;
         const name = first(item);
         const late =
-          'createdAt' in item && item.kind !== 'waiting_on_child' && nowMs - Date.parse(item.createdAt) >= AGING_BADGE_MS;
+          'createdAt' in item && item.kind !== 'waiting_on_child' && item.kind !== 'copost_waiting' && nowMs - Date.parse(item.createdAt) >= AGING_BADGE_MS;
 
         if (item.kind === 'approve_post') {
           const isPublic = byId.get(item.athlete.id)?.visibility === 'public';
@@ -361,6 +363,23 @@ export default function NeedsYouList({
           );
         }
 
+        // A co-post waiting for the athlete's OK (324): their move. The
+        // guardian can take it back.
+        if (item.kind === 'copost_waiting') {
+          return (
+            <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="copost_waiting">
+              <Lamp tone="warn" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-secondary">Waiting on {name}&rsquo;s OK</p>
+                <p className="truncate text-xs text-muted">{item.caption?.trim() || 'Your post with ' + name}</p>
+              </div>
+              <button type="button" disabled={busy} onClick={() => setCancelling(item)} className={BTN_GHOST}>
+                Cancel
+              </button>
+            </div>
+          );
+        }
+
         // waiting_on_child: the athlete's move. Shown so nothing vanishes.
         return (
           <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="waiting_on_child">
@@ -396,6 +415,19 @@ export default function NeedsYouList({
           if (target) void run(target.id, () => decidePost(target.id, 'reject'));
         }}
         onCancel={() => setRejecting(null)}
+      />
+      <ConfirmModal
+        isOpen={cancelling !== null}
+        title="Cancel this post?"
+        message={`The post you made with ${cancelling ? first(cancelling) : 'your athlete'} is deleted, with its photos and videos. It was never shown to anyone else.`}
+        confirmText="Delete the post"
+        cancelText="Keep waiting"
+        onConfirm={() => {
+          const target = cancelling;
+          setCancelling(null);
+          if (target) void run(target.id, () => cancelCoPost(target.id));
+        }}
+        onCancel={() => setCancelling(null)}
       />
       <ConfirmModal
         isOpen={ageApply !== null}

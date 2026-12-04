@@ -59,7 +59,9 @@ export async function GET(request: NextRequest) {
         .from('posts')
         .select('id, profile_id, caption, created_at, status, post_media (media_url, thumbnail_url, media_type, display_order)')
         .in('profile_id', ids)
-        .in('status', ['pending_approval', 'changes_requested'])
+        // pending_athlete_ok (324): a co-post waiting on the athlete rides
+        // along as a muted row too.
+        .in('status', ['pending_approval', 'changes_requested', 'pending_athlete_ok'])
         .order('created_at', { ascending: true }),
       admin
         .from('post_comments')

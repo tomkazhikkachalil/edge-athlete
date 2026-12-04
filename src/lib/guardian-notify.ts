@@ -73,7 +73,9 @@ export type GuardianNotificationType =
   | 'post_heads_up'
   | 'comment_heads_up'
   | 'control_ask'
-  | 'control_ask_result';
+  | 'control_ask_result'
+  | 'copost_request'
+  | 'copost_result';
 
 export interface GuardianNotification {
   type: GuardianNotificationType;

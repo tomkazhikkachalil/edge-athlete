@@ -28,6 +28,9 @@ import { normalizePostIdentity } from '@/lib/posts/post-category';
 import { createGolfRoundEntities } from '@/lib/golf/post-write';
 import { fetchGolfRoundById, fetchGolfRoundsByIds } from '@/lib/golf/post-read';
 import { ATTACH_COLUMN, parseAttachRef, type StatPlateData } from '@/lib/posts/attachment';
+import { COPOST_PENDING, mayAnswerCoPost, waitsForAthlete } from '@/lib/family/copost';
+import { FEATURE_FLAGS } from '@/lib/features';
+import { familyAuthorRoles, withFamilyRole } from '@/lib/family/copost-server';
 import { checkAttachment, platesFor } from '@/lib/posts/attachment-server';
 import { locationOf, parsePostLocation } from '@/lib/posts/location';
 import { enforceRateLimit } from '@/lib/rate-limit';
@@ -202,6 +205,22 @@ export async function POST(request: NextRequest) {
     const allowedTaggedSet = new Set(allowedTagged);
     const taggedProfiles = (Array.isArray(rawTaggedProfiles) ? rawTaggedProfiles as string[] : [])
       .filter(id => id === userId || allowedTaggedSet.has(id));
+    // Co-posting (324): a guardian's post for an athlete waits for the
+    // athlete's OK when the guardian asked for that AND the athlete can sign
+    // in to answer. Otherwise it publishes, as it always has. Only with the
+    // redesign on: without it the athlete has no screen to answer on. (The
+    // answer itself, athlete_ok / athlete_decline, is never flag-gated.)
+    if (gate.actingAs && body.athleteOkFirst === true && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2) {
+      const { data: selfLogin } = await getSupabaseAdmin()
+        .from('profile_access')
+        .select('user_id')
+        .eq('profile_id', userId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (waitsForAthlete({ actingAs: true, askedFirst: true, hasLogin: !!selfLogin })) {
+        body.__pendingAthleteOk = true;
+      }
+    }
     if (!gate.actingAs) {
       // Supervised minors posting to their OWN profile: content queues for
       // guardian approval — they can write, never publish (resolver matrix).
@@ -408,6 +427,8 @@ export async function POST(request: NextRequest) {
       visibility: visibility,
       // Supervised authors queue for guardian approval (guardian-profiles).
       ...(body.__forcePendingApproval ? { status: 'pending_approval' } : {}),
+      // A co-post waiting for the athlete's OK (324).
+      ...(body.__pendingAthleteOk ? { status: COPOST_PENDING } : {}),
       // Attribution (090): when a guardian posts on behalf of a managed
       // athlete, record the HUMAN author. NULL for normal self-posts.
       ...(userId !== user.id ? { created_by_user_id: user.id } : {}),
@@ -544,6 +565,19 @@ export async function POST(request: NextRequest) {
         metadata: { post_id: post.id },
       });
     }
+    // Co-posting (324): the athlete is asked. Best-effort.
+    if (body.__pendingAthleteOk && post?.id) {
+      const { notifyUser, profileFirstName } = await import('@/lib/guardian-notify');
+      const guardianName = await profileFirstName(supabase, user.id);
+      await notifyUser(supabase, userId, {
+        type: 'copost_request',
+        title: `${guardianName} wants to post with you`,
+        message: typeof caption === 'string' && caption.trim() ? caption.trim().slice(0, 140) : null,
+        actionUrl: `/feed?post=${post.id}`,
+        actorId: user.id,
+        metadata: { post_id: post.id },
+      });
+    }
     // Controls, Posts at Heads up: it published; the guardians are told.
     if (body.__postHeadsUp && post?.id) {
       const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
@@ -620,8 +654,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create tags if taggedProfiles provided
-    if (taggedProfiles && taggedProfiles.length > 0) {
+    // Create tags if taggedProfiles provided. A co-post waiting for the
+    // athlete writes none: the tag trigger notifies on insert, and nobody is
+    // told about a post that may never go up. athlete_ok writes them.
+    if (!body.__pendingAthleteOk && taggedProfiles && taggedProfiles.length > 0) {
       const tagRecords = taggedProfiles.map((profileId: string) => ({
         post_id: post.id,
         tagged_profile_id: profileId,
@@ -750,7 +786,7 @@ export async function POST(request: NextRequest) {
         avatar_url: completePost.profiles.avatar_url,
         handle: completePost.profiles.handle
       },
-      created_by: completePost.created_by ?? null,
+      created_by: withFamilyRole(completePost.created_by as { id: string } | null, userId, gate.actingAs ? new Map([[`${user.id}:${userId}`, 'guardian' as const]]) : new Map()),
       media: (completePost.post_media || [])
         .sort((a: { display_order: number }, b: { display_order: number }) => a.display_order - b.display_order)
         .map((media: { id: string; media_url: string; media_type: string; display_order: number; thumbnail_url: string | null; blur_hash?: string | null; codec?: string | null; processing_at?: string | null }) => ({
@@ -1150,6 +1186,7 @@ export async function GET(request: NextRequest) {
       }
 
       // Transform single post
+      const familyRoles = await familyAuthorRoles(getSupabaseAdmin(), [post]);
       const transformedPost = {
         id: post.id,
         caption: post.caption,
@@ -1182,7 +1219,7 @@ export async function GET(request: NextRequest) {
         },
         // Attribution (090): the human author, when a guardian posted on
         // behalf of this profile. Null for self-authored posts.
-        created_by: post.created_by ?? null,
+        created_by: withFamilyRole(post.created_by as { id: string } | null, post.profile_id as string, familyRoles),
         media: (post.post_media || [])
           .sort((a: { display_order: number }, b: { display_order: number }) => a.display_order - b.display_order)
           .map((media: { id: string; media_url: string; media_type: string; display_order: number; thumbnail_url: string | null; blur_hash?: string | null; codec?: string | null; processing_at?: string | null }) => ({
@@ -1681,6 +1718,8 @@ export async function GET(request: NextRequest) {
     // lifecycle and was never filtered here.
 
     // Transform the data to match the expected format
+    // Co-posting (Phase 3): is the human author family? One query, only when the page has such posts.
+    const familyRoles = await familyAuthorRoles(supabase, postsWithRounds);
     const transformedPosts = postsWithRounds
       .filter(post => {
         if (!post.profiles) {
@@ -1725,7 +1764,7 @@ export async function GET(request: NextRequest) {
         },
         // Attribution (090): the human author, when a guardian posted on
         // behalf of this profile. Null for self-authored posts.
-        created_by: post.created_by ?? null,
+        created_by: withFamilyRole(post.created_by as { id: string } | null, post.profile_id as string, familyRoles),
         media: (post.post_media || [])
           .sort((a: { display_order: number }, b: { display_order: number }) => a.display_order - b.display_order)
           .map((media: { id: string; media_url: string; media_type: string; display_order: number; thumbnail_url: string | null; blur_hash?: string | null; codec?: string | null; processing_at?: string | null }) => ({
@@ -1807,8 +1846,8 @@ export async function PATCH(request: NextRequest) {
     if (!postId || typeof postId !== 'string') {
       return NextResponse.json({ error: 'Post ID is required' }, { status: 400 });
     }
-    if (!['pin', 'unpin', 'approve', 'reject', 'request_changes', 'post'].includes(action)) {
-      return NextResponse.json({ error: "action must be 'pin', 'unpin', 'post', 'approve', 'reject', or 'request_changes'" }, { status: 400 });
+    if (!['pin', 'unpin', 'approve', 'reject', 'request_changes', 'post', 'athlete_ok', 'athlete_decline'].includes(action)) {
+      return NextResponse.json({ error: "action must be 'pin', 'unpin', 'post', 'approve', 'reject', 'request_changes', 'athlete_ok' or 'athlete_decline'" }, { status: 400 });
     }
 
     const { data: post, error: fetchError } = await supabase
@@ -1824,6 +1863,23 @@ export async function PATCH(request: NextRequest) {
     if (!post) {
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
+    // Co-posting (324): the ATHLETE answers a guardian's co-post. Their own
+    // session only: a guardian can cancel (delete) one, never OK it for them.
+    if (action === 'athlete_ok' || action === 'athlete_decline') {
+      if (!mayAnswerCoPost({ sessionUserId: user.id, postProfileId: post.profile_id, status: post.status })) {
+        return post.profile_id === user.id
+          ? NextResponse.json({ error: 'This post is not waiting for your OK' }, { status: 400 })
+          : NextResponse.json({ error: 'Only the athlete can answer this' }, { status: 403 });
+      }
+      const { answerCoPost } = await import('@/lib/family/copost-server');
+      const out = await answerCoPost(supabase, { postId, athleteId: user.id, accept: action === 'athlete_ok' });
+      if (!out.ok) {
+        if (out.status === 500) reportRouteError('[PATCH] co-post answer failed:', out.error);
+        return NextResponse.json({ error: out.error }, { status: out.status }); // hardening-ok: crafted strings, see family/copost-server.ts
+      }
+      return NextResponse.json({ ok: true, status: out.status });
+    }
+
     // Approval-queue actions (guardian-profiles): guardians of the post's
     // profile publish or reject a supervised author's pending post. Not
     // flag-gated: the pending pipeline runs unconditionally (Wave 1
@@ -2098,7 +2154,9 @@ export async function PUT(request: NextRequest) {
     // skipped entirely, leaving post_tags permanently stale after any edit.
     // Upsert takes the ON CONFLICT UPDATE path for existing rows — the
     // notify trigger is AFTER INSERT, so only genuinely NEW tags notify.
-    if (Array.isArray(taggedProfiles)) {
+    // A co-post still waiting for the athlete (324) has no tag rows yet:
+    // posts.tags holds the list and athlete_ok writes the rows.
+    if (Array.isArray(taggedProfiles) && existingPost.status !== COPOST_PENDING) {
       try {
         if (taggedProfiles.length > 0) {
           await supabase
