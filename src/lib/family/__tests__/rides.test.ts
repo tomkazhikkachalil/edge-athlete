@@ -45,6 +45,9 @@ describe('emergency info for coaches', () => {
     expect(emergencyWindowOpen(s, e, at('16:00'))).toBe(true);
     expect(emergencyWindowOpen(s, e, at('19:30'))).toBe(true);
     expect(emergencyWindowOpen(s, e, at('19:31'))).toBe(false);
+    // An end far away opens no standing window: twelve hours of the event count, then one more.
+    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:00:00Z'))).toBe(true);
+    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:01:00Z'))).toBe(false);
     expect(emergencyWindowOpen(s, null, at('20:00'))).toBe(true);   // no end: two hours long
     expect(emergencyWindowOpen(s, null, at('20:01'))).toBe(false);
     expect(emergencyWindowOpen(null, null, at('17:00'))).toBe(false);

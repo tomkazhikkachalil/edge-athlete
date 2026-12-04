@@ -38,38 +38,20 @@ export function liveLocationOf(stored: unknown): LiveLocation {
 export const storedWatch = (w: LiveWatch) => (w === 'everyone' ? null : w);
 export const storedLocation = (l: LiveLocation) => (l === 'live' ? null : l);
 
-export interface RoundStamp {
-  visibility: string;
-  family_live_watch: string | null;
-  family_live_location: string | null;
-  family_live_restore: string | null;
-}
-
-/**
- * What a managed athlete's NEW live round is created with. A restricted
- * round is participants_only while it is live (every reader that honours
- * visibility hides it) and remembers what to go back to. Null = nothing to
- * stamp, the round is created exactly as today.
- */
-export function roundStamp(setting: { watch: LiveWatch; location: LiveLocation }, requestedVisibility: string | null | undefined): RoundStamp | null {
-  const asked = requestedVisibility || 'public';
-  const watch = storedWatch(setting.watch);
-  const location = storedLocation(setting.location);
-  if (!watch && !location) return null;
-  // A round the athlete already made private stays as they made it.
-  const restrict = !!watch && asked === 'public';
-  return {
-    visibility: restrict ? 'participants_only' : asked,
-    family_live_watch: restrict ? watch : null,
-    family_live_location: location,
-    family_live_restore: restrict ? asked : null,
-  };
-}
+// The stamp itself is written by the database (329: the triggers
+// family_live_stamp and family_live_restore), never by app code: a managed
+// athlete's live golf round that would be public becomes participants_only
+// with family_live_restore = 'public' when their guardians restricted who
+// can watch OR kept the course back; family_live_watch stays NULL when
+// everyone may watch. A round the athlete made private is left as it is.
 
 /** May this viewer (not a player in it) watch a stamped round while it is live? */
-export function familyWatchAllows(stampedWatch: string | null | undefined, viewer: { isManager: boolean; isFan: boolean }): boolean {
+export function familyWatchAllows(stampedWatch: string | null | undefined, viewer: { isManager: boolean; isFan: boolean }, stampedRestore?: string | null): boolean {
   if (stampedWatch === 'managers') return viewer.isManager;
   if (stampedWatch === 'fans') return viewer.isManager || viewer.isFan;
+  // No watch stamp on a round that was public and goes back to public: only
+  // the course is kept back, everyone may watch.
+  if (!stampedWatch) return stampedRestore === 'public';
   return false;
 }
 

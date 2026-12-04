@@ -270,6 +270,14 @@ export async function executeTransfer(
       } catch (e) {
         console.error('[transfers] co-chat close failed (continuing):', e);
       }
+      // Family console: a lock lifts, and Controls, quiet hours, share card
+      // links and the family's settings end with the guardians' seats.
+      try {
+        const { endFamilyAtHandover } = await import('./family/handover-server');
+        await endFamilyAtHandover(admin, transfer.profile_id);
+      } catch (e) {
+        console.error('[transfers] family settings close failed (continuing):', e);
+      }
       // Digest routing ends with supervision: the guardian opted the child's
       // digest ON at creation (they were the recipient); the new adult owner
       // starts at the platform default (opt-in, false) — best-effort.

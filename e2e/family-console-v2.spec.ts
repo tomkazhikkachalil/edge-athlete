@@ -748,6 +748,29 @@ test('Family console v2, co-chat: an adult and the athlete only chat with a guar
     await expect(coachPage.locator('[data-cochat-banner="ok"]')).toHaveText('Parents are in this chat');
     await shot(coachPage, '06-co-chat-group');
 
+    // ── A guardian who is an ordinary member counts as the seat; with them
+    // gone the group is judged again (the security pass, Dec 4).
+    res = await coachCtx.request.post('/api/messages', { data: { type: 'group', name: `Car pool ${n}`, participantIds: [maya, parent.id] } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const poolId = (await res.json()).conversationId as string;
+    expect((await row(poolId, maya))?.held_at).toBeNull(); // her guardian is in the room
+    // The join door opens only a chat that is waiting for a guardian (or has one seated).
+    res = await api.post(`/api/guardian/athletes/${maya}/cochats/${poolId}`, { data: { decision: 'join' } });
+    expect(res.status()).toBe(404);
+    res = await api.post(`/api/guardian/athletes/${maya}/cochats/${poolId}`, { data: { decision: 'decline' } });
+    expect(res.status()).toBe(404);
+    expect((await row(poolId, maya))?.left_at).toBeNull();
+    // The group's admin removes the guardian: Maya's row is held at once.
+    res = await coachCtx.request.delete(`/api/messages/${poolId}/participants/${parent.id}`);
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await row(poolId, maya))?.held_at).toBeTruthy();
+    expect((await child.get(`/api/messages/${poolId}`)).status()).toBe(404);
+    // Now it IS waiting: the guardian can join, and the room opens again.
+    res = await api.post(`/api/guardian/athletes/${maya}/cochats/${poolId}`, { data: { decision: 'join' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await row(poolId, maya))?.held_at).toBeNull();
+    expect((await row(poolId, parent.id))?.seat_for).toBe(maya);
+
     // ── The Controls screen says what a guardian sees.
     await page.goto(`/app/guardian/athlete/${maya}`);
     const panel = page.locator('[data-family-controls="ready"]');
@@ -1288,6 +1311,30 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     expect(await round(live)).toMatchObject({ visibility: 'public', family_live_watch: null, family_live_restore: null });
     expect((await card(strangerCtx.request, live)).sc?.golf_data.course_name).toBe(`Pine Hills ${n}`);
     expect((await queue(ctx)).some(i => i.kind === 'athlete_live')).toBe(false);
+    // Everyone may watch, but the course is kept back: the row itself is
+    // closed (so no other reader can show the course) and the round's own
+    // gate lets everyone in without it.
+    await api.patch(safety, { data: { liveWatch: 'everyone' } });
+    const open2 = await startRound();
+    expect(await round(open2)).toMatchObject({ visibility: 'participants_only', family_live_watch: null, family_live_location: 'after', family_live_restore: 'public' });
+    const seen = await card(strangerCtx.request, open2);
+    expect(seen.status).toBe(200);
+    expect(seen.sc?.golf_data.course_name).toBeNull();
+    res = await strangerCtx.request.get(`/api/golf/scorecards?group_post_id=${open2}`);
+    expect(res.status()).toBe(404); // the door that reads the row directly finds nothing
+    expect((await card(api, open2)).sc?.golf_data.course_name).toBe(`Pine Hills ${n}`);
+    res = await child.patch(`/api/group-posts/${open2}`, { data: { status: 'completed' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await round(open2)).visibility).toBe('public');
+    // The database stamps a round whoever inserts it (not only the app's route).
+    const { data: raw, error: rawError } = await admin.from('group_posts')
+      .insert({ creator_id: maya, type: 'golf_round', title: `Raw ${n}`, date: new Date().toISOString().split('T')[0], visibility: 'public', status: 'pending' })
+      .select('id, visibility, family_live_location, family_live_restore').single();
+    expect(rawError, rawError?.message).toBeNull();
+    roundIds.push(raw!.id as string);
+    expect(raw).toMatchObject({ visibility: 'participants_only', family_live_location: 'after', family_live_restore: 'public' });
+    await admin.from('group_posts').update({ status: 'cancelled' }).eq('id', raw!.id);
+
     // Nobody: not even a manager; the card says so.
     await api.patch(safety, { data: { liveWatch: 'nobody' } });
     const closed = await startRound();
@@ -1363,6 +1410,10 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     await page.locator('[data-family-emergency-choice="during_events"]').click();
     await expect(page.locator('[data-family-emergency]')).toHaveAttribute('data-family-emergency', 'during_events');
     await shot(page, '2-schedule-emergency');
+    // Theo is registered at the same club with During events, but is not on its roster or the event.
+    const theo = await createQaChild(parent.id, { firstName: 'Theo', lastName: 'Lee', handle: `qatheo${n}`, ageYears: 12 });
+    await admin.from('athlete_family_settings').upsert({ profile_id: theo, emergency_info: 'during_events' }, { onConflict: 'profile_id' });
+    await admin.from('registrations').insert({ profile_id: theo, season_id: seasonId, org_id: club.id, submitted_by: parent.id, answers: { emergencyContact: { name: 'Jordan Lee', phone: '555-0100' } } });
     // Now the coach of THIS event, inside its window, and nobody else.
     res = await coachCtx.request.get(emergency);
     expect((await res.json()).athletes).toEqual([{ profileId: maya, name: 'Maya Lee' }]);
@@ -1373,6 +1424,8 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     expect(await res.json()).toEqual({ open: false, athletes: [] }); // six hours away: closed
     res = await fanCtx.request.post(emergency, { data: { profileId: maya } });
     expect(res.status()).toBe(404);
+    res = await coachCtx.request.post(emergency, { data: { profileId: theo } });
+    expect(res.status()).toBe(404); // registered at the club, but not on this event
     res = await coachCtx.request.post(emergency, { data: { profileId: maya } });
     expect(res.ok(), await res.text()).toBe(true);
     expect(await res.json()).toEqual({ profileId: maya, name: 'Maya Lee', contactName: 'Jordan Lee', contactPhone: '555-0100', medicalNotes: `Asthma, carries an inhaler ${n}` });
@@ -1561,9 +1614,71 @@ test('Family console v2, extras: weekly recap, review hints, the recruiting shar
     const times = lines.slice(1).map(l => l.split(',')[0]);
     expect([...times].sort().reverse()).toEqual(times);
 
+    // ── The handover ends all of it (SPEC 2.8): a lock lifts with the settings put back, and nothing stays behind.
+    const safetyUrl = `/api/guardian/athletes/${maya}/safety`;
+    res = await api.patch(safetyUrl, { data: { quiet: { start: '21:00', end: '07:00', tz: 'America/Toronto' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(shareUrl, { data: { days: 30 } });
+    const last = ((await res.json()) as { path: string }).path.split('/').pop() as string;
+    const before = (await admin.from('profiles').select('visibility, messaging_permission').eq('id', maya).single()).data!;
+    res = await api.post(safetyUrl, { data: { action: 'lock' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await admin.from('profiles').select('visibility').eq('id', maya).single()).data?.visibility).toBe('private');
+    const { endFamilyAtHandover } = await import('../src/lib/family/handover-server');
+    await endFamilyAtHandover(admin, maya);
+    await endFamilyAtHandover(admin, maya); // twice is the same as once
+    expect((await admin.from('athlete_locks').select('profile_id').eq('profile_id', maya)).data).toEqual([]);
+    expect((await admin.from('profiles').select('visibility, messaging_permission').eq('id', maya).single()).data).toEqual(before);
+    expect((await admin.from('athlete_family_settings').select('profile_id').eq('profile_id', maya)).data).toEqual([]);
+    expect((await admin.from('athlete_controls').select('profile_id').eq('profile_id', maya)).data).toEqual([]);
+    expect((await admin.from('athlete_share_cards').select('id').eq('profile_id', maya).is('revoked_at', null)).data).toEqual([]);
+    expect((await anon.request.get(`/api/share-card/${last}`)).status()).toBe(404);
+
     await visitor.close();
     await page.close();
     for (const c of [ctx, strangerCtx, childCtx, anon]) await c.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});
+
+// Not @mobile: the desktop project runs this one (design image 05).
+test('Family console v2, desktop: three columns, the side list, the athlete summary, the athlete page', async ({ browser }) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(180_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = { width: 1280, height: 800 };
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    userIds.push(parent.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).eq('id', parent.id);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const ctx = await browser.newContext({ storageState: (await mintStorageState(parent)) as never, viewport, baseURL: E2E_BASE_URL });
+    const res = await ctx.request.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: { method: 'typed_signature', evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') } },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    const page = await ctx.newPage();
+    await page.goto('/app/guardian');
+    const home = page.locator('[data-family-home]');
+    // The side list and the summary panel show; the phone's athlete row and plates do not.
+    await expect(home.locator('aside[aria-label="Athletes"]')).toBeVisible();
+    await expect(home.locator(`[data-family-panel="${maya}"]`)).toBeVisible();
+    await expect(home.locator(`[data-family-plate="${maya}"]`)).toBeHidden();
+    await expect(home.locator('div[aria-label="Athletes"]')).toBeHidden();
+    await noOverflow(page, 'desktop home');
+    await shot(page, '05-desktop-home');
+    for (const tab of ['controls', 'people', 'schedule', 'account']) {
+      await page.goto(`/app/guardian/athlete/${maya}?tab=${tab}`);
+      await expect(page.locator('[data-family-athlete-hero]').getByRole('heading', { name: 'Maya Lee' })).toBeVisible();
+      await noOverflow(page, `desktop athlete ${tab}`);
+    }
+    await page.goto(`/app/guardian/athlete/${maya}?tab=controls`);
+    await expect(page.locator('[data-family-controls="ready"]')).toBeVisible();
+    await shot(page, '05-desktop-athlete-controls');
+    await ctx.close();
   } finally {
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }

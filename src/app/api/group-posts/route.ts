@@ -257,11 +257,10 @@ export async function POST(request: NextRequest) {
     // Create group post. "Already played" rounds post as completed (FINAL,
     // never LIVE); live rounds start pending and advance from score activity.
     // Family console (329): a managed athlete's LIVE round follows what their
-    // guardians chose for "who can watch live" and the course. Null for
-    // everyone else and for a round already played: created exactly as before.
-    const liveStamp = already_played
-      ? null
-      : await (await import('@/lib/family/safety-server')).liveStampFor(getSupabaseAdmin(), actorId, visibility);
+    // guardians chose for "who can watch live" and the course. The DATABASE
+    // stamps it (trigger family_live_stamp), because this table is writable
+    // from the browser: nothing to do here, and a round already played
+    // (status completed) is never stamped.
     const { data: groupPost, error: createError } = await db
       .from('group_posts')
       .insert({
@@ -272,7 +271,6 @@ export async function POST(request: NextRequest) {
         date,
         location,
         visibility: visibility || 'public',
-        ...(liveStamp ?? {}),
         status: initialRoundStatus(already_played),
       })
       .select()

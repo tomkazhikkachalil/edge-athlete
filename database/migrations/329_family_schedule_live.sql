@@ -65,13 +65,71 @@ COMMENT ON COLUMN public.group_posts.family_live_watch IS 'Family console (329):
 COMMENT ON COLUMN public.group_posts.family_live_location IS 'Family console (329): hidden = the course is never shown to others; after = shown once the round ends. NULL = shown.';
 COMMENT ON COLUMN public.group_posts.family_live_restore IS 'Family console (329): the visibility to put back when the round ends (the trigger family_live_restore).';
 
--- ── 3. The round ends: its visibility goes back ─────────────────────────────
+-- ── 3. The stamp is the database's own ──────────────────────────────────────
+-- group_posts is writable from the browser by its creator (the 041 policy),
+-- so the app's route cannot be the only thing that stamps a round or keeps
+-- the stamp. Two triggers:
+--   family_live_stamp   BEFORE INSERT: a managed athlete's live golf round
+--     gets the stamp their guardians' settings ask for, whoever inserts it.
+--     A browser can never write the three family columns itself.
+--   family_live_restore BEFORE UPDATE (every update): a browser cannot change
+--     the three family columns; while a round carries family_live_restore its
+--     visibility is fixed; when it ends the visibility goes back.
+-- "A browser" = a request whose JWT role is authenticated or anon. The
+-- service role and the SQL editor are not held.
+CREATE OR REPLACE FUNCTION public.family_live_stamp()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  caller text := COALESCE(NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '');
+  w text;
+  l text;
+BEGIN
+  IF caller IN ('authenticated', 'anon') THEN
+    NEW.family_live_watch := NULL;
+    NEW.family_live_location := NULL;
+    NEW.family_live_restore := NULL;
+  END IF;
+  IF NEW.family_live_restore IS NULL AND NEW.family_live_location IS NULL
+     AND NEW.type = 'golf_round' AND NEW.status IN ('pending', 'active') THEN
+    SELECT s.live_watch, s.live_location INTO w, l
+      FROM public.athlete_family_settings s
+      JOIN public.profiles p ON p.id = s.profile_id
+     WHERE s.profile_id = NEW.creator_id AND p.supervision_state = 'supervised';
+    IF w IS NOT NULL OR l IS NOT NULL THEN
+      NEW.family_live_location := l;
+      -- A round the athlete made private stays as they made it.
+      IF COALESCE(NEW.visibility, 'public') = 'public' THEN
+        NEW.family_live_watch := w;
+        NEW.family_live_restore := 'public';
+        NEW.visibility := 'participants_only';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+REVOKE EXECUTE ON FUNCTION public.family_live_stamp() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.family_live_stamp() TO service_role;
+DROP TRIGGER IF EXISTS family_live_stamp ON public.group_posts;
+CREATE TRIGGER family_live_stamp BEFORE INSERT ON public.group_posts FOR EACH ROW EXECUTE FUNCTION public.family_live_stamp();
+
 CREATE OR REPLACE FUNCTION public.family_live_restore()
  RETURNS trigger
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
+DECLARE
+  caller text := COALESCE(NULLIF(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', '');
 BEGIN
+  IF caller IN ('authenticated', 'anon') THEN
+    NEW.family_live_watch := OLD.family_live_watch;
+    NEW.family_live_location := OLD.family_live_location;
+    NEW.family_live_restore := OLD.family_live_restore;
+  END IF;
   IF NEW.family_live_restore IS NOT NULL
      AND NEW.status IN ('completed', 'cancelled')
      AND OLD.status IS DISTINCT FROM NEW.status THEN
@@ -89,7 +147,7 @@ $function$;
 REVOKE EXECUTE ON FUNCTION public.family_live_restore() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.family_live_restore() TO service_role;
 DROP TRIGGER IF EXISTS family_live_restore ON public.group_posts;
-CREATE TRIGGER family_live_restore BEFORE UPDATE OF status, visibility ON public.group_posts FOR EACH ROW EXECUTE FUNCTION public.family_live_restore();
+CREATE TRIGGER family_live_restore BEFORE UPDATE ON public.group_posts FOR EACH ROW EXECUTE FUNCTION public.family_live_restore();
 
 -- ── 4. event_takers ─────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.event_takers (
@@ -123,8 +181,8 @@ SELECT '329 APPLIED' AS result,
   (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public'
      AND ((table_name = 'group_posts' AND column_name LIKE 'family_live_%')
        OR (table_name = 'athlete_family_settings' AND column_name IN ('live_watch', 'live_location', 'emergency_info')))) AS columns_expect_6,
-  EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'family_live_restore' AND tgrelid = 'public.group_posts'::regclass AND NOT tgisinternal) AS trigger_expect_true,
+  (SELECT count(*) = 2 FROM pg_trigger WHERE tgname IN ('family_live_restore', 'family_live_stamp') AND tgrelid = 'public.group_posts'::regclass AND NOT tgisinternal) AS triggers_expect_true,
   (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.event_takers'::regclass) AS takers_rls_expect_true,
-  has_function_privilege('authenticated', 'public.family_live_restore()', 'EXECUTE') AS browser_can_call_expect_false,
+  (has_function_privilege('authenticated', 'public.family_live_restore()', 'EXECUTE') OR has_function_privilege('authenticated', 'public.family_live_stamp()', 'EXECUTE')) AS browser_can_call_expect_false,
   (SELECT count(*) FROM public.group_posts WHERE family_live_restore IS NOT NULL) AS stamped_expect_0,
   (SELECT max(number) FROM public.schema_migrations) AS ledger_head_expect_329;

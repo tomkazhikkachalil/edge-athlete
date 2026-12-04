@@ -256,6 +256,10 @@ export async function joinCoChat(admin: Admin, input: { conversationId: string; 
   if (!row || row.leftAt || row.conversation.type !== 'group') return { ok: false, status: 404, error: 'Chat not found' };
   if (row.conversation.closed_at) return { ok: false, status: 409, error: 'This chat has ended.' };
   const oneToOne = row.conversation.cochat_for === athleteId;
+  // Only a chat that is WAITING for a guardian (or already has one seated
+  // for this athlete) can be joined. Any other group the athlete is in, a
+  // chat between kids above all, is not a guardian's to open.
+  if (!oneToOne && !row.heldAt && !(await seatedFor(admin, conversationId, athleteId))) return { ok: false, status: 404, error: 'Chat not found' };
   const now = new Date().toISOString();
 
   // A guardian who is already in the group (the team's manager, say) keeps
@@ -310,6 +314,8 @@ export async function declineCoChat(admin: Admin, input: { conversationId: strin
   const { conversationId, athleteId, guardianId } = input;
   const row = await athleteRow(admin, conversationId, athleteId);
   if (!row || row.conversation.type !== 'group') return { ok: false, status: 404, error: 'Chat not found' };
+  // The same door as join: a co-chat, or a group waiting for (or holding) a guardian's seat.
+  if (row.conversation.cochat_for !== athleteId && !row.heldAt && !(await seatedFor(admin, conversationId, athleteId))) return { ok: false, status: 404, error: 'Chat not found' };
   const now = new Date().toISOString();
   if (row.conversation.cochat_for === athleteId) {
     const { data: adult } = await admin
@@ -345,7 +351,14 @@ export async function afterLeave(admin: Admin, conversationId: string, leaverId:
     .eq('profile_id', leaverId)
     .maybeSingle();
   const athleteId = (row?.seat_for as string | null) ?? null;
-  if (!athleteId) return;
+  if (!athleteId) {
+    // No seat: but a guardian who was an ORDINARY member of a group counted
+    // as the seat for their athlete (holdAthletesInGroup). With them gone
+    // (left, or removed by the group's admin) the group is judged again: an
+    // athlete left alone with an adult waits for a guardian.
+    await holdAthletesInGroup(admin, conversationId, leaverId);
+    return;
+  }
   if (await seatedFor(admin, conversationId, athleteId)) return;
   const { data: conv } = await admin.from('conversations').select('cochat_for, closed_at').eq('id', conversationId).maybeSingle();
   if (!conv || conv.closed_at) return;

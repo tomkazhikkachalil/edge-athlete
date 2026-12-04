@@ -1,30 +1,18 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, it, expect } from 'vitest';
-import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, roundStamp, stripScorecardLocation } from '../live';
+import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, stripScorecardLocation } from '../live';
 
 describe('live event controls', () => {
-  it('nothing saved is today: everyone, live, nothing stamped', () => {
+  it('nothing saved is today: everyone, live', () => {
     expect(liveWatchOf(null)).toBe('everyone');
     expect(liveLocationOf(undefined)).toBe('live');
-    expect(roundStamp({ watch: 'everyone', location: 'live' }, 'public')).toBeNull();
-    expect(roundStamp({ watch: 'everyone', location: 'live' }, undefined)).toBeNull();
   });
-  it('a restricted round is participants only while live and remembers what to go back to', () => {
-    expect(roundStamp({ watch: 'managers', location: 'live' }, undefined)).toEqual({
-      visibility: 'participants_only', family_live_watch: 'managers', family_live_location: null, family_live_restore: 'public',
-    });
-    expect(roundStamp({ watch: 'nobody', location: 'hidden' }, 'public')).toEqual({
-      visibility: 'participants_only', family_live_watch: 'nobody', family_live_location: 'hidden', family_live_restore: 'public',
-    });
-  });
-  it('a round the athlete made private stays as they made it', () => {
-    expect(roundStamp({ watch: 'fans', location: 'live' }, 'private')).toEqual({
-      visibility: 'private', family_live_watch: null, family_live_location: null, family_live_restore: null,
-    });
-  });
-  it('location alone does not change who can watch', () => {
-    expect(roundStamp({ watch: 'everyone', location: 'after' }, 'public')).toEqual({
-      visibility: 'public', family_live_watch: null, family_live_location: 'after', family_live_restore: null,
-    });
+  it('a course kept back closes the row; everyone may still watch through the gate', () => {
+    const stranger = { isManager: false, isFan: false };
+    expect(familyWatchAllows(null, stranger, 'public')).toBe(true);
+    expect(familyWatchAllows(null, stranger, null)).toBe(false);
+    expect(familyWatchAllows('managers', stranger, 'public')).toBe(false);
   });
   it('who gets in while it is live', () => {
     const fan = { isManager: false, isFan: true };
@@ -48,5 +36,26 @@ describe('live event controls', () => {
     expect(out.group_post).toEqual({ id: 'g', title: 'Golf round', location: null, status: 'active' });
     expect(out.golf_data).toEqual({ course_name: null, course_id: null, course: null, course_composition: null, weather_conditions: null, temperature: null, wind_speed: null, holes_played: 18 });
     expect(out.participants).toEqual([1]);
+  });
+});
+
+describe('the stamp is the database\'s own (329)', () => {
+  // group_posts is writable from the browser by its creator: the triggers,
+  // not the route, are what a managed athlete cannot get around.
+  const sql = readFileSync(join(process.cwd(), 'database/migrations/329_family_schedule_live.sql'), 'utf8');
+  it('a browser can never write the three family columns, on insert or update', () => {
+    expect(sql).toContain('CREATE TRIGGER family_live_stamp BEFORE INSERT ON public.group_posts');
+    // Every update, not a column list: a write that names only the family columns must be caught too.
+    expect(sql).toContain('CREATE TRIGGER family_live_restore BEFORE UPDATE ON public.group_posts FOR EACH ROW');
+    for (const col of ['family_live_watch', 'family_live_location', 'family_live_restore']) {
+      expect(sql).toContain(`NEW.${col} := OLD.${col};`);
+      expect(sql).toContain(`NEW.${col} := NULL;`);
+    }
+    expect(sql.match(/caller IN \('authenticated', 'anon'\)/g)).toHaveLength(2);
+  });
+  it('the insert trigger reads the settings itself and leaves a private round alone', () => {
+    expect(sql).toContain("WHERE s.profile_id = NEW.creator_id AND p.supervision_state = 'supervised'");
+    expect(sql).toContain("IF COALESCE(NEW.visibility, 'public') = 'public' THEN");
+    expect(sql).toMatch(/family_live_stamp\(\)[\s\S]*?SECURITY DEFINER\s+SET search_path TO ''/);
   });
 });

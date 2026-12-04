@@ -412,6 +412,10 @@ export default function NeedsYouList({
                 <Link href={`/app/guardian/athlete/${item.athlete.id}?tab=people`} className={BTN_GHOST}>
                   Review
                 </Link>
+                {/* The lock itself is a two-second hold on the Controls tab: never one tap from a list. */}
+                <Link href={`/app/guardian/athlete/${item.athlete.id}?tab=controls`} className={`${BTN_GHOST} !border-danger-border !text-danger-fg`} data-family-signal-lock="">
+                  Lock now
+                </Link>
                 <button type="button" disabled={busy} onClick={() => run(item.id, () => acknowledgeSignal(item))} className={BTN_GHOST}>
                   Got it
                 </button>

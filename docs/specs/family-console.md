@@ -226,6 +226,26 @@ Tom said go on 6c, Dec 4 2026 (SPEC 2.7 F4, F7, F9, F10). His decisions: hints r
 - Hints cannot see a jersey, a street sign or a house number in a photo; the SPEC's photo hints are not built.
 - Approvals made before Phase 5 (327) are not in the record: nothing wrote them down then.
 
+## Phase 7: the check before go-live (Dec 4 2026)
+
+Everything from Phases 1 to 6 on one branch (`release/family-console`), checked together. What the check changed:
+
+**The round stamp belongs to the database.** `group_posts` is writable from the browser by its creator, so a route cannot be what stamps a round or keeps the stamp. 329 now carries two triggers: `family_live_stamp` (BEFORE INSERT: a managed athlete's live golf round is stamped from `athlete_family_settings`, whoever inserts it) and `family_live_restore` (BEFORE UPDATE, every update: a browser can never change the three `family_live_*` columns; visibility is fixed while the round carries `family_live_restore`; it goes back when the round ends). "A browser" is a request whose JWT role is `authenticated` or `anon`. The app no longer stamps (`liveStampFor` and `roundStamp` are gone); `live.ts` keeps the readers' rules.
+
+**A course kept back closes the row too.** With Live location at Hidden or After the round, the round is `participants_only` while live even when Everyone may watch (`family_live_watch` NULL with `family_live_restore = 'public'` means everyone, through the round's own gate, without the course). A public row is readable through a dozen doors (`/api/golf/scorecards`, the round list, feed embeds, PostgREST itself); only `GET /api/group-posts/[id]/scorecard` strips the course. Side effect: such a round is not in the Live lists while it is live.
+
+**A guardian's ordinary membership is a seat that can end.** `afterLeave` re-judges a group when ANY member leaves or is removed, not only a seated guardian: if the athlete's guardian was an ordinary member (which counts as the seat) and is gone, the athlete's row is held again.
+
+**The join door opens only a waiting chat.** `joinCoChat` / `declineCoChat` answer 404 unless the conversation is this athlete's co-chat, or the athlete's row is held, or a guardian is already seated for them. A guardian (or a helper with Chats) can no longer add themselves to any group the athlete is in, a kids-only group above all.
+
+**Emergency info is for the athletes on that event.** The athlete must be a guest of the event or on the roster of the very team / division / club it is for (not "can see the event", which any club member can). The window counts at most twelve hours of an event, whatever end it carries.
+
+**The handover ends the family's settings** (`src/lib/family/handover-server.ts`, called by `executeTransfer`, not behind the switch): a lock lifts with its snapshot put back, waiting messages are delivered, the settings row, Controls, pending asks and agreements, share links and rides are cleared. Before this a lock in force at the handover would have stayed with nobody able to lift it.
+
+**The red safety card** has Review, Lock now (a link to the Controls tab's two-second hold; never one tap from a list) and Got it.
+
+**Still different from the SPEC, on purpose (Tom's decisions):** the adult-chat rule holds at Together only, not Heads up (SPEC 2.4 says both); no photo hints; CSV only; no recap Share.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.

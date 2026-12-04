@@ -17,7 +17,7 @@ import {
   type MembershipFacts,
   type QuietHours,
 } from './safety';
-import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, roundStamp, storedLocation, storedWatch, type LiveLocation, type LiveWatch, type RoundStamp } from './live';
+import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, storedLocation, storedWatch, type LiveLocation, type LiveWatch } from './live';
 import { isEmergencySetting, type EmergencySetting } from './rides';
 import { guardianCount, readLoosenNeedsBoth, recordFamilyActivity, requestAgreement } from './managers-server';
 
@@ -337,33 +337,16 @@ export async function setEmergencyInfo(admin: Admin, actorId: string, profileId:
   return { ok: true };
 }
 
-/**
- * What a new LIVE round by this profile is created with. Null for everyone
- * but a managed athlete whose guardians restricted live watching or the
- * course: the round is then created exactly as today. Never throws.
- */
-export async function liveStampFor(admin: Admin, creatorId: string, requestedVisibility: string | null | undefined): Promise<RoundStamp | null> {
-  if (!enabled()) return null;
-  try {
-    const { data: profile } = await admin.from('profiles').select('supervision_state').eq('id', creatorId).maybeSingle();
-    if (profile?.supervision_state !== 'supervised') return null;
-    const safety = await readFamilySafety(admin, creatorId);
-    return roundStamp({ watch: safety.liveWatch, location: safety.liveLocation }, requestedVisibility);
-  } catch {
-    return null;
-  }
-}
-
-export interface FamilyRoundFacts { family_live_watch: string | null; family_live_location: string | null; creator_id: string | null }
+export interface FamilyRoundFacts { family_live_watch: string | null; family_live_location: string | null; family_live_restore: string | null; creator_id: string | null }
 
 /** The stamps on these rounds (only the stamped ones come back). */
 export async function readRoundStamps(admin: Admin, roundIds: string[]): Promise<Map<string, FamilyRoundFacts>> {
   const out = new Map<string, FamilyRoundFacts>();
   if (!enabled() || roundIds.length === 0) return out;
   try {
-    const { data } = await admin.from('group_posts').select('id, creator_id, family_live_watch, family_live_location').in('id', roundIds)
-      .or('family_live_watch.not.is.null,family_live_location.not.is.null');
-    for (const r of data ?? []) out.set(r.id as string, { family_live_watch: r.family_live_watch as string | null, family_live_location: r.family_live_location as string | null, creator_id: r.creator_id as string | null });
+    const { data } = await admin.from('group_posts').select('id, creator_id, family_live_watch, family_live_location, family_live_restore').in('id', roundIds)
+      .or('family_live_watch.not.is.null,family_live_location.not.is.null,family_live_restore.not.is.null');
+    for (const r of data ?? []) out.set(r.id as string, { family_live_watch: r.family_live_watch as string | null, family_live_location: r.family_live_location as string | null, family_live_restore: r.family_live_restore as string | null, creator_id: r.creator_id as string | null });
   } catch (e) {
     console.error('[safety] round stamps read failed:', e);
   }
@@ -394,7 +377,7 @@ export async function familyRoundView(
   }
   return {
     stamped: true,
-    watchAllowed: input.live && familyWatchAllows(stamp.family_live_watch, { isManager, isFan }),
+    watchAllowed: input.live && familyWatchAllows(stamp.family_live_watch, { isManager, isFan }, stamp.family_live_restore),
     hideLocation: !isManager && hidesLocation(stamp.family_live_location, input.live),
   };
 }
@@ -412,7 +395,7 @@ export async function readLiveRounds(admin: Admin, athleteIds: string[]): Promis
   try {
     const { data } = await admin
       .from('group_post_participants')
-      .select('profile_id, status, group_post:group_posts!inner(id, title, status, date, visibility, creator_id, family_live_watch, created_at)')
+      .select('profile_id, status, group_post:group_posts!inner(id, title, status, date, visibility, creator_id, family_live_watch, family_live_restore, created_at)')
       .in('profile_id', athleteIds)
       .in('group_post.status', ['pending', 'active']);
     const { isRoundLive } = await import('../golf/round-status');
@@ -420,7 +403,7 @@ export async function readLiveRounds(admin: Admin, athleteIds: string[]): Promis
     for (const row of data ?? []) {
       if (row.status === 'declined') continue;
       const raw = (row as { group_post: unknown }).group_post;
-      const gp = (Array.isArray(raw) ? raw[0] : raw) as { id: string; title: string | null; status: string; date: string | null; visibility: string | null; creator_id: string | null; family_live_watch: string | null; created_at: string } | null;
+      const gp = (Array.isArray(raw) ? raw[0] : raw) as { id: string; title: string | null; status: string; date: string | null; visibility: string | null; creator_id: string | null; family_live_watch: string | null; family_live_restore: string | null; created_at: string } | null;
       if (!gp || !isRoundLive(gp)) continue;
       const own = gp.creator_id === row.profile_id;
       out.push({
@@ -428,7 +411,7 @@ export async function readLiveRounds(admin: Admin, athleteIds: string[]): Promis
         roundId: gp.id,
         title: gp.title || 'A round',
         startedAt: gp.created_at,
-        canWatch: gp.visibility === 'public' || (own && familyWatchAllows(gp.family_live_watch, { isManager: true, isFan: false })),
+        canWatch: gp.visibility === 'public' || (own && familyWatchAllows(gp.family_live_watch, { isManager: true, isFan: false }, gp.family_live_restore)),
       });
     }
     return out;
