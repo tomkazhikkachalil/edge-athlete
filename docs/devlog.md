@@ -1,5 +1,15 @@
 # Development Log
 
+## December 4, 2026 (00:25) — The chat tables are written by the server only (migration 325)
+
+**Why.** Found while planning co-chat (Family console, Phase 4). Four baseline policies let a signed-in member write the chat tables straight from the browser, past every check the routes make: any column of their own `conversation_participants` row (the admin role, and the hold a guardian's approval clears), any column of a `conversations` row (the freeze), a `messages` insert without the send route, and a rewrite of a sent message. A rule that lives in a route is only a rule if the route is the only door. Tom approved fixing this first, as its own change.
+
+**What changed.** Migration 325 drops the four write policies and revokes INSERT / UPDATE / DELETE / TRUNCATE on `conversations`, `conversation_participants` and `messages` from `anon` and `authenticated`. Reading is untouched (three SELECT policies; realtime through them). No app code changed: every chat write already went through a route with the service role (checked: no component, hook or page touches these tables). This branch also carries the group-add gate (#1686), merged in so the stack has it.
+
+**Proof.** Staging result row: `325 APPLIED | 0 | 3 | false | true | true | 325` (no write policy left, three read policies, the browser roles cannot write, can read, the server can write). `npm run verify` exit 0 (7,411 tests in 737 files; `chat-tables-server-only.test.ts` pins the migration and that no browser code writes these tables). Staging, flag off: direct-message, chat-dock, messages-mobile, profile-message, messaging-notifications, group-add-gates, guardian-console: `desktop` 30 passed, `mobile` 2 passed. `check:schema` on staging: ledger head 325.
+
+**Not done.** Not on production (after 323 and 324, by Tom). `message_reactions` keeps its browser policies (its route uses the service role too; a reaction skips no safety check). No test that drives a real browser-role write and sees the refusal: the proof is the result row's privilege checks.
+
 ## December 3, 2026 (23:30) — Family console redesign, Phase 3: co-posting (migration 324). "Post as" is replaced by "Post with [Athlete]"; the athlete can OK it first; both names on a guardian's post
 
 **Why.** Tom approved the plan for the design's Phase 3 (`docs/family-console/SPEC.txt` section 1, screens 7 and 12). His decisions: a guardian can make posts and sport posts with an athlete (commenting, recording a live activity and creating events as the child go away with the redesign on); both names only on posts a guardian made; "[Athlete] OKs it first" is a switch, on by default when the athlete has a login, hidden when they have none. Rules: `docs/specs/family-console.md`, "Phase 3".
