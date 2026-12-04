@@ -1,5 +1,22 @@
 # Development Log
 
+## December 3, 2026 (21:13) — Adding people to a group chat now follows the rules creating one does; a group is no longer a way round a managed athlete's first-contact hold
+
+**Why.** Found while researching the Family console redesign: `POST /api/messages/[conversationId]/participants` checked only that the caller was the group's admin. An admin could add a blocked account, an account that accepts no messages, or a supervised child nobody had approved. Creating a group checked blocks and messaging settings but not first contact, so a stranger could reach a managed athlete by making a two-person group. Tom: fix it first, as its own change.
+
+**What changed (zero DDL, not behind a flag).** One rule for both doors, `src/lib/messages/group-gates.ts` (pure) with `group-gates-server.ts` reading the facts:
+- a block either way with the adder, a departed account, the person's own messaging setting, and a supervised adder's own setting: the direct-message rules, same words as before;
+- **new:** a supervised child can be put in a group only by someone they already know (an approved contact, an accepted follow either way, or their guardian). A group has no held seat, so an unknown adder is refused and told to message them directly, where the hold applies;
+- **new:** nobody blocked with a supervised child already in the group can be added;
+- the add door validates ids (uuid, at most 50).
+`POST /api/messages` (group) now calls the shared function instead of its inline checks.
+
+**Behaviour that changes for existing users.** A group created or extended with a managed athlete by someone they do not know is refused (403) where it used to succeed. Nothing else: the refusal order and copy for blocks and messaging settings are unchanged.
+
+**Proof.** `npm run verify` exit 0 (7,366 tests; 10 new in `group-gates.test.ts`). Staging, `desktop`: `group-add-gates` (new), `direct-message`, `chat-dock`, `messaging-notifications`, `profile-message`, `guardian-console`: 30 passed.
+
+**Not done.** Not run on the phone projects (the change is server-only). Existing groups are not re-checked. A follow still approves a contact without the guardian, as before.
+
 ## December 3, 2026 (08:14) — Maintenance pass on `c9bcf19f`: every gate green; one moderate advisory (terser) patched in the lockfile, live on `3a7d6f45`
 
 **Why.** Tom asked for the full maintenance checklist after the putting-rule work (#1676–#1682).

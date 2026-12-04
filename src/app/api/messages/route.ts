@@ -314,52 +314,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid participant id' }, { status: 400 });
       }
 
-      // Enforce blocks + messaging permissions for every member — same rules
-      // as DMs. A 2-person "group" is functionally a DM, so group creation
-      // must not be a bypass for blocks or messaging_permission.
-      const idList = otherIds.join(',');
-      const { data: groupBlocks } = await supabase
-        .from('user_blocks')
-        .select('id')
-        .or(`and(blocker_id.eq.${user.id},blocked_id.in.(${idList})),and(blocked_id.eq.${user.id},blocker_id.in.(${idList}))`)  // hardening-ok: session UUID + DB-sourced UUID list
-        .limit(1);
-
-      if (groupBlocks && groupBlocks.length > 0) {
-        return NextResponse.json({ error: 'Cannot message one or more selected users' }, { status: 403 });
-      }
-
-      const [{ data: memberProfiles }, { data: iFollowRows }, { data: followMeRows }] = await Promise.all([
-        supabase.from('profiles').select('id, messaging_permission, departed_at').in('id', otherIds),
-        supabase.from('follows').select('following_id').eq('follower_id', user.id).in('following_id', otherIds).eq('status', 'accepted'),
-        supabase.from('follows').select('follower_id').eq('following_id', user.id).in('follower_id', otherIds).eq('status', 'accepted'),
-      ]);
-      const iFollow = new Set((iFollowRows || []).map(f => f.following_id));
-      const followsMe = new Set((followMeRows || []).map(f => f.follower_id));
-
-      for (const member of memberProfiles || []) {
-        // 238: a departed account is no longer on Edge Athlete.
-        if (member.departed_at) {
-          return NextResponse.json({ error: COPY.ACCOUNT.DEPARTED_DM }, { status: 404 });
-        }
-        const perm = member.messaging_permission || 'everyone';
-        if (
-          perm === 'nobody' ||
-          (perm === 'fans_only' && !iFollow.has(member.id)) ||
-          (perm === 'mutual_fans' && !(iFollow.has(member.id) && followsMe.has(member.id)))
-        ) {
-          return NextResponse.json({ error: 'One or more selected users are not accepting messages from you' }, { status: 403 });
-        }
-      }
-
-      // Outbound half for a supervised sender — reuses the follow sets just
-      // computed (nobody already rejected above).
-      if (senderSupervised && senderPermission !== 'everyone') {
-        const { outboundAllowed } = await import('@/lib/supervised-gates');
-        for (const id of otherIds) {
-          if (!outboundAllowed(senderPermission, iFollow.has(id), followsMe.has(id))) {
-            return NextResponse.json({ error: GUARDIAN_BLOCK_COPY }, { status: 403 });
-          }
-        }
+      // Blocks, each member's messaging setting, a supervised sender's own
+      // setting and first contact with a supervised child: ONE rule shared
+      // with the add-participants door (src/lib/messages/group-gates.ts). A
+      // 2-person "group" is functionally a DM, so a group must never be a
+      // way round what a DM is refused.
+      const { checkGroupMembers } = await import('@/lib/messages/group-gates-server');
+      const refusal = await checkGroupMembers(supabase, user.id, otherIds as string[]);
+      if (refusal) {
+        return NextResponse.json({ error: refusal.error }, { status: refusal.status });
       }
 
       const { data: conv, error: convError } = await supabase

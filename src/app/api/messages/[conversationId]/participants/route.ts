@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isUuid } from '@/lib/uuid';
+import { isUuid, UUID_RE } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { reportRouteError } from '@/lib/observability/report';
 
@@ -53,7 +53,10 @@ export async function POST(
 
     // Skip profiles who are already ACTIVE members — upserting them would
     // demote admins to 'member' and reset their joined_at.
-    const candidateIds = profileIds.filter((id: string) => id !== user.id);
+    if (profileIds.length > 50 || profileIds.some((id: unknown) => typeof id !== 'string' || !UUID_RE.test(id))) {
+      return NextResponse.json({ error: 'Invalid participant id' }, { status: 400 });
+    }
+    const candidateIds = [...new Set<string>(profileIds)].filter(id => id !== user.id);
     const { data: activeRows } = await supabase
       .from('conversation_participants')
       .select('profile_id')
@@ -75,6 +78,26 @@ export async function POST(
 
     if (newParticipants.length === 0) {
       return NextResponse.json({ success: true, added: 0 });
+    }
+
+    // The same gates as creating a group (blocks, each person's messaging
+    // setting, a supervised adder's setting, first contact with a supervised
+    // child), plus blocks against a supervised child already in the group.
+    // Before Dec 2026 this door checked nothing.
+    const { data: memberRows } = await supabase
+      .from('conversation_participants')
+      .select('profile_id')
+      .eq('conversation_id', conversationId)
+      .is('left_at', null);
+    const { checkGroupMembers } = await import('@/lib/messages/group-gates-server');
+    const refusal = await checkGroupMembers(
+      supabase,
+      user.id,
+      newParticipants.map(p => p.profile_id),
+      (memberRows || []).map(r => r.profile_id as string).filter(id => id !== user.id)
+    );
+    if (refusal) {
+      return NextResponse.json({ error: refusal.error }, { status: refusal.status });
     }
 
     const { error } = await supabase
