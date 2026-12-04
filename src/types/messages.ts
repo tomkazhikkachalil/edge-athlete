@@ -26,6 +26,8 @@ export interface ConversationParticipant {
   held_at?: string | null;
   /** Co-chat (326): on a guardian's row, the athlete they sit in the chat for. */
   seat_for?: string | null;
+  /** 328: a club-verified adult in a co-chat (the thread read only). */
+  club_verified?: boolean;
   profile: ParticipantProfile;
 }
 

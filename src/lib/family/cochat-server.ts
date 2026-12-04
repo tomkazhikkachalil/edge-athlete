@@ -153,6 +153,22 @@ export async function openCoChat(
     return { waiting: false, paused: false };
   }
 
+  // Club-verified adults (328): the guardians pre-approved coaches at the
+  // athlete's club, so the chat opens now with every guardian in it. Nobody
+  // is asked; the adult is told a parent is in the chat, as on any join.
+  {
+    const { coachPreApproved } = await import('./safety-server');
+    if (await coachPreApproved(admin, athleteId, adultId)) {
+      const { data: guardians } = await admin.from('profile_access').select('user_id').eq('profile_id', athleteId).eq('role', 'guardian');
+      let seated = false;
+      for (const g of guardians ?? []) {
+        const joined = await joinCoChat(admin, { conversationId, athleteId, guardianId: g.user_id as string });
+        seated = seated || joined.ok;
+      }
+      if (seated) return { waiting: false, paused: false };
+    }
+  }
+
   const recipientId = initiatorId === athleteId ? adultId : athleteId;
   const { data: rows } = await admin
     .from('conversation_participants')

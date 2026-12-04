@@ -144,7 +144,8 @@ export interface AgreementRow {
   id: string;
   profileId: string;
   requestedBy: string;
-  change: { rows?: Record<string, string>; preset?: string };
+  /** `unlock` (328): lift a Lock now instead of changing Controls. */
+  change: { rows?: Record<string, string>; preset?: string; unlock?: boolean };
   status: string;
   createdAt: string;
 }
@@ -183,7 +184,7 @@ export async function requestAgreement(
   const [actor, athlete] = await Promise.all([nameOf(admin, actorId), profileFirstName(admin, profileId)]);
   await notifyGuardians(admin, profileId, {
     type: 'control_agreement_request',
-    title: `${actor} wants to give ${athlete} more freedom. Agree?`,
+    title: change.unlock ? `${actor} wants to unlock ${athlete}'s account. Agree?` : `${actor} wants to give ${athlete} more freedom. Agree?`,
     actionUrl: '/app/guardian',
     actorId,
     metadata: { agreement_id: data.id, rows: loosened },
@@ -238,8 +239,9 @@ export async function decideAgreement(
     .select('id');
   if (!claimed?.length) return { ok: false, reason: 'gone' };
   if (agree) {
-    const { applyControls } = await import('./controls-server');
-    const result = await applyControls(admin, agreement.requestedBy, agreement.profileId, agreement.change as never);
+    const result = agreement.change.unlock
+      ? await (await import('./safety-server')).liftLock(admin, agreement.requestedBy, agreement.profileId)
+      : await (await import('./controls-server')).applyControls(admin, agreement.requestedBy, agreement.profileId, agreement.change as never);
     if (!result.ok) {
       await admin.from('control_agreements').update({ status: 'pending', decided_by: null, decided_at: null }).eq('id', agreement.id);
       return { ok: false, reason: 'failed' };
@@ -249,7 +251,9 @@ export async function decideAgreement(
   const [actor, athlete] = await Promise.all([nameOf(admin, actorId), profileFirstName(admin, agreement.profileId)]);
   await notifyUser(admin, agreement.requestedBy, {
     type: 'control_agreement_result',
-    title: agree ? `${actor} agreed. ${athlete}'s Controls are updated` : `${actor} said not yet to changing ${athlete}'s Controls`,
+    title: agreement.change.unlock
+      ? (agree ? `${actor} agreed. ${athlete}'s account is unlocked` : `${actor} said not yet to unlocking ${athlete}'s account`)
+      : agree ? `${actor} agreed. ${athlete}'s Controls are updated` : `${actor} said not yet to changing ${athlete}'s Controls`,
     actionUrl: `/app/guardian/athlete/${agreement.profileId}`,
     actorId,
     metadata: { profile_id: agreement.profileId, agreement_id: agreement.id, agreed: agree },

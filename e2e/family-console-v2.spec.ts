@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync } from 'fs';
 import { test, expect, type Page } from './helpers/test';
 import { captionField, composeFooter, postSlide, slidePost } from './helpers/composer';
+import { createQaOrg, deleteQaOrgs } from './helpers/org';
 import {
   adminClient, createQaChild, createQaUser, deleteQaUser, guardianFlagOn, loadEnv, mintStorageState, E2E_BASE_URL,
 } from './helpers/qa-user';
@@ -938,6 +939,240 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
     for (const p of [page, granPage, otherPage]) await p.close();
     for (const c of [ctx, otherCtx, granCtx, childCtx]) await c.close();
   } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});
+
+test('Family console v2, safety: quiet hours hold messages, pre-approved club coaches, Lock now and unlock @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(300_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const orgIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    const other = await createQaUser({ displayName: 'Alex Lee', firstName: 'Alex', lastName: 'Lee' });
+    const coach = await createQaUser({ displayName: 'Sam Daniels', firstName: 'Sam', lastName: 'Daniels' });
+    const friend = await createQaUser({ displayName: 'Pat Old', firstName: 'Pat', lastName: 'Old' });
+    const stranger = await createQaUser({ displayName: 'Nat New', firstName: 'Nat', lastName: 'New' });
+    userIds.push(parent.id, other.id, coach.id, friend.id, stranger.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).in('id', [parent.id, other.id]);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const open = async (user: typeof parent) => browser.newContext({ storageState: (await mintStorageState(user)) as never, viewport, baseURL: E2E_BASE_URL });
+    const ctx = await open(parent);
+    const api = ctx.request;
+    let res = await api.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: { method: 'typed_signature', evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') } },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    const child = childCtx.request;
+    res = await child.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const { error: grantError } = await admin.rpc('grant_guardian_access', { p_profile: maya, p_new_guardian: other.id, p_actor: parent.id });
+    expect(grantError).toBeNull();
+    const otherCtx = await open(other);
+    const coachCtx = await open(coach);
+    const friendCtx = await open(friend);
+    const strangerCtx = await open(stranger);
+    const safety = `/api/guardian/athletes/${maya}/safety`;
+    const bells = async (userId: string, type: string) =>
+      (await admin.from('notifications').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('type', type)).count ?? 0;
+    const queue = async (c: typeof ctx) => (await (await c.request.get('/api/guardian/queue')).json()).items as Array<{ kind: string; id: string; change?: { unlock?: boolean } }>;
+    const threadTexts = async (c: typeof child, id: string) =>
+      ((await (await c.get(`/api/messages/${id}`)).json()).messages as Array<{ content: string | null }>).map(m => m.content);
+    const unread = async (c: typeof child) => (await (await c.get('/api/messages/unread-count')).json()).count as number;
+    const profileNow = async () => (await admin.from('profiles').select('visibility, messaging_permission').eq('id', maya).single()).data!;
+
+    // Controls: posts are Maya's own, chats with adults at Heads up for now. The door is open.
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { posts: 'their_own', chats_adults: 'heads_up' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await admin.from('profiles').update({ messaging_permission: 'everyone' }).eq('id', maya);
+    await admin.from('approved_contacts').upsert(
+      { child_profile_id: maya, contact_profile_id: friend.id, status: 'approved', source: 'guardian_decision' },
+      { onConflict: 'child_profile_id,contact_profile_id' }
+    );
+    res = await friendCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const friendChat = (await res.json()).conversationId as string;
+
+    // An ordinary message arrives and counts, as always.
+    res = await friendCtx.request.post(`/api/messages/${friendChat}/messages`, { data: { type: 'text', content: `Day hello ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await unread(child)).toBe(1);
+    const listed = ((await (await child.get('/api/messages')).json()).conversations as Array<{ id: string; unread_count: number; last_message: { content: string } | null }>).find(c => c.id === friendChat);
+    expect(listed?.unread_count).toBe(1);
+    expect(listed?.last_message?.content).toBe(`Day hello ${n}`);
+
+    // ── Quiet hours: a window around now. Only a guardian sets it.
+    const hhmm = (d: Date) => `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+    const quiet = { start: hhmm(new Date(Date.now() - 3_600_000)), end: hhmm(new Date(Date.now() + 3_600_000)), tz: 'UTC' };
+    res = await friendCtx.request.patch(safety, { data: { quiet } });
+    expect(res.status()).toBe(403);
+    res = await api.patch(safety, { data: { quiet: { ...quiet, tz: 'Mars/Base' } } });
+    expect(res.status()).toBe(400);
+    res = await api.patch(safety, { data: { quiet } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await res.json()).quiet).toEqual(quiet);
+    expect((await (await child.get('/api/profile/controls')).json()).quiet).toEqual(quiet);
+
+    // A message to Maya waits: the sender sees it, Maya does not, nothing counts, no bell.
+    const bellsBefore = await bells(maya, 'new_message');
+    const unreadBefore = await unread(child);
+    res = await friendCtx.request.post(`/api/messages/${friendChat}/messages`, { data: { type: 'text', content: `Late hello ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const held = (await admin.from('messages').select('quiet_for, deliver_after').eq('conversation_id', friendChat).eq('content', `Late hello ${n}`).single()).data!;
+    expect(held.quiet_for).toBe(maya);
+    expect(Date.parse(held.deliver_after as string)).toBeGreaterThan(Date.now());
+    expect(await threadTexts(friendCtx.request, friendChat)).toContain(`Late hello ${n}`);
+    expect(await threadTexts(child, friendChat)).not.toContain(`Late hello ${n}`);
+    expect(await unread(child)).toBe(unreadBefore);
+    expect(await bells(maya, 'new_message')).toBe(bellsBefore);
+    // Maya can still write, and her message is never held.
+    res = await child.post(`/api/messages/${friendChat}/messages`, { data: { type: 'text', content: `Night reply ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await admin.from('messages').select('quiet_for').eq('conversation_id', friendChat).eq('content', `Night reply ${n}`).single()).data?.quiet_for).toBeNull();
+    // Her guardian always gets through.
+    res = await api.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const parentChat = (await res.json()).conversationId as string;
+    res = await api.post(`/api/messages/${parentChat}/messages`, { data: { type: 'text', content: `Goodnight ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await admin.from('messages').select('quiet_for').eq('conversation_id', parentChat).eq('content', `Goodnight ${n}`).single()).data?.quiet_for).toBeNull();
+    expect(await threadTexts(child, parentChat)).toContain(`Goodnight ${n}`);
+    expect(await unread(child)).toBe(unreadBefore + 1);
+    // Quiet hours off: what waited is there.
+    res = await api.patch(safety, { data: { quiet: null } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await threadTexts(child, friendChat)).toContain(`Late hello ${n}`);
+    // The guardian's message counted at once; the one that waited counts now.
+    expect(await unread(child)).toBe(unreadBefore + 2);
+
+    // ── Club verified adults: the coach is staff at a club Maya is on the roster of.
+    const club = await createQaOrg(admin, 'club', { name: `QA Safety Club ${n}`, sport_key: 'ice_hockey', owner_profile_id: stranger.id });
+    orgIds.push(club.id);
+    const { error: seedError } = await admin.from('memberships').insert([
+      { org_id: club.id, profile_id: maya, kind: 'roster', role: 'member', status: 'active' },
+      { org_id: club.id, profile_id: coach.id, kind: 'staff', role: 'staff', status: 'active' },
+    ]);
+    expect(seedError).toBeNull();
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { chats_adults: 'together' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await admin.from('profiles').update({ messaging_permission: 'everyone' }).eq('id', maya);
+    // The guardian is told about the new coach, on the family home.
+    const page = await ctx.newPage();
+    await page.goto('/app/guardian');
+    const coachCard = page.locator('[data-family-need="club_coach"]');
+    await expect(coachCard).toContainText('Sam Daniels joined');
+    await noOverflow(page, 'coach card');
+    await shot(page, '13-club-coach');
+    await coachCard.getByRole('button', { name: 'Pre-approve' }).click();
+    await expect(coachCard).toHaveCount(0);
+    expect((await (await api.get(safety)).json()).clubVerified).toBe('pre_approved');
+    expect((await queue(ctx)).map(i => i.kind)).not.toContain('club_coach');
+    // The coach's chat opens at once, with both guardians in it. A stranger's still waits.
+    res = await coachCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const coachOpen = await res.json();
+    expect(coachOpen.waiting).toBe(false);
+    const coachChat = coachOpen.conversationId as string;
+    const seats = (await admin.from('conversation_participants').select('profile_id, seat_for, held_at').eq('conversation_id', coachChat)).data ?? [];
+    expect(seats.filter(r => r.seat_for === maya).map(r => r.profile_id).sort()).toEqual([parent.id, other.id].sort());
+    expect(seats.find(r => r.profile_id === maya)?.held_at).toBeNull();
+    res = await coachCtx.request.post(`/api/messages/${coachChat}/messages`, { data: { type: 'text', content: `Practice at five ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await threadTexts(child, coachChat)).toContain(`Practice at five ${n}`);
+    res = await strangerCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await res.json()).waiting).toBe(true);
+    // In the thread the coach reads as "Coach".
+    await page.goto(`/messages/${coachChat}`);
+    await expect(page.locator('[data-bubble-role]').first()).toContainText('Coach');
+    await shot(page, '13-coach-chat');
+
+    // ── Lock now: hold the dial.
+    const before = await profileNow();
+    await admin.from('follows').insert({ follower_id: friend.id, following_id: maya, status: 'accepted' });
+    const canView = async () => (await (await friendCtx.request.get(`/api/privacy/check?profileId=${maya}`)).json()).canView as boolean;
+    expect(await canView()).toBe(true);
+    await page.goto(`/app/guardian/athlete/${maya}?tab=controls`);
+    const lock = page.locator('[data-family-lock]');
+    await expect(lock).toHaveAttribute('data-family-lock', 'open');
+    await expect(page.locator('[data-family-safety="ready"]')).toBeVisible();
+    await noOverflow(page, 'controls with safety');
+    await shot(page, '14-lock-open');
+    const dial = page.locator('[data-family-lock-dial]');
+    // A short press does nothing.
+    await dial.dispatchEvent('pointerdown');
+    await page.waitForTimeout(400);
+    await dial.dispatchEvent('pointerup');
+    await page.waitForTimeout(300);
+    await expect(lock).toHaveAttribute('data-family-lock', 'open');
+    await dial.dispatchEvent('pointerdown');
+    await expect(lock).toHaveAttribute('data-family-lock', 'locked', { timeout: 10_000 });
+    await dial.dispatchEvent('pointerup');
+    await noOverflow(page, 'locked');
+    await shot(page, '14-locked');
+    expect(await profileNow()).toEqual({ visibility: 'private', messaging_permission: 'nobody' });
+    expect(await bells(other.id, 'safety_alert')).toBe(1);
+    // Hidden from a fan; the guardian still sees it. Posts wait. Nothing starts. No messages. Controls wait.
+    expect(await canView()).toBe(false);
+    expect((await (await api.get(`/api/privacy/check?profileId=${maya}`)).json()).canView).toBe(true);
+    res = await child.post('/api/posts', { data: { caption: `Locked post ${n}`, visibility: 'private' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await admin.from('posts').select('status').eq('profile_id', maya).eq('caption', `Locked post ${n}`).single()).data?.status).toBe('pending_approval');
+    res = await child.post('/api/group-posts', { data: {} });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).code).toBe('account_locked');
+    res = await child.post(`/api/messages/${coachChat}/messages`, { data: { type: 'text', content: 'hi' } });
+    expect(res.status()).toBe(403);
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { comments: 'together' } } });
+    expect(res.status()).toBe(409);
+    expect((await (await child.get('/api/profile/controls')).json()).locked).toBe(true);
+
+    // ── Unlock follows "both must agree": it waits for the other guardian.
+    res = await api.patch(`/api/guardian/athletes/${maya}/managers`, { data: { loosenNeedsBoth: true } });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(safety, { data: { action: 'unlock' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const asked = await res.json();
+    expect(asked.waiting).toBe(true);
+    expect(asked.locked).not.toBeNull();
+    const ask = (await queue(otherCtx)).find(i => i.kind === 'control_agreement');
+    expect(ask?.change?.unlock).toBe(true);
+    expect((await queue(ctx)).some(i => i.kind === 'control_agreement')).toBe(false);
+    res = await api.post(`/api/guardian/control-agreements/${ask!.id}`, { data: { decision: 'agree' } });
+    expect(res.status()).toBe(403);
+    res = await otherCtx.request.post(`/api/guardian/control-agreements/${ask!.id}`, { data: { decision: 'agree' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await (await api.get(safety)).json()).locked).toBeNull();
+    expect(await profileNow()).toEqual(before);
+    expect(await canView()).toBe(true);
+
+    // ── Without the switch: the other guardian locks, a tap unlocks.
+    res = await api.patch(`/api/guardian/athletes/${maya}/managers`, { data: { loosenNeedsBoth: false } });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await otherCtx.request.post(safety, { data: { action: 'lock' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await page.reload();
+    await expect(lock).toHaveAttribute('data-family-lock', 'locked');
+    await expect(lock).toContainText('Alex locked Maya');
+    await dial.click();
+    await expect(lock).toHaveAttribute('data-family-lock', 'open');
+    expect(await profileNow()).toEqual(before);
+    // Recent has the record.
+    const recent = ((await (await api.get(`/api/guardian/athletes/${maya}/managers`)).json()).recent as Array<{ line: string }>).map(r => r.line);
+    expect(recent).toEqual(expect.arrayContaining(['Jordan locked Maya\'s account', 'Alex locked Maya\'s account', 'Jordan unlocked Maya\'s account', 'Jordan asked to unlock the account']));
+
+    await page.close();
+    for (const c of [ctx, otherCtx, coachCtx, friendCtx, strangerCtx, childCtx]) await c.close();
+  } finally {
+    await deleteQaOrgs(admin, orgIds).catch(() => {});
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }
 });

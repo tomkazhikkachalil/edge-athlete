@@ -60,6 +60,7 @@ export function needsSummary(items: QueueItem[]): string {
       case 'control_ask':
       case 'cochat_request':
       case 'control_agreement':
+      case 'club_coach':
         requests += 1;
         break;
       case 'consent_gap':

@@ -110,6 +110,11 @@ export async function PATCH(
     if (!preset && Object.keys(rows).length === 0) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
+    // Lock now (328): a lock holds the settings it will put back. Controls
+    // wait until the account is unlocked.
+    if (await (await import('@/lib/family/safety-server')).isLocked(getSupabaseAdmin(), profileId)) {
+      return NextResponse.json({ error: 'This account is locked. Unlock it to change Controls.', code: 'account_locked' }, { status: 409, headers: NO_STORE });
+    }
 
     const { applyControls, readControlsState } = await import('@/lib/family/controls-server');
     // Co-managers (327): with "both must agree" on and a second guardian,

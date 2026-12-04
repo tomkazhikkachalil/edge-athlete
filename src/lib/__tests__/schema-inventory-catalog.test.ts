@@ -429,7 +429,7 @@ describe('the real chain', () => {
     expect(chain.functions.get('bump_site_hit(uuid,date,text,text)')!.bodyMd5).toMatch(/^[0-9a-f]{32}$/);
     // The two real overloads.
     expect(chain.functions.get('get_conversation_list(uuid)')!.state).toBe('dropped'); // 127's pg_proc loop
-    expect(chain.functions.get('get_conversation_list(uuid,integer,timestamp with time zone)')).toMatchObject({ state: 'created', file: '326_family_cochat.sql' }); // 131's body + the co-chat fields
+    expect(chain.functions.get('get_conversation_list(uuid,integer,timestamp with time zone)')).toMatchObject({ state: 'created', file: '328_family_safety.sql' }); // 131's body + the co-chat fields (326) + the quiet-hours filter (328)
     expect(chain.functions.get('search_people(text,uuid[],boolean,integer,boolean,uuid)')!.state).toBe('dropped'); // 108 drops the 7-arg
     expect(chain.functions.get('search_people(text,uuid[],boolean,integer,boolean,uuid,text,text,double precision,double precision,double precision)')).toMatchObject({ state: 'created', file: '238_departed_profiles.sql' }); // 108's body, re-declared by 238 with the departed filter
     // 193 copied split_full_name verbatim from pg_get_functiondef: comments are body.

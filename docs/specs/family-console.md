@@ -155,6 +155,34 @@ The gate for these is `mayAct` / `requireProfileRoleOrAbility` (`src/lib/family/
 - The weekly summary itself is email, which is parked (email deferred until public).
 - "Recent" starts at 327: earlier actions are not back-filled.
 
+## Phase 6a: Lock now, club-verified adults, quiet hours (migration 328)
+
+Tom's decisions, Dec 4 2026: Phase 6 is three parts (6a safety, 6b schedule and live, 6c extras); quiet hours hold INCOMING messages only, the athlete can still write. Mine, stated to him: a guardian's own message is never held; a lock is stricter than every Control.
+
+Rules: `src/lib/family/safety.ts` (pure). One writer: `safety-server.ts`. Route: `GET / PATCH / POST /api/guardian/athletes/[id]/safety` (read: any seat; write: a guardian, `manage_privacy`; redesign builds only). Screen: `SafetyPanel` on the athlete page's Controls tab (the dial above Controls, the two settings below).
+
+**Lock now.** A row in `athlete_locks` = locked. Locking keeps `profiles.visibility` and `messaging_permission` in the row's `snapshot`, then sets `private` and `nobody`. While the row exists:
+- `canViewProfile` answers no to everyone but the athlete and their managers (it reads the lock only in a redesign build);
+- `supervisedPostDecision` holds every new post for a guardian;
+- the athlete's sends are refused (the existing `nobody` kill-switch) and nobody new can write to them;
+- `POST /api/group-posts` and `POST /api/videos` answer 403 `account_locked` (no round, no shared post, no broadcast starts);
+- a Controls save answers 409 `account_locked` (the lock holds what it will put back);
+- the other guardians get a `safety_alert`; the athlete's own Controls screen says the account is locked.
+Hold the dial two seconds to lock; a tap unlocks and puts the snapshot back. Either guardian locks. **Unlock follows "both must agree"** (327): with the switch on and two guardians it becomes a `control_agreements` row with `change: { unlock: true }`, answered by the other guardian from Needs you. A second lock keeps the first lock's snapshot.
+
+**Club-verified adults.** `isClubVerified`: the adult holds a live staff seat (`kind = staff` or role owner / manager / admin / staff, `status = active`, not expired) at an org where the athlete has a roster row (`active` or `placed`). Derived on read, never stored. `athlete_family_settings.club_verified` is `ask` (default) or `pre_approved`. Pre-approved changes ONE thing: when a club-verified adult's chat with the athlete would wait for a guardian (`openCoChat`), every guardian is seated at once and the chat opens. A guardian is still in the chat. It applies only where co-chat applies (Chats with adults at Together). In a co-chat the thread read marks the adult `club_verified` and the bubble says "Coach". A staff member who joined in the last 30 days makes a `club_coach` Needs you card (guardians only): Pre-approve / Ask each time saves the setting for every club-verified adult and records `coach_noted`, so that coach is not asked about again.
+
+**Quiet hours.** `athlete_family_settings.quiet_start / quiet_end / quiet_tz` (the guardian's device zone at save; a window may cross midnight). A message sent to a managed athlete inside the window, in their one-to-one chat or their co-chat, is stored with `messages.quiet_for` = the athlete and `deliver_after` = the window's end. Until then the athlete does not have it: the messages read policy (so realtime too), `get_conversation_list`, `get_unread_message_count` and the thread read all skip it; no bell is written for them. Everyone else in the chat sees it at once. A guardian's message is never held; the athlete's own sending is never held. Turning quiet hours off delivers what waits. The athlete's Controls screen says "Quiet hours start at 9 pm".
+
+**Known edges.**
+- A lock closes the profile and everything read through `canViewProfile`; posts ALREADY in a fan's feed are not pulled from that feed while locked.
+- Helpers are not told about a lock (a `safety_alert` goes to guardians only) and cannot lock.
+- One open agreement per athlete (327): an unlock request replaces a waiting Controls request and the other way round.
+- Quiet hours do not hold messages in ordinary group chats, and "school hours" as a second window is not built.
+- A held message appears at its sent time in the thread; nothing rings at delivery, the unread count simply appears.
+- Setting pre-approved or turning quiet hours off does not wait for the other guardian, even with "both must agree" on.
+- No `NEXT_PUBLIC` flag gates the gates: they read the rows. Only the screens and the writers need the redesign build.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.

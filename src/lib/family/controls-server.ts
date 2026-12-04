@@ -210,6 +210,9 @@ export async function supervisedPostDecision(
   admin: Admin,
   profileId: string
 ): Promise<{ hold: boolean; headsUp: boolean }> {
+  // Lock now (328): while the account is locked every new post waits for a guardian.
+  const { isLocked } = await import('./safety-server');
+  if (await isLocked(admin, profileId)) return { hold: true, headsUp: false };
   const controls = await readControls(admin, profileId);
   if (controls.posts === 'together') return { hold: true, headsUp: false };
   let consentApproved = false;

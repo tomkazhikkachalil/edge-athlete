@@ -53,6 +53,8 @@ export interface CoChatMember {
   profile_id: string;
   seat_for?: string | null;
   held_at?: string | null;
+  /** 328: staff at a club whose roster the athlete is on. */
+  club_verified?: boolean;
   profile?: { first_name?: string | null; full_name?: string | null } | null;
 }
 
@@ -114,7 +116,7 @@ export function coChatBanner(chat: CoChatState, members: CoChatMember[], viewerI
 /** The small word after a sender's name on a bubble. */
 export function bubbleRole(member: CoChatMember | undefined, opts: { isCoach?: boolean } = {}): string | null {
   if (member?.seat_for) return 'Guardian';
-  return opts.isCoach ? 'Coach' : null;
+  return opts.isCoach || member?.club_verified ? 'Coach' : null;
 }
 
 export const COCHAT_PLACEHOLDER = 'Message the group';

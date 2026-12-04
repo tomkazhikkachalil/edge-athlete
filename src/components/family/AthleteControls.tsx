@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { clockWord, quietLine, type QuietHours } from '@/lib/family/safety';
 import { useAuth } from '@/lib/auth';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { useToast } from '@/components/Toast';
@@ -25,6 +26,9 @@ import { CARD, Eyebrow, Lamp } from './ui';
  */
 
 interface Payload {
+  /** 328 */
+  quiet?: QuietHours | null;
+  locked?: boolean;
   managed: boolean;
   controls?: Controls;
   preset?: ControlPreset | null;
@@ -91,6 +95,18 @@ export default function AthleteControls() {
           {data.updatedAt ? ` · updated ${new Date(data.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}
         </p>
       </div>
+      {data.locked && (
+        <div className={`${CARD} !border-danger-border px-4 py-3`} data-family-athlete-locked="">
+          <p className="text-sm font-bold text-primary">Your account is locked</p>
+          <p className="text-xs text-muted">Your profile is hidden, and messages and posting are paused until a guardian unlocks it.</p>
+        </div>
+      )}
+      {data.quiet && (
+        <div className={`${CARD} px-4 py-3`} data-family-athlete-quiet="">
+          <p className="text-sm font-bold text-primary">{quietLine(data.quiet, true)}</p>
+          <p className="text-xs text-muted">New messages wait until {clockWord(data.quiet.end)}. Messages from your guardians always arrive.</p>
+        </div>
+      )}
       <Legend own="Your own" />
       {CONTROL_ROWS.map(row => {
         const level = controls[row];

@@ -210,10 +210,32 @@ export async function POST(
       }
     }
 
+    // Quiet hours (328): a message to a managed athlete in their quiet hours
+    // waits for them (their one-to-one chats and their co-chats; an ordinary
+    // group is not held). Everyone else in the chat sees it at once; their
+    // own guardian's message is never held.
+    let quietFor: string | null = null;
+    let deliverAfter: string | null = null;
+    {
+      const first = others[0] ?? null;
+      const target = conversationType === 'direct'
+        ? (first && one(first.profile)?.supervision_state === 'supervised' ? first.profile_id : null)
+        : (conversation?.cochat_for && conversation.cochat_for !== user.id ? conversation.cochat_for : null);
+      if (target) {
+        const { quietHoldFor } = await import('@/lib/family/safety-server');
+        const until = await quietHoldFor(supabase, target, user.id);
+        if (until) {
+          quietFor = target;
+          deliverAfter = until.toISOString();
+        }
+      }
+    }
+
     // Insert message
     const { data: message, error: msgError } = await supabase
       .from('messages')
       .insert({
+        ...(quietFor ? { quiet_for: quietFor, deliver_after: deliverAfter } : {}),
         conversation_id: conversationId,
         sender_id: user.id,
         type,
@@ -258,7 +280,7 @@ export async function POST(
     // the rows from the one pass above. Held children (131) are excluded —
     // their bell rings on approval, via the conversation simply appearing
     // with its unread count.
-    const recipients = others.filter(m => m.is_muted === false && !m.held_at);
+    const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor);
 
     if (recipients.length > 0) {
       const senderName = senderProfile?.full_name ||

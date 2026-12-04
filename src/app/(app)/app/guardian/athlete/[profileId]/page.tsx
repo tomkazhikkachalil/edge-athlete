@@ -15,6 +15,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
 import ControlsPanel from '@/components/family/ControlsPanel';
+import SafetyPanel from '@/components/family/SafetyPanel';
 import ManagersPanel from '@/components/family/ManagersPanel';
 import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
 import { ageInYears } from '@/lib/family/controls';
@@ -848,6 +849,13 @@ export default function GuardianAthletePage() {
                 {/* Family console Controls (Phase 2): how involved the guardian is. */}
                 {v2 && show('controls') && (
                   <>
+                    <SafetyPanel
+                      athleteId={athlete.id}
+                      firstName={athlete.first_name || 'them'}
+                      part="lock"
+                      canEdit
+                      onProfileChanged={patch => setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a))}
+                    />
                     <ControlsPanel
                       athleteId={athlete.id}
                       firstName={athlete.first_name || 'them'}
@@ -858,6 +866,7 @@ export default function GuardianAthletePage() {
                       messagingPermission={athlete.messaging_permission}
                       onSafetyChanged={patch => setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a))}
                     />
+                    <SafetyPanel athleteId={athlete.id} firstName={athlete.first_name || 'them'} part="rows" canEdit />
                     <TabHeading>Everyone else</TabHeading>
                   </>
                 )}

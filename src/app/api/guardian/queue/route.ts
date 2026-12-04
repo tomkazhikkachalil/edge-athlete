@@ -262,7 +262,9 @@ export async function GET(request: NextRequest) {
       // Co-chat (326): chats waiting for a guardian to join (never throws).
       await (await import('@/lib/family/cochat-server')).readCoChatRequests(admin, ids),
       // Co-managers (327): a loosening waiting for the OTHER guardian.
-      (await (await import('@/lib/family/managers-server')).readPendingAgreements(admin, ids)).filter(a => a.requestedBy !== user.id)
+      (await (await import('@/lib/family/managers-server')).readPendingAgreements(admin, ids)).filter(a => a.requestedBy !== user.id),
+      // Club-verified adults (328): new staff at an athlete's club (never throws).
+      await (await import('@/lib/family/safety-server')).readNewCoaches(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id))
     );
     const { seesQueueKind } = await import('@/lib/family/managers');
     const supervisedIds = new Set(roster.filter(p => p.supervision_state === 'supervised').map(p => p.id));

@@ -159,7 +159,8 @@ export type ActivityKind =
   | 'invite_accepted' | 'invite_declined'
   | 'controls_changed'
   | 'agreement_asked' | 'agreement_agreed' | 'agreement_declined'
-  | 'manager_added' | 'manager_removed' | 'abilities_changed' | 'decide_switch';
+  | 'manager_added' | 'manager_removed' | 'abilities_changed' | 'decide_switch'
+  | 'locked' | 'unlocked' | 'quiet_changed' | 'club_verified_changed' | 'coach_noted';
 
 /** One line of Recent: "[Name] approved a post". `athlete` is their first name. */
 export function activityLine(kind: string, actor: string, athlete: string, detail: Record<string, unknown> = {}): string {
@@ -180,7 +181,12 @@ export function activityLine(kind: string, actor: string, athlete: string, detai
     case 'invite_accepted': return `${actor} accepted an invite`;
     case 'invite_declined': return `${actor} declined an invite`;
     case 'controls_changed': return `${actor} changed Controls`;
-    case 'agreement_asked': return `${actor} asked to loosen Controls`;
+    case 'agreement_asked': return Array.isArray(detail.rows) && detail.rows.includes('unlock') ? `${actor} asked to unlock the account` : `${actor} asked to loosen Controls`;
+    case 'locked': return `${actor} locked ${athlete}'s account`;
+    case 'unlocked': return `${actor} unlocked ${athlete}'s account`;
+    case 'quiet_changed': return detail.off ? `${actor} turned off quiet hours` : `${actor} set quiet hours`;
+    case 'club_verified_changed': return detail.setting === 'pre_approved' ? `${actor} pre-approved club coaches` : `${actor} set club coaches to ask each time`;
+    case 'coach_noted': return detail.setting === 'pre_approved' ? `${actor} pre-approved ${who}` : `${actor} chose ask each time for ${who}`;
     case 'agreement_agreed': return `${actor} agreed to loosen Controls`;
     case 'agreement_declined': return `${actor} said not yet to loosening Controls`;
     case 'manager_added': return `${who} joined as a manager`;

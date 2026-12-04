@@ -193,8 +193,21 @@ export type QueueItem =
       athlete: QueueAthlete;
       createdAt: string;
       requestedByName: string;
-      /** The applyControls input being asked for. */
-      change: { rows?: Record<string, string>; preset?: string };
+      /** The applyControls input being asked for, or `unlock` (328). */
+      change: { rows?: Record<string, string>; preset?: string; unlock?: boolean };
+    }
+  | {
+      /** Club-verified adults (328): staff who joined a club the athlete is
+       *  on the roster of. Pre-approve / Ask each time via
+       *  PATCH /api/guardian/athletes/<id>/safety. Guardians only. */
+      kind: 'club_coach';
+      /** `<athlete id>:<coach id>`. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      coach: { id: string; name: string; avatarUrl: string | null };
+      orgName: string;
+      setting: 'ask' | 'pre_approved';
     }
   | {
       /** Co-chat (326): a chat the athlete may only have with a guardian in
@@ -452,7 +465,8 @@ export function buildQueueItems(
   photoConsentAsks: QueuePhotoConsentRow[] = [],
   controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
   coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = [],
-  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string }; createdAt: string }> = []
+  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }; createdAt: string }> = [],
+  newCoaches: Array<{ athleteId: string; coachId: string; coachName: string; coachAvatarUrl: string | null; orgName: string; setting: 'ask' | 'pre_approved'; joinedAt: string }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -762,5 +776,16 @@ export function buildQueueItems(
     agreementItems.push({ kind: 'control_agreement', id: a.id, athlete: toQueueAthlete(athlete), createdAt: a.createdAt, requestedByName: a.requestedByName, change: a.change });
   }
 
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // New club coaches (328).
+  const coachItems: QueueItem[] = [];
+  for (const c of newCoaches) {
+    const athlete = athletesById.get(c.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    coachItems.push({
+      kind: 'club_coach', id: `${c.athleteId}:${c.coachId}`, athlete: toQueueAthlete(athlete), createdAt: c.joinedAt,
+      coach: { id: c.coachId, name: c.coachName, avatarUrl: c.coachAvatarUrl }, orgName: c.orgName, setting: c.setting,
+    });
+  }
+
+  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

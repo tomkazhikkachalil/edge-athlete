@@ -35,6 +35,9 @@ export async function GET(request: NextRequest) {
       const p = (Array.isArray(raw) ? raw[0] : raw) as { first_name: string | null; display_name: string | null; full_name: string | null } | null;
       return { id: r.user_id as string, firstName: p?.first_name || p?.display_name || p?.full_name || 'Your guardian' };
     });
+    // Phase 6a (328): what the athlete is told about quiet hours and a lock.
+    const { readFamilySafety, readLock } = await import('@/lib/family/safety-server');
+    const [safety, lock] = await Promise.all([readFamilySafety(admin, user.id), readLock(admin, user.id)]);
     const setBy = guardians.find(g => g.id === state.updatedBy) ?? guardians[0] ?? null;
     return NextResponse.json({
       managed: true,
@@ -44,6 +47,8 @@ export async function GET(request: NextRequest) {
       setByFirstName: setBy?.firstName ?? 'Your guardian',
       guardianFirstNames: guardians.map(g => g.firstName),
       asked: asks.map(a => a.row),
+      quiet: safety.quiet,
+      locked: !!lock,
     }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;

@@ -72,7 +72,8 @@ function inviteWhen(event: Extract<QueueItem, { kind: 'calendar_invite' }>['even
  * queue) but is honoured anyway.
  */
 /** "Posts to Heads up, Comments to Heads up", or the Quick set's name. */
-function agreementDetail(change: { rows?: Record<string, string>; preset?: string }): string {
+function agreementDetail(change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }): string {
+  if (change.unlock) return 'The settings go back to how they were before the lock. Nothing changes until you agree.';
   if (change.preset) return `Quick set: ${change.preset.charAt(0).toUpperCase()}${change.preset.slice(1)}. Nothing changes until you agree.`;
   const parts = Object.entries(change.rows ?? {})
     .filter(([row, level]) => isControlRow(row) && isControlLevel(level))
@@ -240,7 +241,9 @@ export default function NeedsYouList({
               : item.kind === 'roster_invite'
               ? `${item.org.name} invited ${name} to its roster`
               : item.kind === 'control_agreement'
-              ? `${item.requestedByName} wants to give ${name} more freedom`
+              ? item.change.unlock ? `${item.requestedByName} wants to unlock ${name}'s account` : `${item.requestedByName} wants to give ${name} more freedom`
+              : item.kind === 'club_coach'
+              ? `${item.coach.name} joined ${item.orgName} as staff`
               : item.kind === 'cochat_request'
               ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).title
               : item.kind === 'control_ask'
@@ -259,6 +262,8 @@ export default function NeedsYouList({
               ? `You or ${name} can accept or decline.`
               : item.kind === 'control_agreement'
               ? agreementDetail(item.change)
+              : item.kind === 'club_coach'
+              ? `Pre-approve: chats with ${name}'s club coaches open with you already in them. Ask each time: you are asked to join first.`
               : item.kind === 'cochat_request'
               ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).detail
               : item.kind === 'control_ask'
