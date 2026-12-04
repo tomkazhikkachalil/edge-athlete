@@ -183,3 +183,20 @@ describe('contact_request queue splice', () => {
     });
   });
 });
+
+describe('first contact and the Family console Controls level (323)', () => {
+  const unknown = { childIsSender: false, senderIsGuardianOfChild: false, contactStatus: null, followEitherDirection: false } as const;
+
+  it('nothing said about the level = hold, as before', () => {
+    expect(decideFirstContact(unknown)).toBe('hold');
+    expect(decideFirstContact({ ...unknown, holdNewContacts: true })).toBe('hold');
+  });
+
+  it('a level that needs no OK lets an undecided contact through, recording nothing', () => {
+    expect(decideFirstContact({ ...unknown, holdNewContacts: false })).toBe('allow');
+  });
+
+  it("a guardian's denial holds at every level", () => {
+    expect(decideFirstContact({ ...unknown, contactStatus: 'denied', holdNewContacts: false })).toBe('hold');
+  });
+});

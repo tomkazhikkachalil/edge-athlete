@@ -210,7 +210,13 @@ export async function POST(request: NextRequest) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const selfRole = await getProfileRole(user.id, user.id);
       if (selfRole === 'supervised') {
-        body.__forcePendingApproval = true;
+        // Family console Controls (323): the Posts level decides. Nothing
+        // saved = Together = held, exactly as before; a level only loosens
+        // this when a guardian chose it AND consent is approved.
+        const { supervisedPostDecision } = await import('@/lib/family/controls-server');
+        const decision = await supervisedPostDecision(getSupabaseAdmin(), user.id);
+        if (decision.hold) body.__forcePendingApproval = true;
+        else if (decision.headsUp) body.__postHeadsUp = true;
       }
     }
 
@@ -534,6 +540,18 @@ export async function POST(request: NextRequest) {
         type: 'post_pending_approval',
         title: `${childName} shared a post that needs your review`,
         actionUrl: '/app/guardian/approvals',
+        actorId: userId,
+        metadata: { post_id: post.id },
+      });
+    }
+    // Controls, Posts at Heads up: it published; the guardians are told.
+    if (body.__postHeadsUp && post?.id) {
+      const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
+      const childName = await profileFirstName(supabase, userId);
+      await notifyGuardians(supabase, userId, {
+        type: 'post_heads_up',
+        title: `${childName} shared a post`,
+        actionUrl: `/athlete/${userId}`,
         actorId: userId,
         metadata: { post_id: post.id },
       });

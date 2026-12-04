@@ -77,8 +77,12 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'calendar_alert',
       'club_update',
       'comment_approval_result',
+      // Family console Controls (mig 323).
+      'comment_heads_up',
       'comment_pending_approval',
       'consent_result',
+      'control_ask',
+      'control_ask_result',
       'event_cancelled',
       'event_invite',
       'event_response',
@@ -86,6 +90,7 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       // Support & Reporting, Spec 2 (mig 223): the reported user's notice.
       'moderation_notice',
       'post_approval_result',
+      'post_heads_up',
       'post_pending_approval',
       'safety_alert',
       'system_announcement',

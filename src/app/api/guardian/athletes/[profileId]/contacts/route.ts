@@ -79,7 +79,7 @@ export async function GET(
       convIds.length > 0
         ? admin
             .from('conversation_participants')
-            .select('conversation_id, profile_id, profiles:profile_id (id, first_name, last_name, full_name, handle, avatar_url)')
+            .select('conversation_id, profile_id, profiles:profile_id (id, first_name, last_name, full_name, handle, avatar_url, user_type, dob)')
             .in('conversation_id', convIds)
             .neq('profile_id', profileId)
         : Promise.resolve({ data: [], error: null }),
@@ -121,7 +121,7 @@ export async function GET(
     // One row per contact person (a contact with several severed threads
     // still appears once — earliest first-contact, summed volume).
     const byContact = new Map<string, {
-      profile: { id: string; first_name: string | null; last_name: string | null; full_name: string | null; handle: string | null; avatar_url: string | null };
+      profile: { id: string; first_name: string | null; last_name: string | null; full_name: string | null; handle: string | null; avatar_url: string | null; user_type?: string | null; dob?: string | null };
       firstContactAt: string | null;
       messageCount: number;
       held: boolean;
@@ -131,6 +131,7 @@ export async function GET(
       const profile = (Array.isArray(raw) ? raw[0] : raw) as {
         id: string; first_name: string | null; last_name: string | null;
         full_name: string | null; handle: string | null; avatar_url: string | null;
+        user_type?: string | null; dob?: string | null;
       } | null;
       if (!profile) continue;
       const existing = byContact.get(profile.id) ?? {
@@ -149,9 +150,17 @@ export async function GET(
     }
     // Ledger-only contacts (approved via follow, no thread yet) are
     // deliberately absent — the roster is about conversations that exist.
+    // Family console Controls (323): at Chats with kids = Their own, a kid
+    // the athlete talks to is not listed — unless something still stands on
+    // that contact (held, denied, blocked), which the guardian keeps seeing.
+    const { readControls } = await import('@/lib/family/controls-server');
+    const { isKidAccount, listsContact } = await import('@/lib/family/controls');
+    const controls = await readControls(admin, profileId);
+    const today = new Date();
     const contacts = [...byContact.values()].map(entry => {
       const ledger = ledgerByContact.get(entry.profile.id);
       return {
+        kid: isKidAccount(entry.profile.user_type ?? null, entry.profile.dob ?? null, today),
         profileId: entry.profile.id,
         firstName: entry.profile.first_name,
         lastName: entry.profile.last_name,
@@ -167,7 +176,9 @@ export async function GET(
         }),
         source: ledger?.source ?? null,
       };
-    });
+    })
+      .filter(c => c.state !== 'approved' || listsContact(controls, c.kid))
+      .map(c => { const contact: Partial<typeof c> = { ...c }; delete contact.kid; return contact; });
     contacts.sort((a, b) => (b.firstContactAt ?? '').localeCompare(a.firstContactAt ?? ''));
 
     return NextResponse.json({ contacts });

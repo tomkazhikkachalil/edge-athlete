@@ -110,6 +110,16 @@ export async function runNotificationDigest(supabase: SupabaseClient, appUrl: st
           await advanceWatermark();
           return 0;
         }
+        // Family console Controls (323): at Notifications = Their own the
+        // athlete's digest is not copied to the guardians.
+        {
+          const { readControls } = await import('./family/controls-server');
+          const { guardianGetsChildDigest } = await import('./family/controls');
+          if (!guardianGetsChildDigest((await readControls(supabase, pref.user_id)).notifications)) {
+            await advanceWatermark();
+            return 0;
+          }
+        }
         const { data: guardianRows } = await supabase
           .from('profile_access')
           .select('profiles!profile_access_user_id_fkey(email)')

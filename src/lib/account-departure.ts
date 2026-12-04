@@ -199,6 +199,9 @@ export const PROFILE_FK_POLICY: Readonly<Record<string, 'survives' | 'goes' | 'e
   'profile_claim_requests.profile_id': 'goes',
   'profile_claim_requests.requester_profile_id': 'goes',
   'unclaimed_page_private.profile_id': 'goes',
+  // Family console Controls (323): a guardian's levels for the athlete and the athlete's asks leave with the athlete.
+  'athlete_controls.profile_id': 'goes',
+  'control_asks.profile_id': 'goes',
   // Sport profile (311): what the athlete hid on their own page leaves with them.
   'profile_film_hidden.profile_id': 'goes',
   'profile_access.profile_id': 'engine',

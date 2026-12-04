@@ -57,6 +57,12 @@ export const NOTIFICATION_TYPE_META = {
   post_approval_result: { tab: 'system', icon: 'user-shield' },
   comment_pending_approval: { tab: 'system', icon: 'hourglass-half' },
   comment_approval_result: { tab: 'system', icon: 'user-shield' },
+  // Family console Controls (323): a heads-up for a post or comment that
+  // published without review; the athlete's Ask and the guardian's answer.
+  post_heads_up: { tab: 'system', icon: 'user-shield' },
+  comment_heads_up: { tab: 'system', icon: 'user-shield' },
+  control_ask: { tab: 'system', icon: 'user-shield' },
+  control_ask_result: { tab: 'system', icon: 'user-shield' },
   transfer_update: { tab: 'system', icon: 'right-left' },
   consent_result: { tab: 'system', icon: 'user-shield' },
   athlete_added: { tab: 'system', icon: 'child-reaching' },

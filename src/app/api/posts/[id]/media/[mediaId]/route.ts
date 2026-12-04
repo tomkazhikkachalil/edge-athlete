@@ -101,22 +101,33 @@ export async function PATCH(
     ) {
       const { getProfileRole } = await import('@/lib/auth-server');
       if ((await getProfileRole(user.id, user.id)) === 'supervised') {
-        const { error: statusError } = await admin
-          .from('posts')
-          .update({ status: 'pending_approval' })
-          .eq('id', post.id);
-        if (!statusError) {
-          statusChanged = true;
+        // Family console Controls (323): the Posts level decides, as it does
+        // for a new post (nothing saved = held, as before).
+        const { supervisedPostDecision } = await import('@/lib/family/controls-server');
+        const decision = await supervisedPostDecision(admin, user.id);
+        const { error: statusError } = decision.hold
+          ? await admin.from('posts').update({ status: 'pending_approval' }).eq('id', post.id)
+          : { error: null };
+        if (!statusError && (decision.hold || decision.headsUp)) {
+          statusChanged = decision.hold;
           try {
             const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
             const childName = await profileFirstName(admin, user.id);
-            await notifyGuardians(admin, user.id, {
-              type: 'post_pending_approval',
-              title: `${childName} changed a post's media — it needs your review again`,
-              actionUrl: '/app/guardian/approvals',
-              actorId: user.id,
-              metadata: { post_id: post.id },
-            });
+            await notifyGuardians(admin, user.id, decision.hold
+              ? {
+                  type: 'post_pending_approval',
+                  title: `${childName} changed a post's media — it needs your review again`,
+                  actionUrl: '/app/guardian/approvals',
+                  actorId: user.id,
+                  metadata: { post_id: post.id },
+                }
+              : {
+                  type: 'post_heads_up',
+                  title: `${childName} changed a post's media`,
+                  actionUrl: `/athlete/${user.id}`,
+                  actorId: user.id,
+                  metadata: { post_id: post.id },
+                });
           } catch (e) {
             reportRouteError('[POST MEDIA] guardian notify failed:', e);
           }

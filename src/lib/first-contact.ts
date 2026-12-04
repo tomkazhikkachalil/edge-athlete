@@ -21,6 +21,9 @@ export function decideFirstContact(input: {
   senderIsGuardianOfChild: boolean;
   contactStatus: 'approved' | 'denied' | null;
   followEitherDirection: boolean;
+  /** Family console Controls (323): false when the guardian's level for this
+   *  kind of contact (kid / adult) is not Together. Absent = hold, as before. */
+  holdNewContacts?: boolean;
 }): FirstContactAction {
   if (input.contactStatus === 'approved') return 'allow';
   if (input.senderIsGuardianOfChild) return 'allow_record_guardian';
@@ -35,6 +38,10 @@ export function decideFirstContact(input: {
     // INBOUND holds; only the ledger write is skipped.
     return input.contactStatus === 'denied' ? 'allow' : 'allow_record_child_initiated';
   }
+  // A guardian's denial always holds. A contact nobody has decided on is
+  // held unless the guardian's Controls say new contacts of this kind need
+  // no OK (nothing is recorded: the ledger keeps meaning "someone approved").
+  if (input.holdNewContacts === false && input.contactStatus !== 'denied') return 'allow';
   return 'hold';
 }
 
@@ -100,12 +107,18 @@ export async function applyFirstContactGate(
       .limit(1),
   ]);
 
-  const action = decideFirstContact({
+  const facts = {
     childIsSender: senderId === childId,
     senderIsGuardianOfChild: roleResult === 'guardian',
     contactStatus: (ledger?.status as 'approved' | 'denied' | undefined) ?? null,
     followEitherDirection: (followRows ?? []).length > 0,
-  });
+  };
+  let action = decideFirstContact(facts);
+  if (action === 'hold' && facts.contactStatus !== 'denied') {
+    // Only now (a hold is about to happen) read the guardian's level for
+    // this kind of contact. A failed read keeps the hold.
+    action = decideFirstContact({ ...facts, holdNewContacts: await holdsContactFor(admin, childId, contactId) });
+  }
 
   const source = RECORD_SOURCE[action];
   if (source) {
@@ -124,6 +137,25 @@ export async function applyFirstContactGate(
   }
 
   return action === 'hold' ? { hold: true, childId } : { hold: false };
+}
+
+/** Does the child's Controls level for this contact (kid or adult) hold a new one? */
+async function holdsContactFor(admin: SupabaseClient, childId: string, contactId: string): Promise<boolean> {
+  try {
+    const [{ readControls }, { chatRowFor, holdsNewContact, isKidAccount }] = await Promise.all([
+      import('./family/controls-server'),
+      import('./family/controls'),
+    ]);
+    const [controls, { data: contact }] = await Promise.all([
+      readControls(admin, childId),
+      admin.from('profiles').select('user_type, dob').eq('id', contactId).maybeSingle(),
+    ]);
+    const kid = isKidAccount(contact?.user_type ?? null, (contact?.dob as string | null) ?? null, new Date());
+    return holdsNewContact(controls[chatRowFor(kid)]);
+  } catch (e) {
+    console.error('[first-contact] controls read failed, holding:', e);
+    return true;
+  }
 }
 
 /** Bell the guardians about a new held contact — refs only, never content. */

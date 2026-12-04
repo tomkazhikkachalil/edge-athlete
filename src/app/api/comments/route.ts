@@ -331,6 +331,8 @@ export async function POST(request: NextRequest) {
     // Unconditional (Wave 1 inversion): the held pipeline is a safety
     // behavior, not a feature surface — no flag can disable it.
     let commentStatus: 'published' | 'pending_approval' = 'published';
+    // Family console Controls (323): Comments at Heads up tells the guardians.
+    let commentHeadsUp = false;
     if (!gate.actingAs) {
       const { getProfileRole } = await import('@/lib/auth-server');
       const selfRole = await getProfileRole(user.id, user.id);
@@ -342,6 +344,11 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
         const { resolveCommentStatus } = await import('@/lib/supervised-gates');
         commentStatus = resolveCommentStatus(selfRole, modRow?.comment_moderation);
+        if (commentStatus === 'published') {
+          const { readControls } = await import('@/lib/family/controls-server');
+          const { sendsHeadsUp } = await import('@/lib/family/controls');
+          commentHeadsUp = sendsHeadsUp((await readControls(getSupabaseAdmin(), user.id, modRow?.comment_moderation ?? null)).comments);
+        }
       }
     }
 
@@ -459,6 +466,17 @@ export async function POST(request: NextRequest) {
         { comment, commentsCount: trueCount, mentionProfiles: [], held: true },
         { status: 201 }
       );
+    }
+    if (commentHeadsUp) {
+      const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
+      const childName = await profileFirstName(admin, authorId);
+      await notifyGuardians(admin, authorId, {
+        type: 'comment_heads_up',
+        title: `${childName} wrote a comment`,
+        actionUrl: `/athlete/${authorId}`,
+        actorId: authorId,
+        metadata: { comment_id: comment.id, post_id: postId },
+      });
     }
 
     // Mention notifications — best-effort, and only to people who can see
