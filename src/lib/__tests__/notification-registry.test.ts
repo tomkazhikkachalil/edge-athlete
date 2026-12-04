@@ -72,12 +72,12 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
     expect(bucket('system')).toEqual([
       'achievement',
       'athlete_added',
-      // Authority (mig 240): Edge Athlete support changed who runs a club, league or event.
       'authority_notice',
       'calendar_alert',
       'club_update',
+      'cochat_request',
+      'cochat_result',
       'comment_approval_result',
-      // Family console Controls (mig 323).
       'comment_heads_up',
       'comment_pending_approval',
       'consent_result',
@@ -89,7 +89,6 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'event_invite',
       'event_response',
       'event_update',
-      // Support & Reporting, Spec 2 (mig 223): the reported user's notice.
       'moderation_notice',
       'post_approval_result',
       'post_heads_up',

@@ -65,6 +65,8 @@ export const NOTIFICATION_TYPE_META = {
   control_ask_result: { tab: 'system', icon: 'user-shield' },
   copost_request: { tab: 'system', icon: 'user-shield' },
   copost_result: { tab: 'system', icon: 'user-shield' },
+  cochat_request: { tab: 'system', icon: 'user-shield' },
+  cochat_result: { tab: 'system', icon: 'user-shield' },
   transfer_update: { tab: 'system', icon: 'right-left' },
   consent_result: { tab: 'system', icon: 'user-shield' },
   athlete_added: { tab: 'system', icon: 'child-reaching' },

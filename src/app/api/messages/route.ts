@@ -191,6 +191,58 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      // Co-chat (Family console, Phase 4; 326) — also AFTER the tier and
+      // block gates. With "Chats with adults" at Together, an adult and a
+      // managed athlete only talk in a chat a guardian sits in, whoever
+      // starts it. It replaces the first-contact hold for this pair.
+      const { oneToOneCoChat, findCoChat, openCoChat } = await import('@/lib/family/cochat-server');
+      const coChat = await oneToOneCoChat(supabase, user.id, participantId);
+      if (coChat.cochat) {
+        const { athleteId, adultId } = coChat;
+        let coChatId = await findCoChat(supabase, athleteId, adultId);
+        let isNew = false;
+        if (!coChatId) {
+          // Their old private thread, if there is one, becomes the co-chat.
+          const { data: mine } = await supabase
+            .from('conversation_participants')
+            .select('conversation_id, conversation:conversations!inner (id, type)')
+            .eq('profile_id', user.id)
+            .eq('conversation.type', 'direct');
+          const mineIds = (mine ?? []).map(c => c.conversation_id);
+          const { data: shared } = mineIds.length
+            ? await supabase.from('conversation_participants').select('conversation_id').in('conversation_id', mineIds).eq('profile_id', participantId).limit(1).maybeSingle()
+            : { data: null };
+          coChatId = (shared?.conversation_id as string | undefined) ?? null;
+        }
+        if (!coChatId) {
+          const { data: made, error: madeError } = await supabase
+            .from('conversations')
+            .insert({ type: 'group', created_by: user.id, cochat_for: athleteId })
+            .select('id')
+            .single();
+          if (madeError || !made) {
+            reportRouteError('POST /api/messages create co-chat error:', madeError);
+            return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+          }
+          const { error: seatsError } = await supabase.from('conversation_participants').insert([
+            { conversation_id: made.id, profile_id: user.id, role: 'admin' },
+            { conversation_id: made.id, profile_id: participantId, role: 'member' },
+          ]);
+          if (seatsError) {
+            reportRouteError('POST /api/messages add co-chat participants error:', seatsError);
+            await supabase.from('conversations').delete().eq('id', made.id);
+            return NextResponse.json({ error: 'Failed to create conversation' }, { status: 500 });
+          }
+          coChatId = made.id as string;
+          isNew = true;
+        }
+        const state = await openCoChat(supabase, { conversationId: coChatId, athleteId, adultId, initiatorId: user.id, isNew });
+        return NextResponse.json(
+          { conversationId: coChatId, existing: !isNew, cochat: true, waiting: state.waiting, paused: state.paused },
+          { status: isNew ? 201 : 200 }
+        );
+      }
+
       // First-contact hold (Wave 3, mig 131) — runs AFTER the tier and block
       // gates: an unknown account reaching a supervised child gets a held
       // conversation the child can't see until a guardian approves.
@@ -350,6 +402,11 @@ export async function POST(request: NextRequest) {
         await supabase.from('conversations').delete().eq('id', conv.id);
         return NextResponse.json({ error: 'Failed to create group' }, { status: 500 });
       }
+
+      // Co-chat (326): a managed athlete whose guardian must be in the room
+      // first does not see the group until one joins. Best-effort.
+      const { holdAthletesInGroup } = await import('@/lib/family/cochat-server');
+      await holdAthletesInGroup(supabase, conv.id, user.id);
 
       return NextResponse.json({ conversationId: conv.id, existing: false }, { status: 201 });
     }

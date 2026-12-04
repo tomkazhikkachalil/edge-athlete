@@ -1,5 +1,6 @@
 'use client';
 
+import { coChatHeader } from '@/lib/family/cochat';
 import LazyImage from '@/components/LazyImage';
 import { formatDisplayName, getInitials } from '@/lib/formatters';
 import type { Conversation } from '@/types/messages';
@@ -45,7 +46,7 @@ export function getLastMessagePreview(conversation: Conversation, currentUserId:
 
 function getConversationAvatar(conversation: Conversation, currentUserId: string) {
   if (conversation.type === 'group') {
-    return { url: conversation.avatar_url, name: conversation.name || 'Group' };
+    return { url: conversation.avatar_url, name: coChatHeader(conversation, conversation.participants ?? [], currentUserId)?.title ?? (conversation.name || 'Group') };
   }
   const other = conversation.participants.find(p => p.profile_id !== currentUserId);
   if (!other?.profile) return { url: null, name: 'Unknown' };
@@ -54,7 +55,7 @@ function getConversationAvatar(conversation: Conversation, currentUserId: string
 }
 
 function getConversationName(conversation: Conversation, currentUserId: string): string {
-  if (conversation.type === 'group') return conversation.name || 'Group Chat';
+  if (conversation.type === 'group') return coChatHeader(conversation, conversation.participants ?? [], currentUserId)?.title ?? (conversation.name || 'Group Chat');
   const other = conversation.participants.find(p => p.profile_id !== currentUserId);
   if (!other?.profile) return 'Unknown';
   return formatDisplayName(other.profile.first_name, null, other.profile.last_name, other.profile.full_name);

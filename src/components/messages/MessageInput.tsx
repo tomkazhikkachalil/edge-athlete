@@ -62,6 +62,8 @@ interface Props {
    *  keyboard opens at once on Android and desktop; iOS raises it only
    *  inside a tap, so there the caret lands and one tap opens it. */
   autoFocus?: boolean;
+  /** Co-chat (326): "Message the group". */
+  placeholder?: string;
 }
 
 const MESSAGE_EDITOR_CONFIG: EditorConfig = {
@@ -73,7 +75,7 @@ const MESSAGE_EDITOR_CONFIG: EditorConfig = {
 
 const MAX_FILE_SIZE = MAX_UPLOAD_BYTES;
 
-export default function MessageInput({ conversationId, currentUserId, onSend, disabled = false, replyingTo, onCancelReply, initialText, onTextChange, participants, autoFocus = false }: Props) {
+export default function MessageInput({ conversationId, currentUserId, onSend, disabled = false, replyingTo, onCancelReply, initialText, onTextChange, participants, autoFocus = false, placeholder }: Props) {
   const [text, setText] = useState(initialText ?? '');
   // iMessage-style leading cluster. One-way latch: typing collapses it,
   // emptying the field does NOT re-expand (see composer-layout for why).
@@ -613,7 +615,7 @@ export default function MessageInput({ conversationId, currentUserId, onSend, di
             value={text}
             onChange={handleTextChange}
             onKeyDown={handleKeyDown}
-            placeholder={replyingTo ? 'Reply…' : 'Message…'}
+            placeholder={replyingTo ? 'Reply…' : placeholder ?? 'Message…'}
             rows={1}
             // Never disabled for a send in flight: a disabled field blurs,
             // and on a phone that closes the keyboard — reopened on the next

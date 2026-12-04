@@ -249,7 +249,9 @@ export async function GET(request: NextRequest) {
       rosterOffers,
       photoConsentAsks,
       // Family console Controls (323): open asks (never throws; none = []).
-      await (await import('@/lib/family/controls-server')).readPendingAsks(admin, ids)
+      await (await import('@/lib/family/controls-server')).readPendingAsks(admin, ids),
+      // Co-chat (326): chats waiting for a guardian to join (never throws).
+      await (await import('@/lib/family/cochat-server')).readCoChatRequests(admin, ids)
     );
     return NextResponse.json({ items });
   } catch (error) {

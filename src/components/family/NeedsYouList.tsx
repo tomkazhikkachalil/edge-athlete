@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { requestLine } from '@/lib/family/cochat';
 import { GUARDIAN_LINE, LEVEL_LABEL, ROW_LABEL, isControlLevel, isControlRow } from '@/lib/family/controls';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { isOptimizableImageSrc } from '@/lib/media/image-src';
 import ConfirmModal from '@/components/ConfirmModal';
@@ -91,6 +93,7 @@ export default function NeedsYouList({
   const byId = new Map(athletes.map(a => [a.id, a]));
   const first = (item: QueueItem) => byId.get(item.athlete.id)?.firstName || item.athlete.name;
 
+  const router = useRouter();
   const run = async (id: string, work: () => Promise<void>) => {
     setActing(id);
     onError('');
@@ -227,6 +230,8 @@ export default function NeedsYouList({
               ? `${name} was invited: ${item.event.title}`
               : item.kind === 'roster_invite'
               ? `${item.org.name} invited ${name} to its roster`
+              : item.kind === 'cochat_request'
+              ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).title
               : item.kind === 'control_ask'
               ? `${name} asked for more freedom: ${isControlRow(item.row) ? ROW_LABEL[item.row] : item.row}`
               : `Allow ${item.org.name} to publish photos of ${name}?`;
@@ -241,6 +246,8 @@ export default function NeedsYouList({
               ? inviteWhen(item.event)
               : item.kind === 'roster_invite'
               ? `You or ${name} can accept or decline.`
+              : item.kind === 'cochat_request'
+              ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).detail
               : item.kind === 'control_ask'
               ? isControlRow(item.row) && isControlLevel(item.requestedLevel)
                 ? `Allow moves it to ${LEVEL_LABEL[item.requestedLevel]}: ${GUARDIAN_LINE[item.row][item.requestedLevel].toLowerCase()}.`
@@ -272,7 +279,16 @@ export default function NeedsYouList({
                     <button type="button" disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, false))} className={BTN_GHOST}>
                       {no}
                     </button>
-                    <button type="button" disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, true))} className={BTN_PRIMARY}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        const done = await run(item.id, () => decideYesNo(item, true));
+                        // Co-chat: joining takes you into the chat.
+                        if (done && item.kind === 'cochat_request') router.push(`/messages/${item.id}`);
+                      }}
+                      className={BTN_PRIMARY}
+                    >
                       {yes}
                     </button>
                   </>

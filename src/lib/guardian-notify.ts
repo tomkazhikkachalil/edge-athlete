@@ -75,7 +75,9 @@ export type GuardianNotificationType =
   | 'control_ask'
   | 'control_ask_result'
   | 'copost_request'
-  | 'copost_result';
+  | 'copost_result'
+  | 'cochat_request'
+  | 'cochat_result';
 
 export interface GuardianNotification {
   type: GuardianNotificationType;

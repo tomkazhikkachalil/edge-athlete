@@ -185,6 +185,18 @@ export type QueueItem =
       requestedLevel: string;
     }
   | {
+      /** Co-chat (326): a chat the athlete may only have with a guardian in
+       *  it is waiting for one to join. Join / Decline via
+       *  POST /api/guardian/athletes/<athlete>/cochats/<id>. `title` is the
+       *  adult's name, or the group's. */
+      kind: 'cochat_request';
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      group: boolean;
+      title: string;
+    }
+  | {
       /** Co-posting (324): a guardian's post for the athlete is waiting for
        *  the ATHLETE's OK. Not the guardian's move: shown so nothing
        *  vanishes, never counted. The guardian can cancel it (DELETE). */
@@ -426,7 +438,8 @@ export function buildQueueItems(
   riskRows: QueueRiskRow[] = [],
   rosterOffers: QueueRosterOfferRow[] = [],
   photoConsentAsks: QueuePhotoConsentRow[] = [],
-  controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = []
+  controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
+  coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -713,5 +726,20 @@ export function buildQueueItems(
     });
   }
 
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Co-chat requests (326): with the contact requests they replace.
+  const coChatItems: QueueItem[] = [];
+  for (const req of coChatRequests) {
+    const athlete = athletesById.get(req.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    coChatItems.push({
+      kind: 'cochat_request',
+      id: req.conversationId,
+      athlete: toQueueAthlete(athlete),
+      createdAt: req.createdAt,
+      group: req.group,
+      title: req.title,
+    });
+  }
+
+  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

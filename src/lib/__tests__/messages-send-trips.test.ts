@@ -14,7 +14,7 @@ const route = fs.readFileSync(path.join(process.cwd(), 'src/app/api/messages/[co
 describe('POST /api/messages/[id]/messages: one pass over the rows every rule reads', () => {
   it('the sender profile and the members (with conversation + profile embedded) are read together, once', () => {
     expect(route).toMatch(/const \[\{ data: senderProfile \}, \{ data: memberRows \}\] = await Promise\.all\(\[/);
-    expect(route).toContain("conversation:conversations!inner (type, name, frozen_at), profile:profiles (id, handle, supervision_state, messaging_permission)");
+    expect(route).toContain("conversation:conversations!inner (type, name, frozen_at, cochat_for, paused_at, closed_at), profile:profiles (id, handle, supervision_state, messaging_permission)");
     expect(route).toContain(".select('supervision_state, messaging_permission, first_name, last_name, full_name')");
     expect(route.match(/\.from\('profiles'\)/g)?.length).toBe(1);
     expect(route.match(/\.from\('conversation_participants'\)/g)?.length).toBe(1);

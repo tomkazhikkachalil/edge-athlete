@@ -32,8 +32,8 @@ export async function POST(
     // keep their order and their answers; only the reads moved up.
     const GUARDIAN_BLOCK_COPY = "Your guardian's messaging setting doesn't allow this conversation.";
     type MemberProfile = { id: string; handle: string | null; supervision_state: string | null; messaging_permission: string | null };
-    type Conversation = { type: string; name: string | null; frozen_at: string | null };
-    type MemberRow = { profile_id: string; is_muted: boolean | null; held_at: string | null; conversation: Conversation | Conversation[] | null; profile: MemberProfile | MemberProfile[] | null };
+    type Conversation = { type: string; name: string | null; frozen_at: string | null; cochat_for: string | null; paused_at: string | null; closed_at: string | null };
+    type MemberRow = { profile_id: string; is_muted: boolean | null; held_at: string | null; seat_for: string | null; conversation: Conversation | Conversation[] | null; profile: MemberProfile | MemberProfile[] | null };
     const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
     const [{ data: senderProfile }, { data: memberRows }] = await Promise.all([
       supabase
@@ -43,7 +43,7 @@ export async function POST(
         .maybeSingle(),
       supabase
         .from('conversation_participants')
-        .select('profile_id, is_muted, held_at, conversation:conversations!inner (type, name, frozen_at), profile:profiles (id, handle, supervision_state, messaging_permission)')
+        .select('profile_id, is_muted, held_at, seat_for, conversation:conversations!inner (type, name, frozen_at, cochat_for, paused_at, closed_at), profile:profiles (id, handle, supervision_state, messaging_permission)')
         .eq('conversation_id', conversationId)
         .is('left_at', null),
     ]);
@@ -69,6 +69,19 @@ export async function POST(
     // moderation module's rule — `frozen_at` set — read off the embed).
     if (conversation?.frozen_at) {
       return NextResponse.json({ error: 'This conversation is paused while a report is reviewed.', code: 'conversation_frozen' }, { status: 403 });
+    }
+
+    // Co-chat (326): closed for good at the handover, or paused until a
+    // guardian joins. Reading stays open.
+    {
+      const { sendRefusal } = await import('@/lib/family/cochat');
+      // A co-chat with no guardian in it and nobody waiting on one (a
+      // guardian's account went away) is paused whatever the column says.
+      const noSeat = !!conversation?.cochat_for && !members.some(m => m.seat_for) && !members.some(m => m.held_at);
+      const refusal = sendRefusal(noSeat ? { ...conversation, paused_at: conversation?.paused_at ?? 'no-seat' } : conversation ?? {});
+      if (refusal) {
+        return NextResponse.json({ error: refusal.error, code: refusal.code }, { status: 403 });
+      }
     }
 
     // Round I + Wave 3: EVERY direct send touching a supervised profile is
@@ -122,6 +135,20 @@ export async function POST(
             if (perm === 'mutual_fans' && !(iFollow && followsMe)) {
               return NextResponse.json({ error: 'This user only accepts messages from mutual fans' }, { status: 403 });
             }
+          }
+          // Co-chat (326): this pair may only talk with a guardian in the
+          // room (the level was set to Together after the thread began, or a
+          // follow ended). The thread becomes a paused co-chat, the
+          // guardians are asked to join, and this message is not sent.
+          {
+            const { oneToOneCoChat, openCoChat } = await import('@/lib/family/cochat-server');
+            const coChat = await oneToOneCoChat(supabase, user.id, otherId);
+            if (coChat.cochat) {
+              await openCoChat(supabase, { conversationId, athleteId: coChat.athleteId, adultId: coChat.adultId, initiatorId: user.id, isNew: false });
+              return NextResponse.json({ error: 'This chat is paused until a parent joins.', code: 'cochat_paused' }, { status: 403 });
+            }
+          }
+          if (otherSupervised) {
             // First-contact hold (mig 131): an unknown sender's message still
             // inserts — it DELIVERS on approval — but the child's row is held
             // and the guardians belled (once, on the transition).

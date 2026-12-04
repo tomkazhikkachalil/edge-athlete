@@ -181,6 +181,19 @@ export async function applyControls(
 
   const state = await readControlsState(admin, profileId);
   if (!state) return { ok: false, reason: 'update_failed' };
+
+  // Co-chat (326): "Chats with adults" is now a saved Together, and it was
+  // not before: the athlete's existing chats with adults follow it (paused
+  // until a guardian joins). Best-effort: the send route applies the same
+  // rule to any chat this misses.
+  if (next.chats_adults === 'together' && (!before.saved || before.controls.chats_adults !== 'together')) {
+    try {
+      const { sweepForTogether } = await import('./cochat-server');
+      await sweepForTogether(admin, profileId, actorId);
+    } catch (e) {
+      console.error('[controls] co-chat sweep failed:', e);
+    }
+  }
   return { ok: true, state, visibilityHeld };
 }
 

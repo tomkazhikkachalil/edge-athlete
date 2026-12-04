@@ -5,7 +5,7 @@
 import type { QueueItem } from '@/lib/guardian-queue';
 
 type Kind<K extends QueueItem['kind']> = Extract<QueueItem, { kind: K }>;
-export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request' | 'control_ask'>;
+export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request' | 'control_ask' | 'cochat_request'>;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -22,12 +22,17 @@ export function isYesNo(item: QueueItem): item is YesNoItem {
     item.kind === 'roster_invite' ||
     item.kind === 'photo_consent' ||
     item.kind === 'contact_request' ||
-    item.kind === 'control_ask'
+    item.kind === 'control_ask' ||
+    item.kind === 'cochat_request'
   );
 }
 
 export function decideYesNo(item: YesNoItem, yes: boolean): Promise<void> {
   switch (item.kind) {
+    case 'cochat_request':
+      return send(`/api/guardian/athletes/${item.athlete.id}/cochats/${item.id}`, {
+        method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ decision: yes ? 'join' : 'decline' }),
+      }, yes ? 'Could not join the chat' : 'Could not record the decision');
     case 'control_ask':
       return send(`/api/guardian/control-asks/${item.id}`, {
         method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ decision: yes ? 'allow' : 'not_yet' }),
@@ -65,6 +70,7 @@ export function yesNoLabels(item: YesNoItem): [yes: string, no: string] {
   if (item.kind === 'contact_request') return ['Approve', 'Deny'];
   if (item.kind === 'photo_consent') return ['Allow', 'Don’t allow'];
   if (item.kind === 'control_ask') return ['Allow', 'Not yet'];
+  if (item.kind === 'cochat_request') return ['Join the chat', 'Decline'];
   if (item.kind === 'follow_request') return ['Allow', 'Decline'];
   return ['Accept', 'Decline'];
 }

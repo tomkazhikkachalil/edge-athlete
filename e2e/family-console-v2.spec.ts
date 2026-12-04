@@ -545,3 +545,208 @@ test('Family console v2, co-posting: Post with the athlete, the athlete OKs or d
     for (const id of userIds) await deleteQaUser(id).catch(() => {});
   }
 });
+
+test('Family console v2, co-chat: an adult and the athlete only chat with a guardian in it; groups, leaving, the follow rule, the handover close @mobile', async ({ browser }, testInfo) => {
+  test.skip(!familyV2On(), 'NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 is off in this build');
+  test.setTimeout(300_000);
+  const admin = adminClient();
+  const n = Date.now().toString(36).slice(-5);
+  const userIds: string[] = [];
+  const viewport = testInfo.project.use.viewport ?? { width: 390, height: 844 };
+  const conv = async (id: string) =>
+    (await admin.from('conversations').select('type, cochat_for, paused_at, closed_at').eq('id', id).single()).data;
+  const row = async (id: string, profileId: string) =>
+    (await admin.from('conversation_participants').select('held_at, left_at, seat_for').eq('conversation_id', id).eq('profile_id', profileId).maybeSingle()).data;
+
+  try {
+    const parent = await createQaUser({ displayName: 'Jordan Lee', firstName: 'Jordan', lastName: 'Lee' });
+    const coach = await createQaUser({ displayName: 'Sam Daniels', firstName: 'Sam', lastName: 'Daniels' });
+    const oldFriend = await createQaUser({ displayName: 'Pat Old', firstName: 'Pat', lastName: 'Old' });
+    const fan = await createQaUser({ displayName: 'Fay Fan', firstName: 'Fay', lastName: 'Fan' });
+    userIds.push(parent.id, coach.id, oldFriend.id, fan.id);
+    await admin.from('profiles').update({ user_type: 'parent' }).eq('id', parent.id);
+    const maya = await createQaChild(parent.id, { firstName: 'Maya', lastName: 'Lee', handle: `qamaya${n}`, ageYears: 14 });
+    const ctx = await browser.newContext({ storageState: (await mintStorageState(parent)) as never, viewport, baseURL: E2E_BASE_URL });
+    const api = ctx.request;
+    let res = await api.post(`/api/guardian/athletes/${maya}/consent`, {
+      multipart: { method: 'typed_signature', evidence: { name: 'signature.png', mimeType: 'image/png', buffer: readFileSync('e2e/fixtures/photo.png') } },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await api.post(`/api/guardian/athletes/${maya}/credentials`, { data: { mode: 'pin', secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const childCtx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
+    const child = childCtx.request;
+    res = await child.post('/api/auth/username-login', { data: { username: `qamaya${n}`, secret: '482915' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const open = async (user: typeof coach) => browser.newContext({ storageState: (await mintStorageState(user)) as never, viewport, baseURL: E2E_BASE_URL });
+    const coachCtx = await open(coach);
+    const oldCtx = await open(oldFriend);
+    const fanCtx = await open(fan);
+    // The messaging setting is its own dial (it decides who may write at all).
+    const openDoor = () => admin.from('profiles').update({ messaging_permission: 'everyone' }).eq('id', maya);
+    await openDoor();
+
+    // ── Before Controls are saved: an approved adult and Maya have an ordinary chat.
+    await admin.from('approved_contacts').upsert(
+      { child_profile_id: maya, contact_profile_id: oldFriend.id, status: 'approved', source: 'guardian_decision' },
+      { onConflict: 'child_profile_id,contact_profile_id' }
+    );
+    res = await oldCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const oldId = (await res.json()).conversationId as string;
+    res = await oldCtx.request.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: `Old hello ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(await conv(oldId)).toMatchObject({ type: 'direct', cochat_for: null });
+    // A fan Maya follows keeps a private chat (the follow rule).
+    await admin.from('follows').insert({ follower_id: maya, following_id: fan.id, status: 'accepted' });
+    await admin.from('approved_contacts').upsert(
+      { child_profile_id: maya, contact_profile_id: fan.id, status: 'approved', source: 'guardian_decision' },
+      { onConflict: 'child_profile_id,contact_profile_id' }
+    );
+    res = await fanCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const fanId = (await res.json()).conversationId as string;
+
+    // ── The guardian saves Controls with Chats with adults at Together.
+    res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { chats_adults: 'together', posts: 'heads_up' } } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await openDoor();
+    // The old chat is now a paused co-chat; the followed fan's chat is untouched.
+    expect(await conv(oldId)).toMatchObject({ type: 'group', cochat_for: maya });
+    expect((await conv(oldId))?.paused_at).toBeTruthy();
+    expect(await conv(fanId)).toMatchObject({ type: 'direct', cochat_for: null, paused_at: null });
+    res = await oldCtx.request.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: 'still there?' } });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).code).toBe('cochat_paused');
+    res = await child.post(`/api/messages/${oldId}/messages`, { data: { type: 'text', content: 'hi' } });
+    expect(res.status()).toBe(403);
+    res = await fanCtx.request.post(`/api/messages/${fanId}/messages`, { data: { type: 'text', content: `Fan hello ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+
+    // ── A new adult writes first: Maya sees nothing, the guardian is asked.
+    res = await coachCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const made = await res.json();
+    expect(made).toMatchObject({ cochat: true, waiting: true });
+    const coachId = made.conversationId as string;
+    res = await coachCtx.request.post(`/api/messages/${coachId}/messages`, { data: { type: 'text', content: `Practice moved to 5 ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await child.get(`/api/messages/${coachId}`)).status()).toBe(404);
+    expect((await row(coachId, maya))?.held_at).toBeTruthy();
+    // No second thread on a retry.
+    res = await coachCtx.request.post('/api/messages', { data: { type: 'direct', participantId: maya } });
+    expect((await res.json()).conversationId).toBe(coachId);
+
+    // The coach's side says it is waiting.
+    const coachPage = await coachCtx.newPage();
+    coachPage.setDefaultTimeout(20_000);
+    await coachPage.goto(`/messages/${coachId}`);
+    await expect(coachPage.locator('[data-cochat-banner="wait"]')).toContainText('Waiting for a parent to join');
+    await shot(coachPage, '06-co-chat-waiting');
+
+    // ── The guardian's Needs you: two chats to join. Join the coach's.
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto('/app/guardian');
+    const home = page.locator('[data-family-home]');
+    await expect(home.locator('[data-family-need="cochat_request"]')).toHaveCount(2);
+    const card = home.locator('[data-family-need="cochat_request"]').filter({ hasText: 'Sam Daniels and Maya want to chat' });
+    await expect(card).toContainText('You see everything said in it');
+    await noOverflow(page, 'needs you with co-chat');
+    await shot(page, '06-co-chat-request');
+    await card.getByRole('button', { name: 'Join the chat' }).click();
+    await page.waitForURL(`**/messages/${coachId}`);
+    await expect(page.locator('[data-cochat-banner="ok"]')).toContainText('Adults only reach Maya with you in the chat');
+    await expect(page.locator('[data-cochat-subtitle]')).toHaveText('With Maya and you');
+    await expect(page.getByText(`Practice moved to 5 ${n}`)).toBeVisible();
+    await expect(page.getByPlaceholder('Message the group')).toBeVisible();
+    await noOverflow(page, 'co-chat thread');
+    await shot(page, '06-co-chat');
+    expect(await row(coachId, parent.id)).toMatchObject({ seat_for: maya, left_at: null });
+    expect((await row(coachId, maya))?.held_at).toBeNull();
+
+    // Maya sees it from the first message; everyone can write; the guardian is labelled.
+    res = await child.get(`/api/messages/${coachId}`);
+    expect(res.ok(), await res.text()).toBe(true);
+    expect(JSON.stringify(await res.json())).toContain(`Practice moved to 5 ${n}`);
+    res = await api.post(`/api/messages/${coachId}/messages`, { data: { type: 'text', content: `Thanks Sam ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await child.post(`/api/messages/${coachId}/messages`, { data: { type: 'text', content: `See you there ${n}` } });
+    expect(res.ok(), await res.text()).toBe(true);
+    await coachPage.reload();
+    await expect(coachPage.locator('[data-cochat-banner="ok"]')).toContainText('A parent is in this chat with Maya');
+    await expect(coachPage.locator('[data-bubble-role]').first()).toContainText('Guardian');
+    // Nobody is added to a co-chat, and the adult cannot remove the guardian.
+    res = await coachCtx.request.post(`/api/messages/${coachId}/participants`, { data: { profileIds: [fan.id] } });
+    expect(res.status()).toBe(403);
+    res = await coachCtx.request.delete(`/api/messages/${coachId}/participants/${parent.id}`);
+    expect(res.status()).toBe(403);
+
+    // ── The guardian leaves: paused, and asked again. Joining re-opens it.
+    res = await api.delete(`/api/messages/${coachId}/participants/${parent.id}`);
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await conv(coachId))?.paused_at).toBeTruthy();
+    res = await child.post(`/api/messages/${coachId}/messages`, { data: { type: 'text', content: 'anyone?' } });
+    expect((await res.json()).code).toBe('cochat_paused');
+    res = await api.post(`/api/guardian/athletes/${maya}/cochats/${coachId}`, { data: { decision: 'join' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await conv(coachId))?.paused_at).toBeNull();
+
+    // ── Maya writes first to a new adult: the same, the other way round.
+    const scout = await createQaUser({ displayName: 'Rae Scout', firstName: 'Rae', lastName: 'Scout' });
+    userIds.push(scout.id);
+    res = await child.post('/api/messages', { data: { type: 'direct', participantId: scout.id } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const scoutId = (await res.json()).conversationId as string;
+    expect(await conv(scoutId)).toMatchObject({ type: 'group', cochat_for: maya });
+    expect((await row(scoutId, scout.id))?.held_at).toBeTruthy();
+    // Decline: both leave, the contact is denied.
+    res = await api.post(`/api/guardian/athletes/${maya}/cochats/${scoutId}`, { data: { decision: 'decline' } });
+    expect(res.ok(), await res.text()).toBe(true);
+    expect((await row(scoutId, maya))?.left_at).toBeTruthy();
+    expect((await child.get(`/api/messages/${scoutId}`)).status()).toBe(404);
+    const { data: denied } = await admin.from('approved_contacts').select('status').eq('child_profile_id', maya).eq('contact_profile_id', scout.id).single();
+    expect(denied?.status).toBe('denied');
+
+    // ── A group with an adult in it: hidden from Maya until her guardian joins.
+    res = await coachCtx.request.post('/api/messages', { data: { type: 'group', name: `U14 Blue ${n}`, participantIds: [maya, fan.id] } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const groupId = (await res.json()).conversationId as string;
+    expect((await row(groupId, maya))?.held_at).toBeTruthy();
+    expect((await child.get(`/api/messages/${groupId}`)).status()).toBe(404);
+    await page.goto('/app/guardian');
+    const groupCard = home.locator('[data-family-need="cochat_request"]').filter({ hasText: 'Maya is in a group chat with an adult' });
+    await expect(groupCard).toContainText('You will see the whole group');
+    await groupCard.getByRole('button', { name: 'Join the chat' }).click();
+    await page.waitForURL(`**/messages/${groupId}`);
+    await expect(page.locator('[data-cochat-banner="ok"]')).toContainText('You see the whole group');
+    expect((await row(groupId, maya))?.held_at).toBeNull();
+    expect((await child.get(`/api/messages/${groupId}`)).ok()).toBe(true);
+    await coachPage.goto(`/messages/${groupId}`);
+    await expect(coachPage.locator('[data-cochat-banner="ok"]')).toHaveText('Parents are in this chat');
+    await shot(coachPage, '06-co-chat-group');
+
+    // ── The Controls screen says what a guardian sees.
+    await page.goto(`/app/guardian/athlete/${maya}`);
+    const panel = page.locator('[data-family-controls="ready"]');
+    await expect(panel.locator('[data-family-control-row="chats_adults"]')).toContainText('You are in every chat with an adult');
+    await expect(panel).toContainText('You only see chats you have joined. Chats between kids are never shown to you.');
+    await noOverflow(page, 'controls with co-chat');
+
+    // ── The handover's close: seats end, co-chats are read-only, nothing stays hidden.
+    const { endCoChatsAtHandover } = await import('../src/lib/family/cochat-server');
+    await endCoChatsAtHandover(admin, maya);
+    expect((await conv(coachId))?.closed_at).toBeTruthy();
+    expect((await row(coachId, parent.id))?.left_at).toBeTruthy();
+    res = await child.get(`/api/messages/${coachId}`);
+    expect(res.ok(), await res.text()).toBe(true);
+    res = await child.post(`/api/messages/${coachId}/messages`, { data: { type: 'text', content: 'hello?' } });
+    expect((await res.json()).code).toBe('cochat_closed');
+
+    await coachPage.close();
+    await page.close();
+    for (const c of [coachCtx, oldCtx, fanCtx, childCtx, ctx]) await c.close();
+  } finally {
+    for (const id of userIds) await deleteQaUser(id).catch(() => {});
+  }
+});

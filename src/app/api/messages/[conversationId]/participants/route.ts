@@ -43,12 +43,17 @@ export async function POST(
     // Verify it's a group conversation
     const { data: conv } = await supabase
       .from('conversations')
-      .select('type')
+      .select('type, cochat_for, closed_at')
       .eq('id', conversationId)
       .single();
 
     if (conv?.type !== 'group') {
       return NextResponse.json({ error: 'Cannot add participants to a direct message' }, { status: 400 });
+    }
+    // Co-chat (326): its members are the adult, the athlete and their
+    // guardians. A guardian joins from the Family console, nobody is added.
+    if (conv.cochat_for || conv.closed_at) {
+      return NextResponse.json({ error: 'People cannot be added to this chat.' }, { status: 403 });
     }
 
     // Skip profiles who are already ACTIVE members — upserting them would
@@ -108,6 +113,11 @@ export async function POST(
       reportRouteError('POST /api/messages/[id]/participants error:', error);
       return NextResponse.json({ error: 'Failed to add participants' }, { status: 500 });
     }
+
+    // Co-chat (326): a managed athlete whose guardian must be in the room
+    // first does not see the group until one joins. Best-effort.
+    const { holdAthletesInGroup } = await import('@/lib/family/cochat-server');
+    await holdAthletesInGroup(supabase, conversationId, user.id);
 
     return NextResponse.json({ success: true, added: newParticipants.length });
   } catch (error) {

@@ -86,6 +86,40 @@ Not in Phase 3, on purpose: a golf round made with the athlete posts straight aw
 
 At the handover nothing is rewritten: a co-post still waiting stays the athlete's to answer, and the guardian's name stays on posts they made.
 
+## Phase 4: Co-chat (migration 326)
+
+Tom's decisions, Dec 3 and 4 2026. With "Chats with adults" at a SAVED Together, an adult and a managed athlete only talk in a chat a guardian sits in.
+
+**The promise, restated.** A guardian reads only the chats they have joined. Chats between kids are never shown to a guardian, at any level. (Before Phase 4 a guardian read no chat at all; `contact-roster.ts` and `risk-signals.ts` still never read a message.)
+
+**When a one-to-one must be a co-chat** (`oneToOneNeedsCoChat`, `src/lib/family/cochat.ts`): the redesign is on, exactly one of the two is supervised, that athlete has a saved Controls row with `chats_adults = together`, the other person is not a kid (an athlete account under 16), is not the athlete's guardian, and neither follows the other (an accepted follow either way keeps the chat private: the follow rule). It does not matter who writes first. It overrides an approved contact. Two managed athletes are always kid to kid.
+
+**Storage.** `conversations.cochat_for` (the athlete), `paused_at`, `closed_at`; `conversation_participants.seat_for` on a guardian's row. A co-chat is type `group`, so the "find the direct thread" lookups never mistake it for a private chat. One writer: `src/lib/family/cochat-server.ts`. The chat tables take no browser write (325).
+
+**States.**
+- *Waiting, new thread:* the one who did NOT start it has `held_at` on their row and does not see the thread; the starter can keep writing; it delivers when a guardian joins.
+- *Paused* (`paused_at`): an existing thread that became a co-chat, or the last guardian left. Everyone reads, nobody sends (`code: cochat_paused`).
+- *Open:* at least one participant with `seat_for` = the athlete.
+- *Closed* (`closed_at`): the handover. Read-only for good (`code: cochat_closed`).
+
+**The seat.** `POST /api/guardian/athletes/[profileId]/cochats/[conversationId]` `{ decision: 'join' | 'decline' }`, guardians only, not flag-gated (a waiting chat must always be answerable). Join: the guardian becomes a participant with `seat_for`, holds and the pause clear, the adult is recorded as an approved contact and told. Either guardian can join, both can; whoever joins reads the chat from its first message. Decline: both leave and the contact is denied (what Deny does); a retry asks again. Nobody is added to a co-chat, it is not renamed, and an admin cannot remove a guardian's seat. A guardian leaves like anyone; the last one leaving pauses the chat and asks the guardians again. Removing a co-guardian removes their seats.
+
+**Groups.** Any group with the athlete and an adult who is not their guardian in it: the athlete's own row is held until one of THEIR guardians is in the group (a guardian already a member counts). A follow is no exception here. The guardian who joins sees the whole group; the group shows "Parents are in this chat" to its members. Checked on create, on add, and when a seated guardian leaves. Decline: the athlete leaves the group.
+
+**Saving Together.** When Controls are saved and `chats_adults` becomes a saved Together, the athlete's existing chats follow (`sweepForTogether`): one-to-one chats with an adult (no follow) become paused co-chats, groups with an adult are held. The send route applies the same rule to any chat the sweep missed.
+
+**The queue.** `cochat_request` (one card per waiting chat, Join the chat / Decline, counted with requests). The legacy console does not draw it. Notices `cochat_request` (guardians) and `cochat_result` (the adult); after that a co-chat alerts like any chat, with the normal mute.
+
+**The thread.** Header: the adult's name, "With Maya and you". Banner: who is in the room, or that it waits. "Message the group". "Guardian" after a seated parent's name on a bubble. An ordinary chat renders exactly as before.
+
+**Handover.** `executeTransfer` finalize: guardians leave every seat, co-chats close, leftover holds clear. The athlete keeps the old chats as history and starts private ones freely.
+
+**Known edges.**
+- The messaging setting (`messaging_permission`) is checked BEFORE co-chat. Close sets it to `nobody` and Growing to `mutual_fans`, and a mutual follow is exactly what the follow rule exempts: with those presets an adult cannot open a one-to-one co-chat at all (refused, or private by the follow rule). One-to-one co-chat is reachable only with the setting at `everyone`. Groups are not affected the same way. Open for Tom.
+- The "Coach" bubble label is not built (there is no coach account type; it needs a staff-and-roster read).
+- The contacts roster does not yet mark "you are in this chat".
+- A 16 or 17 year old teammate counts as an adult.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.

@@ -247,6 +247,14 @@ export async function DELETE(
       return NextResponse.json({ error: 'Could not remove the guardian. Please try again.' }, { status: 500 });
     }
 
+    // Co-chat (326): they leave the chats they sat in for this athlete.
+    try {
+      const { removeGuardianSeats } = await import('@/lib/family/cochat-server');
+      await removeGuardianSeats(admin, profileId, guardianUserId);
+    } catch (e) {
+      reportRouteError('[CO-GUARDIANS] co-chat seats not removed:', e);
+    }
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Response) return error;

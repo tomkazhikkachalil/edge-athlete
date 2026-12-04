@@ -41,7 +41,7 @@ export async function GET(
     // Fetch conversation details
     const { data: conv, error: convError } = await supabase
       .from('conversations')
-      .select('id, type, name, avatar_url, created_by, created_at, updated_at')
+      .select('id, type, name, avatar_url, created_by, created_at, updated_at, cochat_for, paused_at, closed_at')
       .eq('id', conversationId)
       .single();
 
@@ -62,6 +62,7 @@ export async function GET(
         joined_at,
         left_at,
         held_at,
+        seat_for,
         profile:profiles (
           id,
           first_name,
@@ -521,6 +522,13 @@ export async function PATCH(
     if (name !== undefined || avatar_url !== undefined) {
       if (myParticipant.role !== 'admin') {
         return NextResponse.json({ error: 'Only admins can update group settings' }, { status: 403 });
+      }
+      // Co-chat (326): its name is the people in it; it is never renamed.
+      {
+        const { data: kind } = await supabase.from('conversations').select('cochat_for').eq('id', conversationId).maybeSingle();
+        if (kind?.cochat_for) {
+          return NextResponse.json({ error: 'This chat cannot be renamed.' }, { status: 403 });
+        }
       }
 
       const updates: Record<string, string> = {};

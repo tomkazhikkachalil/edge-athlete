@@ -226,7 +226,7 @@ export const GUARDIAN_LINE: Record<ControlRow, Record<ControlLevel, string>> = {
   posts: { together: 'You approve each one', heads_up: 'Posts, you get a heads up', their_own: 'All theirs' },
   comments: { together: 'You approve each one', heads_up: 'Posts, you get a heads up', their_own: 'All theirs' },
   chats_kids: { together: 'You OK each new contact', heads_up: 'You see who and how often', their_own: 'Private' },
-  chats_adults: { together: 'You OK each new adult', heads_up: 'You see who', their_own: 'Private' },
+  chats_adults: { together: 'You are in every chat with an adult', heads_up: 'You see who', their_own: 'Private' },
   notifications: { together: 'You get them all', heads_up: 'You get safety alerts', their_own: 'Only theirs, plus safety alerts' },
 };
 
@@ -240,7 +240,7 @@ export function athleteLine(row: ControlRow, level: ControlLevel, g: string): st
     case 'chats_kids':
       return level === 'together' ? `${g} OKs each new person` : level === 'heads_up' ? `${g} sees who, never what` : 'Private to you';
     case 'chats_adults':
-      return level === 'together' ? `${g} OKs each new adult` : level === 'heads_up' ? `${g} sees who, never what` : 'Private to you';
+      return level === 'together' ? `${g} is in each chat with an adult` : level === 'heads_up' ? `${g} sees who, never what` : 'Private to you';
     case 'notifications':
       return level === 'together' ? `${g} gets them too` : level === 'heads_up' ? `${g} gets safety alerts` : `Only yours. ${g} still gets safety alerts`;
   }

@@ -33,3 +33,13 @@ Hole 3 of `docs/SCALE_AUDIT.md`: `MessagesProvider` held ONE Realtime channel pe
 ## The chat tables are written by the server only (migration 325, Dec 4 2026)
 
 `conversations`, `conversation_participants` and `messages` take no write from a browser: 325 dropped the four baseline write policies and revoked INSERT / UPDATE / DELETE from `anon` and `authenticated`. Every write goes through a route with the service role, because the route is where blocks, who-can-message, a guardian's hold, a frozen thread and rate limits are checked. Reading is unchanged (the three SELECT policies, and realtime through them). A new chat feature adds a route, never a policy. Pinned by `src/lib/__tests__/chat-tables-server-only.test.ts`.
+
+## Co-chat (migration 326, Dec 4 2026)
+
+Rules: `docs/specs/family-console.md`, "Phase 4". What messaging code must know:
+
+- A conversation with `cochat_for` set is type `group` but is a three-way chat (adult, athlete, guardians). Name it with `coChatHeader`, never `conversation.name`. `conversationIdentity` already does.
+- `paused_at` / `closed_at` refuse sends (403, `code: cochat_paused | cochat_closed`); reading stays open. `sendRefusal` in `src/lib/family/cochat.ts` is the one rule; the composer is disabled by it.
+- `conversation_participants.seat_for` marks a guardian's seat. An admin cannot remove it; nobody is added to a co-chat; a co-chat is not renamed.
+- `get_conversation_list` (re-declared in 326) and `GET /api/messages/[id]` return `cochat_for`, `paused_at`, `closed_at` and each participant's `seat_for`.
+- Only `src/lib/family/cochat-server.ts` writes these four columns.
