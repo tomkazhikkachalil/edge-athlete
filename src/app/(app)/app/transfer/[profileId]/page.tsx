@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import BrandBar from '@/components/BrandBar';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
+import HandoverDial from '@/components/family/HandoverDial';
 import { formatDisplayName } from '@/lib/formatters';
 import { shouldPoll } from '@/lib/net/online';
 import {
@@ -468,6 +469,18 @@ export default function TransferPage() {
             </>
           ) : state === 'cooling_off' ? (
             <>
+              {/* Family console redesign (screen 4): the dial is an extra
+                  view of the same countdown; everything below is unchanged. */}
+              {FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && transfer?.cooling_off_ends_at && (
+                <HandoverDial
+                  endsAt={transfer.cooling_off_ends_at}
+                  now={new Date(nowTick)}
+                  athleteName={athleteName}
+                  viewerIsAthlete={isAthlete}
+                  guardianKeepsView={transfer.guardian_post_role !== 'removed'}
+                  emailConfirmed={!!transfer.contact_verified_at}
+                />
+              )}
               <h2 className="text-xl sm:text-2xl font-bold text-violet-800 dark:text-violet-200 mb-2">
                 {isAthlete ? 'Almost there!' : 'Handover in progress'}
               </h2>

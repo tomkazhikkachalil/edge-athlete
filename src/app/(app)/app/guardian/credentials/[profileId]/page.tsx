@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import BrandBar from '@/components/BrandBar';
 import { FEATURE_FLAGS } from '@/lib/features';
+import SetupSteps from '@/components/family/SetupSteps';
 import FaIcon from '@/components/FaIcon';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { faKey } from '@/lib/icons/fa/key';
@@ -119,6 +120,7 @@ export default function CredentialsPage() {
         </Link>
         </div>
         <div className="w-full max-w-lg bg-surface rounded-lg shadow-lg p-6 sm:p-8">
+          <SetupSteps step={3} />
           {issued ? (
             <div className="text-center py-4">
               <FaIcon icon={faKey} className="text-brand-fg text-4xl mb-4" />
@@ -137,7 +139,7 @@ export default function CredentialsPage() {
                 email needed. If they ever forget it, come back here and set a
                 new one (their other sessions are signed out automatically).
               </p>
-              <button type="button" onClick={() => router.push('/athlete')} className="inline-flex min-h-[44px] items-center text-sm text-brand-fg hover:underline active:underline">
+              <button type="button" onClick={() => router.push(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? '/app/guardian' : '/athlete')} className="inline-flex min-h-[44px] items-center text-sm text-brand-fg hover:underline active:underline">
                 Done
               </button>
             </div>
@@ -219,6 +221,12 @@ export default function CredentialsPage() {
           )}
         </div>
 
+        {/* Family console redesign (screen 11): a login is optional. */}
+        {FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && !issued && (
+          <Link href="/app/guardian" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-brand-fg hover:underline">
+            Skip, I&apos;ll manage it for now
+          </Link>
+        )}
         {/* Round J: the danger zone lives on the athlete management page
             (Round D moved it there) — this page kept a full second copy,
             leaving two places to permanently delete a child. One door now. */}

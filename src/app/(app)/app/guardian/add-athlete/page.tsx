@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import BrandBar from '@/components/BrandBar';
 import HandleSelector from '@/components/HandleSelector';
 import { FEATURE_FLAGS } from '@/lib/features';
+import SetupSteps, { SETUP_QUERY } from '@/components/family/SetupSteps';
 import FaIcon from '@/components/FaIcon';
 import { faCircleCheck } from '@/lib/icons/fa/circle-check';
 import { faSpinner } from '@/lib/icons/fa/spinner';
@@ -106,6 +107,11 @@ export default function AddAthletePage() {
       setPendingProfileId('');
       setCreatedName(firstName.trim());
       setCreatedId(result.profileId ?? '');
+      // Family console redesign (screen 11): setup is one run — straight on
+      // to consent. Flag off keeps the "profile is ready" choices below.
+      if (FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && result.profileId) {
+        router.push(`/app/guardian/consent/${result.profileId}${SETUP_QUERY}`);
+      }
       setFirstName(''); setLastName(''); setDob(''); setHandle('');
     } catch (err) {
       console.error('Add athlete error:', err);
@@ -120,6 +126,7 @@ export default function AddAthletePage() {
       <BrandBar />
       <div className="flex-grow flex items-center justify-center p-4">
         <div className="w-full max-w-lg bg-surface rounded-lg shadow-lg p-6 sm:p-8">
+          <SetupSteps step={1} />
           {createdName ? (
             <div className="text-center py-4">
               <FaIcon icon={faCircleCheck} className="text-brand-fg text-4xl mb-4" />
@@ -133,7 +140,7 @@ export default function AddAthletePage() {
                 {createdId && (
                   <button
                     type="button"
-                    onClick={() => router.push(`/app/guardian/consent/${createdId}`)}
+                    onClick={() => router.push(`/app/guardian/consent/${createdId}${FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? SETUP_QUERY : ''}`)}
                     className="w-full bg-brand text-white py-3 px-4 rounded-md hover:bg-brand-hover transition text-sm font-medium"
                   >
                     Complete consent now

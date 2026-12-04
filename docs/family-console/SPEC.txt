@@ -1,0 +1,483 @@
+EDGE ATHLETE: FAMILY CONSOLE AND PARENTAL ADD ONS
+Design spec, v1, 3 December 2026
+
+====================================================================
+0. SCOPE RULES (READ FIRST)
+====================================================================
+
+0.1 What this spec covers
+Only two things:
+  A. The Family console (all guardian screens).
+  B. Small parental add ons on shared screens, listed in 0.3.
+
+0.2 What must NOT change
+The app is already built out. Do not change, remove, rename, reorder or
+restyle anything outside this spec. That includes:
+  - Main navigation items, order and icons (desktop top bar and mobile
+    bottom bar), search, messages icon, notifications bell, people icon,
+    Create button and the Create sheet.
+  - Feed, Sports, Live, Calendar, Profile pages for any account that is
+    not a guardian or a managed athlete.
+  - All sport flows (golf create flow, live round, scoring, posts).
+  - Clubs, leagues, site builder, registration, rosters.
+  - The existing post composer, except the additions in 0.3.
+  - Existing styling: colours, tinted borders, type, spacing.
+
+IMPORTANT: The mockups show simplified nav bars, headers and menus as
+placeholders. Ignore them. Keep the app's real nav bar, header and
+icons exactly as they are today. Only add what 0.3 lists.
+
+0.3 Allowed additions on shared screens
+  1. Profile menu (avatar, top right on desktop, Profile on mobile):
+     add a "Family console" entry for guardians. See screen 0.
+  2. Profile avatar / Profile tab: add a small count badge when items
+     need the guardian. No other change to the nav.
+  3. Post card header: on posts from a managed athlete, add a second
+     small avatar and the line "with [Guardian first name] · Guardian".
+  4. Post composer: when a guardian posts on an athlete's profile, add
+     the author plate and the "[Athlete] OKs it first" switch. See
+     screen 7. Everything else in the composer stays the same.
+  5. Message thread: for co-chats, add the stacked participant avatars,
+     the "With [Athlete] and you" subtitle and the green banner. See
+     screen 6. Bubbles, input and send work as they do today.
+  6. Notifications: items about an athlete show the athlete's name as
+     a label. Delivery rules in section 3.
+  7. Managed athlete's own settings: the locked settings list becomes
+     the read only Controls view. See screen 9.
+
+0.4 Nothing is lost
+Every guardian feature that exists today stays. Most move to a new
+place. Section 4 maps old location to new location.
+
+0.5 Wording
+Gender neutral everywhere. Use the athlete's first name or "they",
+"their", "theirs". Never "he", "she", "his", "her".
+
+====================================================================
+1. THE MODEL
+====================================================================
+
+The guardian is the athlete's manager, not a stand in. The guardian
+never acts as the child.
+
+  Co-posting: every post on a managed profile shows both names,
+  whoever created it.
+  Co-messaging: any adult account can only reach the athlete in a
+  shared thread with the guardian in it.
+  Co-notifications: what is meant for the athlete also goes to the
+  guardian, per the Controls settings.
+  Profile setup: the guardian edits the athlete's profile as manager.
+
+REMOVED: "Post as" and the yellow "Posting as" bar. Replaced by
+"Post with [Athlete]" (screen 7) and "Edit profile".
+
+====================================================================
+2. CONTROLS (NEW LOGIC)
+====================================================================
+
+One screen, two sections. Shared by guardian (edit) and athlete
+(read only plus Ask).
+
+2.1 Section "You and [Athlete]": how involved the guardian is
+Five rows. Every row uses the same three levels:
+  Together  = guardian is part of it
+  Heads up  = athlete does it, guardian is told
+  Their own = private to the athlete
+
+  Row                 Together                 Heads up                    Their own
+  Posts               You approve each one     Posts, you get a heads up   All theirs
+  Comments            You approve each one     Posts, you get a heads up   All theirs
+  Chats with kids     You OK each new contact  You see who and how often   Private
+  Chats with adults   You are in every chat    You see who                 Private
+  Notifications       You get them all         You get safety alerts       Only theirs
+
+Notes:
+  - "Together" on Posts and Comments = today's approval queue.
+  - "Heads up" on Chats with kids = today's contacts view (who and how
+    often, never content).
+  - "Together" on Chats with adults = co-chat (screen 6).
+  - Guardian never sees content of kid to kid chats at any level.
+
+2.2 Section "Everyone else": who can reach the athlete
+Existing settings, regrouped (no logic change):
+  Who can find [Athlete]   (today: profile visibility)
+  Who can message          (today: Everyone / Fans only / Mutual / Nobody)
+  Who can tag              (today: tag rules)
+  Blocked                  (today: blocked users)
+
+2.3 Quick set
+Three presets above both sections. One tap sets all rows.
+  Close    = all five rows Together; private; messages Nobody
+  Growing  = Posts, Comments, Kids chats, Notifications Heads up;
+             Adults chats Together; private; messages Mutual fans
+  Ready    = Posts, Comments, Kids chats, Notifications Their own;
+             Adults chats Heads up; public; messages Fans only
+  If any row differs from all presets, show "Custom".
+  Show "Suggested for [age]: [preset]" (under 13 Close, 13 to 15
+  Growing, 16+ Ready; tune later).
+  New athletes still start on Close, as today.
+
+2.4 Ask (athlete side)
+  - Each row the athlete sees has an "Ask" button unless it is already
+    at Their own.
+  - Tapping Ask sends a request to every guardian. Row then shows an
+    "Asked" pill with an amber lamp.
+  - Request appears in the guardian's Needs you list with Allow and
+    Not yet.
+
+2.5 Open decisions
+  - Can "Chats with adults" ever reach Their own before handover, or
+    cap at Heads up?
+  - Which accounts count as "adult": all 18+ accounts, or also coach,
+    scout and club staff roles regardless of age?
+
+2.6 Co-managers (NEW LOGIC)
+A child can have several managers who share schedules and controls.
+Builds on today's guardians and view only family members.
+
+  Capabilities, set per person by a guardian:
+    Schedule   = events, RSVPs, declines, club registration, carpools
+    Controls   = change Controls and Everyone else settings
+    Approvals  = review posts, comments, fan requests, Ask requests
+    Chats      = can join co-chats with adults
+  Roles are labels on top of capabilities:
+    Guardian     = all four, plus consent, login, managers, handover,
+                   delete
+    Other roles  = any mix, e.g. "Grandparent" with Schedule only
+    View only    = none of the four (today's view only family member)
+
+  How guardians decide:
+    "Loosening controls" switch. On = both guardians must agree before
+      any row moves toward Their own; the other guardian gets an
+      Agree / Not yet item. Tightening never needs agreement.
+      Off = any guardian with Controls can change.
+    Approvals and requests: first to act wins. The item disappears for
+      the others and shows "Approved by [name]" in Recent.
+
+  Recent: shared log of who did what (approvals, schedule changes,
+  control changes, chat joins). Extends today's safety change record.
+
+  Open decisions:
+    - Keep the current cap of two guardians, or allow more?
+    - Can a non guardian be given Controls, or only Schedule,
+      Approvals and Chats?
+
+2.7 New features (all inside the Family console or Controls)
+
+  F1 LOCK NOW
+    One action freezes the athlete's account: profile hidden from
+    everyone, messages and live paused, new posts held for the
+    guardian, other managers told. Hold 2 seconds to lock (prevents
+    accidents). Tap to unlock; every setting returns to what it was
+    before (store a snapshot). Any guardian can lock; unlocking
+    follows the "Loosening controls" rule. Screen 14.
+  F2 CLUB VERIFIED ADULTS
+    Coaches and staff on the athlete's club roster show a "Club
+    verified" badge. Guardian can pre-approve them once, so their
+    co-chats open without a request (guardian is still in the chat).
+    Controls row "Club verified adults": Pre-approved / Ask each time.
+    New roster staff create a Needs you card. Uses existing roster
+    data; does not change club features.
+  F3 LIVE EVENTS
+    Controls section "Live and time":
+      "Who can watch live": Nobody / Managers / Fans only / Everyone
+      "Live location": Hidden / After the round / Live
+    Applies only to a managed athlete's own live events. Guardians
+    get a "[Athlete] is live" card. The live round screens themselves
+    do not change.
+  F4 WEEKLY RECAP
+    Weekly card per athlete for managers: top photo or clip, counts
+    (activities, new bests, posts), Open recap, Share. Built from
+    existing stats and posts. Read only; nothing new is published
+    without the usual rules.
+  F5 QUIET HOURS
+    Controls row "Quiet hours" (e.g. 9 pm to 7 am, school hours
+    optional). During quiet hours: no message delivery or push to the
+    athlete; messages wait until it ends. Uses device time zone, which
+    also switches on the late night activity safety signal.
+    Athlete sees "Quiet hours start at 9 pm".
+  F6 WHO'S TAKING THEM
+    Each event on a managed athlete's schedule shows who is taking
+    them. Managers with Schedule tap "I will" or "Ask [name]".
+    Unclaimed events 24 hours out create a Needs you card. Extends the
+    existing carpool feature; does not replace it.
+  F7 RECRUITING SHARE CARD
+    Guardian creates a link to the athlete's stats card that expires
+    (7, 30 or 90 days) and can be revoked. No messaging opened. Shown
+    on the Recruiting row ("Off · Share card"). Recruiting status
+    stays guardian only, as today.
+  F8 EMERGENCY INFO FOR EVENTS
+    Emergency contact and medical notes from registration become
+    visible to the event's coach only from 1 hour before to 1 hour
+    after the event. Row "Emergency info for coaches: During events /
+    Never" in the Schedule tab. Every view is logged in Recent.
+  F9 SMART REVIEW HINTS
+    On the review screen, flag likely personal details in a photo or
+    caption: school name, street sign, house number, jersey with last
+    name, full name in the caption. Amber chip "Spotted: [thing]",
+    tap Show to highlight. Hint only; never blocks.
+  F10 FAMILY RECORD EXPORT
+    Managers screen > Recent > "Export record": PDF or CSV of consent,
+    approvals, control changes, manager changes, emergency info views.
+    Guardians only.
+
+2.8 Rules to keep or settle
+  - Existing exceptions stay: shared golf rounds, the athlete's own
+    round posts and equipment photos still skip approval. Controls
+    "Together" on Posts does not change them unless decided later.
+  - Each manager chooses their own notifications (all / safety and
+    requests only / digest only), so not everyone gets every item.
+  - Safety alerts (unusual contact, etc.) appear as a red card at the
+    top of Needs you with Review and Lock now.
+  - At handover: past co-posts keep both names; open co-chats end for
+    the guardian and become normal chats only if the athlete chooses;
+    Controls, quiet hours and share cards are removed; Lock now no
+    longer applies.
+  - Light mode: these designs are dark. If the app supports light
+    mode, use the app's existing light tokens with the same layout.
+
+====================================================================
+3. NOTIFICATIONS
+====================================================================
+
+Uses the existing bell, email and daily digest. Only change:
+  - Items for the athlete go to guardians according to the
+    Notifications row in Controls.
+  - Every guardian item is labelled with the athlete's first name.
+  - Safety alerts always go to guardians at every level.
+
+====================================================================
+4. WHERE EXISTING FEATURES MOVE
+====================================================================
+
+  Today                          New place
+  Family console (profile menu)  Same entry, now a featured card (screen 0)
+  Add athlete button             "+" in the athletes row (screen 1)
+  Upload button                  Desktop side menu; mobile in gear menu
+  Approvals page                 Inline in Needs you, full screen review (3)
+  Transfers page                 Athlete page > Account > Hand over the keys
+  Household page                 Gear icon on Family home
+  Archive button                 Desktop side menu; mobile in gear menu
+  Child card status chips        Status lamps + Quick set badge
+  Post as                        REMOVED. Post with [Athlete] (screen 7)
+  Manage page, 13 sections       Athlete page, 4 tabs (screen 2)
+    Safety, Fans, Tags,            Controls tab + full Controls (8)
+    Contacts, Blocked              People tab
+    Recruiting                     Controls tab, row
+    Calendar                       Schedule tab
+    Guardians (invite, remove)     Account tab > Managers (screen 10)
+    Consent, Login,                Account tab
+    Account transfer, Danger zone  Account tab
+  Clubs registration, roster     Schedule tab > Clubs and leagues
+  invites, photo consent
+
+====================================================================
+5. SCREENS
+====================================================================
+All screens work on mobile and desktop. Dark theme, existing tinted
+borders. Explanatory text is short; detail goes behind an info icon.
+
+SCREEN 0: PROFILE MENU ENTRY (guardians only)
+  - Featured card at top of the existing profile menu.
+  - Label "FAMILY CONSOLE", amber count "[n] need you".
+  - Stacked athlete avatars, names, one line summary.
+  - Whole card opens Family home.
+  - All other menu items stay exactly as they are today.
+  - Desktop: same card as the first item in the avatar dropdown.
+
+SCREEN 1: FAMILY HOME
+  Top: back to profile, "FAMILY CONSOLE" label, family name, gear
+  (Household).
+  Athletes row: avatar per athlete with a ring.
+    Green solid ring = all set. Amber dashed ring = setup unfinished.
+    Red count = items waiting. "+" = Add athlete.
+  Needs you: one list, actions inline.
+    Post review: media, caption, audience lamp, Reject (icon),
+      Send back, Approve.
+    Fan request: Decline / Allow icons.
+    Adult message request: "[Adult] wants to message [Athlete]",
+      "You'll be in the chat", Join.
+    Setup: 3 segment progress, "1 of 3".
+    Ask requests: Allow / Not yet.
+    Co-manager agreement: "[Name] wants to change [row]", Agree /
+      Not yet.
+    Items handled by another manager disappear for everyone.
+    All other existing Needs you item types keep working.
+  This week: 7 day strip, coloured dot per athlete, link to Calendar.
+  Athlete plates: avatar, name, age, handle, Quick set badge
+    (or SETUP), "Post with [Athlete]" and "Open".
+
+SCREEN 2: ATHLETE PAGE
+  Top: back, Switch athlete, "+" (Post with).
+  Hero: avatar with camera button, name, age, handle, Edit profile,
+    lamps (Consent, Login, Private).
+  "Waiting for you" bar with count, opens review.
+  Tabs: Controls, People, Schedule, Account.
+    Controls: Quick set shifter (Close, Growing, Ready) with a one
+      line summary, then rows Who sees, Who can message, Comments,
+      Recruiting, "All controls" (screen 8).
+    People: Fans (with new count), Talks with, Tagged in, Blocked.
+      Footer: "You see who and how often, never what was said."
+    Schedule: next two weeks with Decline, Clubs and leagues,
+      Register with a club.
+    Account: Consent, Login, Guardians and family, Hand over the
+      keys, Withdraw consent and delete.
+
+SCREEN 3: REVIEW A POST
+  Full screen. "Review · 1 of 2" with segment progress.
+  Post card: author, time, audience lamp, media, caption.
+  Actions: Reject (icon), Send back, Approve.
+  Swipe right approve, left send back.
+  Send back shows quick notes (Crop out the street sign, Remove your
+  last name, Different photo, Write my own note) then
+  "Send to [Athlete]".
+
+SCREEN 4: HAND OVER THE KEYS
+  Same logic as today. New visual:
+  Dial with 7 segments counting down the cooling off period,
+  "[n] days left", takeover date, two tiles (After: access kept,
+  Email: confirmed), step list with lamps, Cancel handover.
+
+SCREEN 6: CO-CHAT
+  Uses existing messaging. Adds:
+  Stacked avatars (adult, athlete, guardian), title = adult's name,
+  subtitle "With [Athlete] and you".
+  Green banner: "Adults only reach [Athlete] with you in the chat".
+  Each bubble labelled with sender and role (Coach, You, name).
+  Input placeholder "Message the group".
+  Rules: adult's first message waits until a guardian joins; adult
+  cannot open a private thread with the athlete.
+
+SCREEN 7: POST WITH [ATHLETE]
+  Existing composer plus:
+  Author plate: athlete avatar with small guardian avatar,
+  "[Athlete] with you", "Goes on [Athlete]'s profile", athlete picker.
+  "Seen by" row follows the athlete's Controls (no per post choice).
+  Switch "[Athlete] OKs it first": when on, slide label becomes
+  "Slide to send to [Athlete]" and the athlete approves first.
+  Preview of the post header with both names.
+  Slide to post, as in the existing composer.
+
+SCREEN 8: CONTROLS (GUARDIAN)
+  Header: athlete name and age, "Controls", "[Athlete] sees this".
+  Quick set (section 2.3).
+  "You and [Athlete]" with legend and five rows of 3 segment
+  selectors; the line above each row changes with the level.
+  "Everyone else" rows (section 2.2).
+
+SCREEN 9: CONTROLS (ATHLETE)
+  "Set by [Guardian]", preset name and date.
+  Same five rows, read only: coloured lamp, row name, plain line
+  from the athlete's side (e.g. "Jordan sees who, never what").
+  Ask / Asked per row. Footer: "Tap Ask to request more freedom."
+
+SCREEN 10: MANAGERS
+  Opened from Athlete page > Account > Managers.
+  Pending agreement card at top when another guardian asks to loosen
+  a control: who, what change, Not yet / Agree.
+  Team list: avatar, name, role, four capability lamps (Schedule
+  amber, Controls purple, Approvals green, Chats blue; grey when off).
+  Tap a person to expand four toggle chips for their capabilities.
+  Invite a manager (email, then role and capabilities).
+  How you decide: Loosening controls switch; Approvals line
+  "First to act. Everyone sees who did it."
+  Recent: last few actions with name and time.
+
+SCREEN 11: ADD AN ATHLETE (ONBOARDING)
+  Four steps with a segmented progress bar: Athlete, Consent, Login,
+  Controls. Back arrow on every step.
+  1 Athlete: first and last name, date of birth, username with live
+    availability check ("No email needed for [Athlete]").
+  2 Consent: short statement with "Read in full", Draw / Type /
+    Upload, signature area. Button "Sign and continue".
+  3 Login: PIN or Password tiles, PIN boxes, "Skip, I'll manage it
+    for now".
+  4 Controls: Close, Growing, Ready cards with the suggestion for
+    the athlete's age. Finish goes to Family home.
+  Same validation and rules as today (username rules, 5 a day).
+
+SCREEN 12: WHAT THE ATHLETE SEES
+  Greeting, "Managed with [names]", shield button to their Controls.
+  Co-post request: "[Guardian] wants to post with you", media,
+    caption, Not this one / OK, post it.
+  Your posts: "Waiting for [Guardian]'s OK" (amber lamp); sent back
+    post with the guardian's note bubble and "Edit and resend".
+  Chats: "Show [Guardian]" shield button (existing feature, new look).
+  Quiet hours notice.
+
+SCREEN 13: MORE NEEDS YOU CARDS
+  Safety alert (red, Review / Lock now), Ask request (Not yet /
+  Allow), Club verified coach (Ask each time / Pre-approve),
+  [Athlete] is live (Watch), Who's taking them (Ask [name] / I will),
+  Weekly recap (photo, three stats, Open recap / Share).
+
+SCREEN 14: LOCK NOW
+  Large dial button, hold to lock; ring fills red when locked.
+  List: Profile hidden, Messages and live paused, New posts held,
+  Other managers told. Locked state: "Tap to unlock. Settings go back
+  to how they were."
+
+ADDITIONS TO EARLIER SCREENS
+  Screen 2 Controls tab: "Lock now" row at top. Schedule tab: "[Name]
+    is taking [Athlete]" under events, "Who's taking [Athlete]?" with
+    "I will", Emergency info row. Recruiting row "Off · Share card".
+  Screen 3: "Spotted: [thing]" hint chip under the caption.
+  Screen 8: "Club verified adults" row; new "Live and time" section
+    with Who can watch live, Live location, Quiet hours.
+  Screen 10: "Export record" next to Recent.
+
+DESKTOP FAMILY CONSOLE
+  Keep the app's real top bar. Avatar shows the badge; dropdown has
+  the Family console card first.
+  Three columns: athletes list (plus Upload, Archive, Household),
+  Needs you plus This week, selected athlete panel (Post with,
+  Edit profile, Quick set, three summary rows, Open page).
+  Columns stack on narrow widths.
+
+====================================================================
+6. VISUAL TOKENS (match existing app where it already defines these)
+====================================================================
+  Background        #0D0C12      Surface      #16141D
+  Raised            #121018      Line         #2E2A3C
+  Tinted border     rgba(139,92,246,.22 to .45)
+  Text              #F1EFF8      Muted        #A39FB4
+  Accent            #7C3AED (fill), #C4B2FF (text)
+  Together          #8B5CF6      Heads up     #38BDF8
+  Their own / OK    #34D399      Needs you    #F5B942
+  Danger            #F05252
+  Labels: uppercase, letter spaced 0.14em, 11px.
+  Lamps: 8px dots with soft glow.
+  Touch targets 44px minimum.
+
+====================================================================
+7. IMAGES (in the images folder next to this file)
+====================================================================
+  Screen 0   images/00-profile-menu.png
+  Screen 1   images/01-family-home.png
+  Screen 2   images/02-athlete-page-controls-tab.png
+             images/02-athlete-page-people-tab.png
+             images/02-athlete-page-schedule-tab.png
+             images/02-athlete-page-account-tab.png
+  Screen 3   images/03-review-post.png
+             images/03-review-post-send-back.png
+  Screen 4   images/04-hand-over-keys.png
+  Desktop    images/05-desktop-family-console.png  (profile menu open)
+  Screen 6   images/06-co-chat.png
+  Screen 7   images/07-post-with-athlete.png
+             images/07-post-with-athlete-athlete-oks-first.png
+  Screen 8   images/08-controls-guardian.png
+  Screen 9   images/09-controls-athlete.png
+  Screen 10  images/10-managers.png
+  Screen 11  images/11-add-athlete-step1.png to step4.png
+  Screen 12  images/12-athlete-view.png
+  Screen 13  images/13-needs-you-cards.png
+  Screen 14  images/14-lock-now.png
+             images/14-lock-now-locked.png
+
+  Exact values (colours, spacing, radii, sizes) are in the matching
+  file in design-reference. Those files are design mockups, not
+  production code. Read them for values only. Do not copy their
+  markup structure, the x-dc tags, sc-for / sc-if tags or support.js.
+  Text in square brackets, like [Rink name], is placeholder data.
+  The nav bars and headers in the images are simplified. Keep the
+  app's real ones (section 0.2).

@@ -13,6 +13,7 @@ import { useToast } from '@/components/Toast';
 import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
+import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
 import RadioCard from '@/components/guardian/RadioCard';
 import { RECRUITING_STATUSES, RECRUITING_STATUS_LABEL, parseRecruitingStatus, type RecruitingStatus } from '@/lib/recruiting/profile';
 import { deviationFields, parseHouseholdPolicy, type HouseholdPolicy } from '@/lib/household-policy';
@@ -134,6 +135,7 @@ interface ConsoleAthlete {
   consentVersion?: string | null;
   hasLogin: boolean;
   pendingPostCount: number;
+  pendingCommentCount?: number;
   activeTransfer: { state: string } | null;
 }
 
@@ -176,6 +178,20 @@ export default function GuardianAthletePage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (id) setHighlightContactId(id);
   }, []);
+  // Family console redesign (docs/specs/family-console.md, screen 2): with
+  // the flag on, the sections below sit behind four tabs and fold rows.
+  // Flag off, `show` is always true and `Fold` passes through — this page
+  // renders exactly as before.
+  const v2 = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+  const [tab, setTab] = useState<AthleteTab>('controls');
+  const show = (t: AthleteTab) => !v2 || tab === t;
+  useEffect(() => {
+    if (!v2) return;
+    const q = new URLSearchParams(window.location.search);
+    const wanted = parseAthleteTab(q.get('tab')) ?? (q.get('contact') ? 'people' : null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (wanted) setTab(wanted);
+  }, [v2]);
   // Danger zone (consent withdrawal = permanent deletion) — inline typed
   // confirm; this page used to send guardians to the credentials screen.
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -644,6 +660,7 @@ export default function GuardianAthletePage() {
     <div className="min-h-screen bg-canvas">
       <AppHeader showSearch={false} />
       <main className="max-w-2xl mx-auto px-4 py-8">
+        {!v2 && (
         <Link
           href="/app/guardian"
           className="inline-flex items-center gap-2 text-sm font-semibold text-brand-fg-strong hover:text-violet-800 dark:hover:text-violet-300 mb-4 min-h-[44px]"
@@ -651,6 +668,7 @@ export default function GuardianAthletePage() {
           <FaIcon icon={faChevronLeft} className="text-xs" />
           Family console
         </Link>
+        )}
 
         {state === 'loading' ? (
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand mx-auto my-12"></div>
@@ -685,6 +703,19 @@ export default function GuardianAthletePage() {
         ) : (
           <>
             {/* Identity */}
+            {v2 ? (
+              <FamilyAthleteHero
+                athlete={athlete}
+                transferred={transferred}
+                waiting={athlete.pendingPostCount + (athlete.pendingCommentCount ?? 0)}
+                tab={tab}
+                onTab={setTab}
+                avatarBusy={avatarBusy}
+                onPickPhoto={uploadAthleteAvatar}
+                editLoading={editLoading}
+                onEditProfile={openEditProfile}
+              />
+            ) : (
             <div className="flex items-center gap-4 mb-6">
               <div className="relative w-16 h-16 rounded-full overflow-hidden bg-violet-100 dark:bg-violet-950/60 flex items-center justify-center shrink-0">
                 {athlete.avatar_url ? (
@@ -759,6 +790,7 @@ export default function GuardianAthletePage() {
                 )}
               </div>
             </div>
+            )}
 
             {transferred ? (
               <div className="bg-surface border border-border rounded-lg p-6 text-sm text-tertiary">
@@ -803,10 +835,12 @@ export default function GuardianAthletePage() {
                 })()}
 
                 {/* Safety */}
+                {show('controls') && (
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                   <SectionInfo as="h2" heading="Safety" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                     <p>How the outside world can reach {athlete.first_name || 'this athlete'}. Changes apply immediately.</p>
                   </SectionInfo>
+                  <Fold on={v2} label={`Who sees ${athlete.first_name || 'them'}`} value={athlete.visibility === 'public' ? 'Everyone' : 'Approved fans'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="text-sm font-semibold text-secondary">Profile visibility</h3>
                     {deviating.includes('visibility') && (
@@ -826,6 +860,8 @@ export default function GuardianAthletePage() {
                       />
                     ))}
                   </div>
+                  </Fold>
+                  <Fold on={v2} label="Who can message" value={MESSAGING_OPTIONS.find(o => o.value === athlete.messaging_permission)?.label ?? 'Nobody'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="text-sm font-semibold text-secondary">Who can send messages</h3>
                     {deviating.includes('messaging_permission') && (
@@ -845,6 +881,8 @@ export default function GuardianAthletePage() {
                       />
                     ))}
                   </div>
+                  </Fold>
+                  <Fold on={v2} label="Comments" value={(athlete.comment_moderation ?? 'held') === 'instant' ? 'Instant' : 'You review'}>
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <h3 className="text-sm font-semibold text-secondary">Comments they write</h3>
                     {deviating.includes('comment_moderation') && (
@@ -864,9 +902,13 @@ export default function GuardianAthletePage() {
                       />
                     ))}
                   </div>
+                  </Fold>
                 </section>
+                )}
 
+                {v2 && show('people') && <TabHeading>Who&apos;s around {athlete.first_name || 'them'}</TabHeading>}
                 {/* Fans (Round G): either the athlete or a guardian decides */}
+                {show('people') && (<Fold on={v2} label="Fans" value={fans.length} badge={followRequests.length > 0 ? `${followRequests.length} new` : null} defaultOpen={followRequests.length > 0}>
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                   <SectionInfo as="h2" heading="Fans" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                     <p>Who follows {athlete.first_name || 'this athlete'}. You and they can both approve requests; only you can remove a fan.</p>
@@ -980,9 +1022,11 @@ export default function GuardianAthletePage() {
                     </ul>
                   )}
                 </section>
+                </Fold>)}
 
                 {/* Tags (Round H): visibility + veto — see what the child is
                     tagged in, remove any of it. */}
+                {show('people') && (<Fold on={v2} label="Tagged in" value={tags.length}>
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                   <SectionInfo as="h2" heading="Tags" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                     <p>Posts {athlete.first_name || 'this athlete'} is tagged in. You&apos;re notified when someone new tags them.</p>
@@ -1027,17 +1071,21 @@ export default function GuardianAthletePage() {
                     </ul>
                   )}
                 </section>
+                </Fold>)}
 
                 {/* Contacts roster (Wave 3): who they talk to — before the
                     block list, so the narrative reads "who → who's blocked". */}
+                {show('people') && (<Fold on={v2} label="Talks with" defaultOpen={!!highlightContactId}>
                 <ContactsSection
                   profileId={athlete.id}
                   subjectName={athlete.first_name || 'this athlete'}
                   highlightId={highlightContactId}
                 />
+                </Fold>)}
 
                 {/* Recruiting (R1): the gate is the guardian's call; the details
                     (school, GPA, notes) live in Edit profile, acting as. */}
+                {show('controls') && (<Fold on={v2} label="Recruiting" value={RECRUITING_STATUS_LABEL[parseRecruitingStatus(childProfile?.recruiting_status)]}>
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4" data-guardian-recruiting={parseRecruitingStatus(childProfile?.recruiting_status)}>
                   <SectionInfo as="h2" heading="Recruiting" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                     <p>Whether coaches and scouts can see {athlete.first_name || 'this athlete'}&apos;s recruiting card (school, grad year, academics). Only you can change this; the details are edited in their profile.</p>
@@ -1082,8 +1130,10 @@ export default function GuardianAthletePage() {
                     ))}
                   </div>
                 </section>
+                </Fold>)}
 
                 {/* Blocked users (Round I): per-contact protection */}
+                {show('people') && (<Fold on={v2} label="Blocked">
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                   <SectionInfo as="h2" heading="Blocked users" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                     <p>People blocked here can&apos;t message {athlete.first_name || 'this athlete'}; blocking also closes any conversation they had.</p>
@@ -1094,9 +1144,14 @@ export default function GuardianAthletePage() {
                     subjectName={athlete.first_name || 'this athlete'}
                   />
                 </section>
+                </Fold>)}
 
+                {v2 && show('people') && (
+                  <p className="mt-3 px-1 text-xs text-muted">You see who and how often, never what was said.</p>
+                )}
+                {v2 && show('schedule') && <TabHeading>Next two weeks</TabHeading>}
                 {/* Calendar (Round I): read-only schedule + decline */}
-                {(
+                {show('schedule') && (
                   <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                     <SectionInfo as="h2" heading="Calendar" headingClassName="text-base font-bold text-primary" dense className="mb-4">
                       <p>{athlete.first_name || 'This athlete'}&apos;s next two weeks. You&apos;re notified when someone invites them; you can decline for them. Your own calendar sync link includes their events too.</p>
@@ -1143,7 +1198,14 @@ export default function GuardianAthletePage() {
                   </section>
                 )}
 
+                {v2 && show('schedule') && (
+                  <Link href="/explore" className="ea-surface flex min-h-[52px] items-center justify-center rounded-2xl px-4 text-sm font-semibold text-brand-fg">
+                    Find a club or league
+                  </Link>
+                )}
+                {v2 && show('account') && <TabHeading>Account</TabHeading>}
                 {/* Consent */}
+                {show('account') && (
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <h2 className="text-base font-bold text-primary mb-1">Consent</h2>
@@ -1156,8 +1218,10 @@ export default function GuardianAthletePage() {
                     {athlete.consentState === 'approved' ? 'View consent' : 'Complete consent'}
                   </Link>
                 </section>
+                )}
 
                 {/* Login */}
+                {show('account') && (
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <h2 className="text-base font-bold text-primary mb-1">Login</h2>
@@ -1170,8 +1234,10 @@ export default function GuardianAthletePage() {
                     {athlete.hasLogin ? 'Manage login' : 'Issue login'}
                   </Link>
                 </section>
+                )}
 
                 {/* Guardians — the custody links themselves (Round 3) */}
+                {show('account') && (<Fold on={v2} label="Guardians and family" value={guardians.length + pendingInvites.length}>
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4">
                   <SectionInfo as="h2" heading="Guardians" headingClassName="text-base font-bold text-primary" dense className="mb-3">
                     <p>Who manages this profile. An athlete can have up to two guardians; there must always be at least one. View-only members (up to two) see schedules and family updates but can&apos;t change anything.</p>
@@ -1298,11 +1364,13 @@ export default function GuardianAthletePage() {
                     </div>
                   )}
                 </section>
+                </Fold>)}
 
                 {/* Transfer */}
+                {show('account') && (
                 <section className="bg-surface border border-border rounded-lg p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
                   <div>
-                    <h2 className="text-base font-bold text-primary mb-1">Account transfer</h2>
+                    <h2 className="text-base font-bold text-primary mb-1">{v2 ? 'Hand over the keys' : 'Account transfer'}</h2>
                     <ChipPill
                       chip={
                         athlete.activeTransfer
@@ -1318,9 +1386,11 @@ export default function GuardianAthletePage() {
                     {athlete.activeTransfer ? 'View transfer' : 'Hand over the account'}
                   </Link>
                 </section>
+                )}
 
                 {/* Danger zone — the confirm lives HERE now (Round D); this
                     used to link to the credentials screen, of all places. */}
+                {show('account') && (
                 <section className="border border-red-200 dark:border-red-900 rounded-lg p-5">
                   <h2 className="text-base font-bold text-red-600 dark:text-red-400 mb-1">Danger zone</h2>
                   <p className="text-xs text-tertiary mb-3" data-withdraw-promise={MASKED_CONSENT_VERSIONS.includes(athlete.consentVersion ?? '') ? 'v3' : 'v2'}>
@@ -1381,6 +1451,7 @@ export default function GuardianAthletePage() {
                     </div>
                   )}
                 </section>
+                )}
               </>
             )}
           </>

@@ -1,0 +1,129 @@
+EDGE ATHLETE FAMILY CONSOLE: BUILD GUIDE FOR CLAUDE CODE
+Read this file and SPEC.txt before writing any code.
+
+====================================================================
+1. GOLDEN RULE
+====================================================================
+Do not break or change anything outside the Family console and the
+parental add ons listed in SPEC.txt section 0.3. If a change would
+touch any other feature, stop and ask first.
+
+====================================================================
+2. GUARDRAILS
+====================================================================
+
+2.1 Feature flag
+  - Put everything behind one flag: family_console_v2 (default off).
+  - With the flag off, the app behaves exactly as it does today,
+    including the current Family console and Post as.
+  - With the flag on, the new screens replace the old guardian
+    screens. Remove the old ones only after the new ones are signed
+    off, in a separate change.
+
+2.2 Where code may go
+  - New files: a new route folder for the Family console and a new
+    components folder for it (for example components/family/).
+  - Existing guardian and consent code: may be changed.
+  - Shared files (profile menu, post card header, composer, message
+    thread, notifications, the managed athlete's settings): only the
+    small additions in SPEC.txt 0.3. Make them additive, behind the
+    flag, with a prop or a check that does nothing for accounts that
+    are not guardians or managed athletes.
+  - Everything else: do not edit. That includes navigation, the
+    Create sheet, sport flows, live round screens, feed, clubs,
+    leagues, site builder and global styles.
+
+2.3 Database (Supabase)
+  - Additive only: new tables, new nullable columns, new policies.
+    No drops, no renames, no type changes on existing columns.
+  - Reuse what already exists: guardian links, consent records, the
+    safety change record, contacts counts, approval queue, calendar,
+    carpools, rosters, registration emergency info.
+  - New data the spec needs (adapt names to the existing schema):
+      involvement levels per athlete (5 rows) and quick set preset
+      Ask requests (athlete, row, requested level, status)
+      manager capabilities (person, athlete, schedule, controls,
+        approvals, chats) and the "both must agree" rule
+      pending agreements between guardians
+      co-chat participants (guardian seat in a thread)
+      co-post author (guardian id on a post)
+      lock snapshot (settings before Lock now)
+      quiet hours, live watch and live location settings
+      club verified pre-approval per athlete
+      who is taking the athlete, per event
+      recruiting share links (token, expiry, revoked)
+      emergency info views log
+  - Every new table gets row level security. Guardians and managers
+    see only athletes they manage. Athletes see only their own read
+    only Controls. Existing policies stay as they are.
+  - Logs (consent, access, safety changes, Recent) are append only,
+    as today.
+
+2.4 Safety rules that must hold in code, not just the UI
+  - An adult account can never send a message to a managed athlete
+    in a thread without a guardian seat while "Chats with adults" is
+    Together or Heads up (server side check).
+  - Guardians never receive the content of kid to kid chats.
+  - Quiet hours hold delivery on the server, not just push.
+  - Lock now is enforced on the server and restores the snapshot on
+    unlock.
+  - Existing exceptions stay: shared golf rounds, the athlete's own
+    round posts and equipment photos still skip approval.
+
+====================================================================
+3. BUILD ORDER (one phase per branch, one review per phase)
+====================================================================
+  Phase 1  Visual shell, existing data only
+           Profile menu entry and badge, Family home, athlete page
+           with 4 tabs, review screen, hand over the keys, desktop
+           layout, onboarding (screens 0 to 5, 11).
+  Phase 2  Controls
+           Involvement levels, quick set, Everyone else, athlete read
+           only view, Ask (screens 8, 9, Needs you Ask card).
+  Phase 3  Co-posting
+           Post with [Athlete], athlete OKs it first, co-author line
+           on post cards, remove Post as behind the flag (screens 7,
+           12).
+  Phase 4  Co-chat
+           Guardian seat, adult message requests, banner (screen 6).
+  Phase 5  Co-managers
+           Capabilities, both must agree, first to act, Recent,
+           per manager notifications (screen 10).
+  Phase 6  Features F1 to F10 (screens 13, 14 and additions).
+
+====================================================================
+4. HOW TO RUN EACH PHASE IN CLAUDE CODE
+====================================================================
+Paste this, changing the phase number:
+
+  Read docs/family-console/BUILD-GUIDE.txt and SPEC.txt, and look at
+  the images listed for this phase in SPEC.txt section 7. We are
+  doing Phase [N] only. First, without writing code, give me:
+  1. every file you will create or change, and why,
+  2. any database migration (additive only),
+  3. anything in the spec that conflicts with the current code.
+  Wait for my OK. Then build it behind the family_console_v2 flag,
+  run typecheck, lint and tests, and go through the regression
+  checklist in BUILD-GUIDE.txt section 5.
+
+====================================================================
+5. REGRESSION CHECKLIST (after every phase, flag OFF and ON)
+====================================================================
+  With a regular adult account (not a guardian):
+    [ ] Nav, header icons, Create button look and work as before
+    [ ] Feed, Sports, Live, Calendar, Profile unchanged
+    [ ] Golf create flow and live round unchanged
+    [ ] Messages between two adults unchanged
+    [ ] Notifications bell unchanged
+    [ ] Club, league and site builder pages unchanged
+  With a guardian account:
+    [ ] Flag off: old Family console works as today
+    [ ] Flag on: new screens match the images
+    [ ] Consent, login, guardians, handover, delete still work
+  With a managed athlete account:
+    [ ] Posting, comments and chats follow Controls
+    [ ] Golf exceptions still skip approval
+  General:
+    [ ] No existing database column dropped, renamed or retyped
+    [ ] Typecheck, lint and existing tests pass
+    [ ] Desktop and mobile both checked

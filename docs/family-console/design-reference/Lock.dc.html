@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lock now</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.li{display:flex;align-items:center;gap:12px;font-size:15px;padding:12px 14px;border-radius:14px;background:#16141d;border:1px solid #2e2a3c}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:16px">
+<a href="Child.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="display:flex;flex-direction:column"><span class="eng">Maya Lee</span><h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700">Lock now</h1></div>
+</div>
+
+<div style="display:flex;flex-direction:column;align-items:center;gap:18px;padding:28px 16px 8px">
+<button onClick="{{toggle}}" aria-pressed="{{locked}}" aria-label="{{btnLabel}}" style="{{ringStyle}}">
+<span style="{{coreStyle}}">
+<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="{{shackle}}"></path></svg>
+<span style="font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase">{{coreLabel}}</span>
+</span>
+</button>
+<span style="font-size:14px;color:#a39fb4;text-align:center">{{hint}}</span>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:8px;padding:20px 16px 0">
+<span class="eng" style="padding:0 4px 4px">{{listTitle}}</span>
+<div class="li"><span style="{{dot}}"></span><span style="flex-grow:1">Profile hidden from everyone</span></div>
+<div class="li"><span style="{{dot}}"></span><span style="flex-grow:1">Messages and live paused</span></div>
+<div class="li"><span style="{{dot}}"></span><span style="flex-grow:1">New posts held for you</span></div>
+<div class="li"><span style="{{dot}}"></span><span style="flex-grow:1">Other managers are told</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { locked: false }; }
+  renderVals() {
+    const L = this.state.locked, c = L ? '#f05252' : '#f58a8a';
+    return { locked: L, toggle: () => this.setState({ locked: !L }),
+      btnLabel: L ? 'Unlock' : 'Hold to lock',
+      coreLabel: L ? 'Locked' : 'Hold to lock',
+      shackle: L ? 'M8 11V7a4 4 0 0 1 8 0v4' : 'M8 11V7a4 4 0 0 1 7.8-1.2',
+      hint: L ? 'Tap to unlock. Settings go back to how they were.' : 'Hold for 2 seconds. Undo anytime.',
+      listTitle: L ? 'Right now' : 'What happens',
+      ringStyle: 'width:220px;height:220px;border-radius:50%;padding:12px;box-sizing:border-box;background:conic-gradient(' + c + ' ' + (L ? '360deg' : '0deg') + ',#2e2a3c 0);border:0;box-shadow:0 0 ' + (L ? '40px rgba(240,82,82,.45)' : '0 transparent'),
+      coreStyle: 'width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:' + c + ';background:radial-gradient(circle at 40% 30%,#2a2533,#121018 70%);box-shadow:inset 0 2px 10px #000',
+      dot: 'width:10px;height:10px;border-radius:50%;flex-shrink:0;background:' + (L ? '#f05252;box-shadow:0 0 8px #f05252' : '#3a3548') };
+  }
+}
+</script>
+</body>
+</html>

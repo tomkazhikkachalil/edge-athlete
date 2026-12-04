@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What the athlete sees</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.lamp{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+.card{background:#16141d;border:1px solid rgba(139,92,246,.25);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.av{border-radius:50%;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+</style>
+</helmet>
+<div style="width:390px;height:960px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:4px 4px 6px">
+<span class="av" style="width:48px;height:48px;background:#2a2340;color:#c4b2ff;font-size:15px;border:2px solid #34d399">ML</span>
+<span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Hey Maya</span><span style="font-size:12px;color:#a39fb4">Managed with Jordan and Alex</span></span>
+<a href="KidPermissions.dc.html" aria-label="Your controls" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg></a>
+</div>
+
+<div class="card" style="border-color:rgba(139,92,246,.5)">
+<div style="display:flex;align-items:center;gap:10px">
+<span class="av" style="width:32px;height:32px;background:#3a2f10;color:#f5dc9a;font-size:12px">JL</span>
+<span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-size:14px;font-weight:600">Jordan wants to post with you</span><span style="font-size:12px;color:#a39fb4">Goes on your profile</span></span>
+</div>
+<div style="height:130px;border-radius:12px;background:#221f2d;border:1px solid #2e2a3c;display:flex;align-items:center;justify-content:center;color:#7d7891;font-size:12px">[Photo Jordan took]</div>
+<p style="margin:0;font-size:14px">Tournament weekend with the best team.</p>
+<div style="display:flex;gap:8px"><button style="flex:1;height:42px;border-radius:12px;background:transparent;border:1px solid #2e2a3c;color:#a39fb4;font-size:14px;font-weight:600">Not this one</button><button style="flex:1;height:42px;border-radius:12px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;font-size:14px;font-weight:700">OK, post it</button></div>
+</div>
+
+<span class="eng" style="padding:8px 4px 0;color:#f1eff8">Your posts</span>
+
+<div class="card" style="flex-direction:row;align-items:center">
+<span style="width:48px;height:48px;border-radius:10px;background:#221f2d;flex-shrink:0"></span>
+<span style="display:flex;flex-direction:column;gap:4px;flex-grow:1;min-width:0"><span style="font-size:14px;font-weight:600">First goal of the season!</span><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#f5dc9a"><span class="lamp" style="background:#f5b942;box-shadow:0 0 6px #f5b942"></span>Waiting for Jordan's OK</span></span>
+</div>
+
+<div class="card">
+<div style="display:flex;align-items:center;gap:12px">
+<span style="width:48px;height:48px;border-radius:10px;background:#221f2d;flex-shrink:0"></span>
+<span style="display:flex;flex-direction:column;gap:4px;flex-grow:1"><span style="font-size:14px;font-weight:600">Warmup at the rink</span><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#c4b2ff"><span class="lamp" style="background:#8b5cf6"></span>Sent back by Jordan</span></span>
+</div>
+<div style="display:flex;gap:8px;align-items:flex-start"><span class="av" style="width:24px;height:24px;background:#3a2f10;color:#f5dc9a;font-size:9px">JL</span><p style="margin:0;padding:8px 12px;border-radius:4px 14px 14px 14px;background:#221f2d;font-size:14px">Crop out the street sign please</p></div>
+<button style="height:42px;border-radius:12px;background:#221f2d;border:1px solid rgba(139,92,246,.45);color:#f1eff8;font-size:14px;font-weight:600">Edit and resend</button>
+</div>
+
+<div class="card" style="flex-direction:row;align-items:center;gap:12px">
+<span class="av" style="width:32px;height:32px;background:#2a2340;color:#c4b2ff;font-size:11px">SK</span>
+<span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-size:14px;font-weight:600">Sky K.</span><span style="font-size:12px;color:#a39fb4">see you at practice!</span></span>
+<button style="height:36px;padding:0 10px;border-radius:10px;background:transparent;border:1px solid rgba(52,211,153,.45);color:#7ee0bd;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg>Show Jordan</button>
+</div>
+
+<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:#121018;border:1px solid #2e2a3c;font-size:13px;color:#a39fb4">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c4b2ff" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"></path></svg>Quiet hours start at 9 pm
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":960}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import BrandBar from '@/components/BrandBar';
 import { FEATURE_FLAGS } from '@/lib/features';
+import SetupSteps, { SETUP_QUERY } from '@/components/family/SetupSteps';
 import { consentStatementFor, type ConsentMethod } from '@/lib/consent';
 import {
   renderSignatureCard,
@@ -160,6 +161,7 @@ export default function ConsentPage() {
         </Link>
         </div>
         <div className="w-full max-w-2xl bg-surface rounded-lg shadow-lg p-6 sm:p-8">
+          <SetupSteps step={2} />
           {state === 'forbidden' && (
             <p className="text-sm text-tertiary text-center py-8">
               Only this athlete&apos;s guardian can manage consent.
@@ -197,7 +199,7 @@ export default function ConsentPage() {
               {state === 'approved' && (
                 <button
                   type="button"
-                  onClick={() => router.push(`/app/guardian/credentials/${profileId}`)}
+                  onClick={() => router.push(`/app/guardian/credentials/${profileId}${FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && new URLSearchParams(window.location.search).get('setup') === '1' ? SETUP_QUERY : ''}`)}
                   className="w-full max-w-xs mx-auto bg-brand text-white py-3 px-4 rounded-md hover:bg-brand-hover transition text-sm font-medium mb-3 block"
                 >
                   Set up their login

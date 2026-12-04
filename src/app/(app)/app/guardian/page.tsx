@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
+import FamilyHome from '@/components/family/FamilyHome';
 import { formatDisplayName, getInitials, formatAge } from '@/lib/formatters';
 import { transferStateChip } from '@/lib/transfer-ui';
 import { parkPurgeDate } from '@/lib/account-park';
@@ -175,7 +176,7 @@ function ChipPill({ chip }: { chip: Chip }) {
   );
 }
 
-export default function FamilyConsolePage() {
+function LegacyFamilyConsolePage() {
   const router = useRouter();
   const { user, loading, initialAuthCheckComplete, managedProfiles, activeProfile, setActiveProfile } = useAuth();
   const [state, setState] = useState<'loading' | 'ready'>('loading');
@@ -923,4 +924,11 @@ export default function FamilyConsolePage() {
       />
     </div>
   );
+}
+
+// Family console redesign (docs/specs/family-console.md): with the flag on,
+// the redesigned home replaces this page at the same URL. Flag off = the
+// page above, untouched.
+export default function FamilyConsolePage() {
+  return FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? <FamilyHome /> : <LegacyFamilyConsolePage />;
 }

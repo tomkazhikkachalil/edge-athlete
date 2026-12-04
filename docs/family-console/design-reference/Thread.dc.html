@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Co-chat with a coach</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0c12}
+a{color:#c4b2ff;text-decoration:none}a:hover{color:#ddd2ff}
+button{font-family:inherit;cursor:pointer}
+.eng{font-family:'Space Grotesk',sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a39fb4;font-weight:600}
+.av{width:28px;height:28px;border-radius:50%;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.who{font-size:11px;font-weight:600;color:#a39fb4;margin:0 0 4px 4px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0d0c12;color:#f1eff8;font-family:Inter,sans-serif;display:flex;flex-direction:column;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:12px;padding:16px 16px 12px;border-bottom:1px solid rgba(139,92,246,.22)">
+<a href="Main.dc.html" aria-label="Back" style="width:44px;height:44px;border-radius:14px;background:#16141d;border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<span style="display:flex">
+<span class="av" style="width:36px;height:36px;background:#1f3a35;color:#7ee0bd;border:2px solid #0d0c12;font-size:12px">CD</span>
+<span class="av" style="width:36px;height:36px;background:#2a2340;color:#c4b2ff;border:2px solid #0d0c12;margin-left:-10px;font-size:12px">ML</span>
+<span class="av" style="width:36px;height:36px;background:#3a2f10;color:#f5dc9a;border:2px solid #0d0c12;margin-left:-10px;font-size:12px">JL</span>
+</span>
+<span style="display:flex;flex-direction:column;flex-grow:1"><span style="font-size:16px;font-weight:700">Coach Daniels</span><span style="font-size:12px;color:#a39fb4">With Maya and you</span></span>
+</div>
+
+<div style="margin:12px 16px 0;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#121018;border:1px solid rgba(52,211,153,.35);font-size:13px;color:#cfeee2">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg>
+<span style="flex-grow:1">Adults only reach Maya with you in the chat</span>
+</div>
+
+<div style="flex-grow:1;display:flex;flex-direction:column;gap:14px;padding:18px 16px">
+<span class="eng" style="text-align:center;font-size:10px">Today</span>
+
+<div style="display:flex;gap:8px;align-items:flex-end;max-width:85%">
+<span class="av" style="background:#1f3a35;color:#7ee0bd">CD</span>
+<div><p class="who">Coach Daniels · Coach</p><p style="margin:0;padding:10px 14px;border-radius:16px 16px 16px 4px;background:#16141d;border:1px solid #2e2a3c;font-size:14px;line-height:1.4">Great skate today Maya. Saturday practice moves to 8:30.</p></div>
+</div>
+
+<div style="display:flex;gap:8px;align-items:flex-end;max-width:85%">
+<span class="av" style="background:#2a2340;color:#c4b2ff">ML</span>
+<div><p class="who">Maya</p><p style="margin:0;padding:10px 14px;border-radius:16px 16px 16px 4px;background:#16141d;border:1px solid #2e2a3c;font-size:14px;line-height:1.4">Can I bring my new stick?</p></div>
+</div>
+
+<div style="display:flex;flex-direction:column;align-items:flex-end;align-self:flex-end;max-width:85%">
+<p class="who" style="margin-right:4px">You</p>
+<p style="margin:0;padding:10px 14px;border-radius:16px 16px 4px 16px;background:#7c3aed;font-size:14px;line-height:1.4;color:#fff">Thanks Coach, we'll be there at 8:15.</p>
+</div>
+
+<div style="display:flex;gap:8px;align-items:flex-end;max-width:85%">
+<span class="av" style="background:#1f3a35;color:#7ee0bd">CD</span>
+<div><p class="who">Coach Daniels · Coach</p><p style="margin:0;padding:10px 14px;border-radius:16px 16px 16px 4px;background:#16141d;border:1px solid #2e2a3c;font-size:14px;line-height:1.4">Of course. Tape it up before warmup.</p></div>
+</div>
+</div>
+
+<div style="padding:12px 16px 28px;display:flex;gap:10px;align-items:center;border-top:1px solid rgba(139,92,246,.22)">
+<label for="msg" style="position:absolute;left:-9999px">Message</label>
+<input id="msg" placeholder="Message the group" style="flex-grow:1;height:48px;border-radius:16px;background:#16141d;border:1px solid #2e2a3c;color:#f1eff8;padding:0 16px;font-size:15px;font-family:inherit">
+<button aria-label="Send" style="width:48px;height:48px;border-radius:16px;background:#7c3aed;border:1px solid #9b6bff;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

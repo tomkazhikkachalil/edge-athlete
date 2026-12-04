@@ -1,5 +1,23 @@
 # Development Log
 
+## December 3, 2026 (20:48) — Family console redesign, Phase 1: the new screens on today's data, behind `FEATURE_FAMILY_CONSOLE_V2` (off everywhere)
+
+**Why.** Tom supplied a design export for the parent portal (kept verbatim in `docs/family-console/`): six phases. He chose Phase 1 only, then a review, with one rule above the rest: nothing else may break. Rules and the screen map: `docs/specs/family-console.md` (Convention 62).
+
+**What changed (zero DDL, no route handler touched).** One build-time flag, off in production, CI and `.env.local`; off is today's console.
+- **Menu card and number** (`FamilyMenuCard`, `NeedsBadge`): first item of the avatar dropdown and the drawer, and on the guardian's own profile below `lg`; the number on the avatar, the menu button and the Profile tab. They render nothing unless the flag is on and the account is a guardian. One module-level store (`useFamilyNeeds`) feeds all of them.
+- **Family home** (`FamilyHome`, `NeedsYouList`): athletes row with rings, Needs you with every one of the 13 queue kinds acted on inline, the week strip, athlete plates; three columns from `lg`.
+- **Review** (`ReviewDeck`, new route `/app/guardian/review`): one post or held comment at a time, Reject (confirm) / Send back (quick notes) / Approve, swipe as a shortcut.
+- **Athlete page**: the existing page's sections under four tabs and fold rows.
+- **Hand over the keys**: a dial over the same countdown. **Add an athlete**: a step bar across the three existing pages, straight on from athlete to consent.
+- Pure rules with tests in `src/lib/family/` (count, ring, dial, review order).
+
+**A change from the approved plan, mine.** The plan said the old pages would be left byte for byte and the athlete page rebuilt in new files. For the athlete page, add-athlete, consent, login and transfer I instead added flag-gated wrappers inside the existing files (`show(tab)`, `Fold`, `SetupSteps`, `HandoverDial`), so each section and action keeps ONE implementation. Flag off, the wrappers pass through. The home and the review are new files as planned.
+
+**Proof.** `npm run verify` exit 0 (7,367 tests in 733 files; lint 0 warnings; flag-off build; browser floor). Audit 0 vulnerabilities; guardrails and blocklists passed. Staging, flag OFF: `guardian-console`, `guardian-roster`, `guardian-calendar-parity`, `guardian-claim-gate`, `transfer-ceremony`, `tab-bar` on `desktop` and `mobile`: 33 passed, the new spec skipped. Staging, flag ON (a build with the flag set): `e2e/family-console-v2.spec.ts` on `mobile` passed: card and numbers, inline approve (post published), send back with a quick note (`changes_requested`, note stored), the four tabs and a safety change saved, the step bar, the dial, the desktop columns; no horizontal overflow at 390 px. Screens looked at in light and dark.
+
+**Not done.** `check:schema` not run (no schema change). The flag-on spec ran on `mobile` only, not `webkit-mobile`, `android`, `brave-android` or `firefox-mobile`. No production probe: the flag is off there. Swipe on the review was not exercised by a test. Phases 2 to 6 are not built; the spec lists what they wait on, including one existing gap found on the way: `POST /api/messages/[conversationId]/participants` adds people to a group thread with no block, who-can-message or supervised check.
+
 ## December 3, 2026 (08:14) — Maintenance pass on `c9bcf19f`: every gate green; one moderate advisory (terser) patched in the lockfile, live on `3a7d6f45`
 
 **Why.** Tom asked for the full maintenance checklist after the putting-rule work (#1676–#1682).
