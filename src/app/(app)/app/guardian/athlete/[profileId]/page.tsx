@@ -16,6 +16,7 @@ import { FEATURE_FLAGS } from '@/lib/features';
 import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
 import ControlsPanel from '@/components/family/ControlsPanel';
 import SafetyPanel from '@/components/family/SafetyPanel';
+import { RideLine, useRides } from '@/components/family/Rides';
 import ManagersPanel from '@/components/family/ManagersPanel';
 import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
 import { ageInYears } from '@/lib/family/controls';
@@ -267,6 +268,8 @@ export default function GuardianAthletePage() {
 
   // Calendar (Round I): read-only view of the child's next two weeks.
   const [childEvents, setChildEvents] = useState<ChildEvent[]>([]);
+  // Family console (329): who is taking them to each event.
+  const rides = useRides(profileId, childEvents.filter(e => !e.all_day).map(e => e.id), FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && athlete?.supervision_state === 'supervised');
   const [decliningId, setDecliningId] = useState<string | null>(null);
 
   const refetchCalendar = useCallback(async () => {
@@ -1198,7 +1201,8 @@ export default function GuardianAthletePage() {
                     ) : (
                       <ul className="space-y-2">
                         {childEvents.map(ev => (
-                          <li key={ev.id} className="flex items-center gap-3 border border-border rounded-lg p-3">
+                          <li key={ev.id} className="border border-border rounded-lg p-3">
+                            <div className="flex items-center gap-3">
                             <div className="flex-grow min-w-0">
                               <p className="text-sm font-medium text-primary truncate">{ev.title}</p>
                               <p className="text-xs text-muted truncate">
@@ -1228,6 +1232,10 @@ export default function GuardianAthletePage() {
                                 {decliningId === ev.id ? 'Declining…' : 'Decline'}
                               </button>
                             )}
+                            </div>
+                            {v2 && athlete.supervision_state === 'supervised' && !ev.all_day && ev.my_status !== 'declined' && (
+                              <RideLine rides={rides} eventId={ev.id} firstName={athlete.first_name || 'them'} />
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -1235,6 +1243,9 @@ export default function GuardianAthletePage() {
                   </section>
                 )}
 
+                {v2 && show('schedule') && athlete.supervision_state === 'supervised' && (
+                  <SafetyPanel athleteId={athlete.id} firstName={athlete.first_name || 'them'} part="schedule" canEdit />
+                )}
                 {v2 && show('schedule') && (
                   <Link href="/explore" className="ea-surface flex min-h-[52px] items-center justify-center rounded-2xl px-4 text-sm font-semibold text-brand-fg">
                     Find a club or league

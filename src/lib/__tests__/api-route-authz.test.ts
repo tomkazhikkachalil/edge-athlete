@@ -26,13 +26,14 @@ const GATE_RE =
   // requireModerator (Support & Reporting, Spec 1) wraps requireAuth + the platform role (owner | moderator) with an intent.
   // requireActiveWriter (Support & Reporting, Spec 2) wraps requireAuth + the moderation write gate.
   // readAdminSession (the admin console's own door, Oct 19 2026) is the console cookie's verified read — /api/admin/me answers from it alone.
-  /\b(requireAuth|requireActiveWriter|getServerAuth|requireAdmin|requireModerator|readAdminSession|requireProfileRole|requireGuardianAccount|resolveActingProfile|getProfileRole|mayManagePostMedia|requireScout|openMatchWrite|CRON_SECRET|auth\.getUser)\b/;
+  // requireProfileRoleOrAbility (Family console, Phase 5) wraps requireAuth + the profile role matrix, widened to a helper's ability.
+  /\b(requireAuth|requireActiveWriter|getServerAuth|requireAdmin|requireModerator|readAdminSession|requireProfileRole|requireProfileRoleOrAbility|requireGuardianAccount|resolveActingProfile|getProfileRole|mayManagePostMedia|requireScout|openMatchWrite|CRON_SECRET|auth\.getUser)\b/;
 
 /** Gates that scope access to a PROFILE (not just "some session exists").
  *  requireAdmin qualifies: admin surfaces act cross-profile by design. */
 const PROFILE_GATE_RE =
   // resolveActivityAccess (activities/read-server.ts) is Training's one gate: getProfileRole + canViewProfile + blocks + departed.
-  /\b(requireProfileRole|resolveActingProfile|getProfileRole|mayManagePostMedia|canViewProfile|resolveActivityAccess|requireAdmin|requireModerator)\b/;
+  /\b(requireProfileRole|requireProfileRoleOrAbility|resolveActingProfile|getProfileRole|mayManagePostMedia|canViewProfile|resolveActivityAccess|requireAdmin|requireModerator)\b/;
 
 /**
  * Routes that are deliberately public — no cookie auth at all. Each entry
@@ -116,6 +117,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
  * resolveActingProfile and remove it from this list.
  */
 const REVIEWED_SELF_SCOPED: Record<string, string> = {
+  'calendar/events/[id]/emergency':
+    'Family console Phase 6b (329): the gate is the CALLER\'s standing on the event (canScheduleForScope on the event\'s own org / team scope, inside the one-hour window), never a seat on the athlete; body.profileId only picks one row of the list that gate already produced, and a refusal is a 404. Pinned by e2e/family-console-v2 (schedule test)',
   'profile/[profileId]/unclaimed':
     'Sprint 4 PR 6b (312): signed-in only; readUnclaimed answers null (404) unless the target is an unclaimed placeholder whose page is open, or the viewer manages the tagging organization\'s videos (orgVideoAccess → manage_video). PATCH is that organization\'s video managers only',
   'profile/[profileId]/claim-request/[requestId]':

@@ -5,7 +5,7 @@
 import type { QueueItem } from '@/lib/guardian-queue';
 
 type Kind<K extends QueueItem['kind']> = Extract<QueueItem, { kind: K }>;
-export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request' | 'control_ask' | 'cochat_request' | 'control_agreement' | 'club_coach'>;
+export type YesNoItem = Kind<'follow_request' | 'calendar_invite' | 'roster_invite' | 'photo_consent' | 'contact_request' | 'control_ask' | 'cochat_request' | 'control_agreement' | 'club_coach' | 'ride_needed'>;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -25,12 +25,18 @@ export function isYesNo(item: QueueItem): item is YesNoItem {
     item.kind === 'control_ask' ||
     item.kind === 'cochat_request' ||
     item.kind === 'control_agreement' ||
-    item.kind === 'club_coach'
+    item.kind === 'club_coach' ||
+    item.kind === 'ride_needed'
   );
 }
 
 export function decideYesNo(item: YesNoItem, yes: boolean): Promise<void> {
   switch (item.kind) {
+    case 'ride_needed':
+      return send(`/api/guardian/athletes/${item.athlete.id}/rides`, {
+        method: 'POST', headers: JSON_HEADERS,
+        body: JSON.stringify(yes ? { eventId: item.event.id, action: 'take' } : { eventId: item.event.id, action: 'ask', askedId: item.askTarget?.id }),
+      }, 'Could not save the change');
     case 'club_coach':
       return send(`/api/guardian/athletes/${item.athlete.id}/safety`, {
         method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ coachNoted: item.coach.id, clubVerified: yes ? 'pre_approved' : 'ask' }),
@@ -83,6 +89,8 @@ export function yesNoLabels(item: YesNoItem): [yes: string, no: string] {
   if (item.kind === 'cochat_request') return ['Join the chat', 'Decline'];
   if (item.kind === 'control_agreement') return ['Agree', 'Not yet'];
   if (item.kind === 'club_coach') return ['Pre-approve', 'Ask each time'];
+  // No other manager to ask: one button.
+  if (item.kind === 'ride_needed') return ['I will', item.askTarget ? `Ask ${item.askTarget.firstName}` : ''];
   if (item.kind === 'follow_request') return ['Allow', 'Decline'];
   return ['Accept', 'Decline'];
 }

@@ -20,6 +20,8 @@ import { describeRecurrence } from '@/lib/calendar/recurrence';
 import { REMINDER_OPTIONS, REMINDER_LABELS } from '@/lib/calendar/reminders';
 import type { EventDetail, EventGuest, MyStatus, ViewerAccess } from './types';
 import FaIcon from '@/components/FaIcon';
+import { FEATURE_FLAGS } from '@/lib/features';
+import EmergencyInfoSection from './EmergencyInfoSection';
 import { faArrowsRotate } from '@/lib/icons/fa/arrows-rotate';
 import { faBell } from '@/lib/icons/fa/bell';
 import { faCarSide } from '@/lib/icons/fa/car-side';
@@ -618,6 +620,10 @@ export default function EventDetailModal({
                 leaks into ICS/emails; the section self-hides for viewers
                 the API 404s (non-participants). */}
             {!cancelled && <CarpoolSection eventId={event.id} viewerId={user?.id ?? null} />}
+
+            {/* Family console (329): emergency info for this event's coach, inside
+                the event's window. Redesign builds only; hides itself otherwise. */}
+            {!cancelled && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && <EmergencyInfoSection eventId={event.id} />}
 
             {/* Organizer controls */}
             {isOrganizer && !cancelled && (

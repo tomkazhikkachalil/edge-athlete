@@ -264,7 +264,13 @@ export async function GET(request: NextRequest) {
       // Co-managers (327): a loosening waiting for the OTHER guardian.
       (await (await import('@/lib/family/managers-server')).readPendingAgreements(admin, ids)).filter(a => a.requestedBy !== user.id),
       // Club-verified adults (328): new staff at an athlete's club (never throws).
-      await (await import('@/lib/family/safety-server')).readNewCoaches(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id))
+      await (await import('@/lib/family/safety-server')).readNewCoaches(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id)),
+      // Who's taking them (329): events in the next 24 hours with nobody
+      // (never throws). The org / team merge is several reads per athlete:
+      // asked only in a redesign build, only for managed athletes.
+      await (await import('@/lib/family/rides-server')).readRidesNeeded(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id), user.id),
+      // Live events (329): a managed athlete in a live round (never throws).
+      await (await import('@/lib/family/safety-server')).readLiveRounds(admin, roster.filter(p => p.supervision_state === 'supervised').map(p => p.id))
     );
     const { seesQueueKind } = await import('@/lib/family/managers');
     const supervisedIds = new Set(roster.filter(p => p.supervision_state === 'supervised').map(p => p.id));

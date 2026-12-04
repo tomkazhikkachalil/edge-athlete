@@ -7,6 +7,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import { CLUB_VERIFIED_LABEL, CLUB_VERIFIED_LINE, LOCK_EFFECTS, quietLine, type ClubVerifiedSetting, type QuietHours } from '@/lib/family/safety';
+import {
+  LIVE_LOCATION, LIVE_LOCATION_LABEL, LIVE_LOCATION_LINE, LIVE_WATCH, LIVE_WATCH_LABEL, LIVE_WATCH_LINE, type LiveLocation, type LiveWatch,
+} from '@/lib/family/live';
+import { EMERGENCY_LABEL, type EmergencySetting } from '@/lib/family/rides';
 import { BTN_GHOST, BTN_PRIMARY, CARD, Eyebrow } from './ui';
 
 interface SafetyData {
@@ -14,6 +18,9 @@ interface SafetyData {
   unlockWaiting: { mine: boolean } | null;
   clubVerified: ClubVerifiedSetting;
   quiet: QuietHours | null;
+  liveWatch: LiveWatch;
+  liveLocation: LiveLocation;
+  emergencyInfo: EmergencySetting;
   visibility: string | null;
   messagingPermission: string | null;
 }
@@ -30,8 +37,8 @@ export default function SafetyPanel({
 }: {
   athleteId: string;
   firstName: string;
-  /** `lock`: the dial, above Controls. `rows`: the two settings, below them. */
-  part: 'lock' | 'rows';
+  /** `lock`: the dial, above Controls. `rows`: the settings below them. `schedule`: the Schedule tab's row. */
+  part: 'lock' | 'rows' | 'schedule';
   canEdit: boolean;
   /** The lock moved who sees the profile and who can message. */
   onProfileChanged?: (patch: { visibility: string | null; messaging_permission: string | null }) => void;
@@ -172,6 +179,37 @@ export default function SafetyPanel({
     );
   }
 
+  const CHOICE = (on: boolean) =>
+    `min-h-[44px] rounded-xl border px-2 text-sm font-semibold transition-colors disabled:opacity-60 ${
+      on ? 'border-brand bg-brand-soft text-brand-fg-strong' : 'border-border-strong text-muted hover:text-primary'
+    }`;
+
+  if (part === 'schedule') {
+    return (
+      <div className={`${CARD} mb-4 px-4 py-3`} data-family-emergency={data.emergencyInfo}>
+        <Eyebrow>Emergency info for coaches</Eyebrow>
+        <p className="mt-1 text-xs text-muted">
+          The emergency contact and medical notes from {firstName}&rsquo;s club registration. With During events, the event&rsquo;s coach can open them from one hour before to one hour after. Every view shows in Recent.
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Emergency info for coaches">
+          {(['never', 'during_events'] as const).map(key => (
+            <button
+              key={key}
+              type="button"
+              disabled={!canEdit || busy}
+              aria-pressed={data.emergencyInfo === key}
+              onClick={() => (data.emergencyInfo === key ? undefined : void send('PATCH', { emergencyInfo: key }))}
+              data-family-emergency-choice={key}
+              className={CHOICE(data.emergencyInfo === key)}
+            >
+              {EMERGENCY_LABEL[key]}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   const tz = (() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -203,6 +241,44 @@ export default function SafetyPanel({
           ))}
         </div>
         <p className="mt-2 text-xs text-muted">{CLUB_VERIFIED_LINE[data.clubVerified]}.</p>
+      </div>
+
+      <div className={`${CARD} px-4 py-3`} data-family-live-watch={data.liveWatch}>
+        <Eyebrow>Live and time</Eyebrow>
+        <p className="mt-2 text-sm font-semibold text-primary">Who can watch live</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Who can watch live">
+          {LIVE_WATCH.map(key => (
+            <button
+              key={key}
+              type="button"
+              disabled={!canEdit || busy}
+              aria-pressed={data.liveWatch === key}
+              onClick={() => (data.liveWatch === key ? undefined : void send('PATCH', { liveWatch: key }))}
+              data-family-live-watch-choice={key}
+              className={CHOICE(data.liveWatch === key)}
+            >
+              {LIVE_WATCH_LABEL[key]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted">{LIVE_WATCH_LINE[data.liveWatch]}. Applies to rounds {firstName} starts, from the next one.</p>
+        <p className="mt-4 text-sm font-semibold text-primary">Live location</p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Live location" data-family-live-location={data.liveLocation}>
+          {LIVE_LOCATION.map(key => (
+            <button
+              key={key}
+              type="button"
+              disabled={!canEdit || busy}
+              aria-pressed={data.liveLocation === key}
+              onClick={() => (data.liveLocation === key ? undefined : void send('PATCH', { liveLocation: key }))}
+              data-family-live-location-choice={key}
+              className={CHOICE(data.liveLocation === key)}
+            >
+              {LIVE_LOCATION_LABEL[key]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted">{LIVE_LOCATION_LINE[data.liveLocation]}.</p>
       </div>
 
       <div className={`${CARD} px-4 py-3`} data-family-quiet={data.quiet ? 'on' : 'off'}>

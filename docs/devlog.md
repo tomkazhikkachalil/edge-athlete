@@ -1,5 +1,23 @@
 # Development Log
 
+## December 4, 2026 (09:48) — Family console redesign, Phase 6b: live events, who's taking them, emergency info for coaches (migration 329)
+
+**Why.** Tom said go on 6b, the schedule and live part of the design's Phase 6 (`docs/family-console/SPEC.txt` 2.7: F3, F6, F8). Rules: `docs/specs/family-console.md`, "Phase 6b". Everything visible is behind `FEATURE_FAMILY_CONSOLE_V2`; nothing saved = today's behaviour.
+
+**What changed.**
+- **Migration 329** (on staging; NOT yet on production): `athlete_family_settings.live_watch / live_location / emergency_info`; `group_posts.family_live_watch / family_live_location / family_live_restore` and the trigger `family_live_restore`; table `event_takers`.
+- **Rules** `src/lib/family/live.ts` (7 tests) and `rides.ts` (6 tests), both pure. **Writers** `safety-server.ts` (settings, the round stamp, `familyRoundView`, `readLiveRounds`) and `rides-server.ts`.
+- **Who can watch live.** A managed athlete's own round is created `participants_only` with a stamp when the setting is Nobody, Managers or Fans only, so every reader that honours visibility hides it with no change. The live page's data route is the one gate that lets managers (and fans) in. The trigger puts the visibility back at the end and holds it while live.
+- **Live location.** The course, its coordinates, the weather and the title are stripped for viewers who are not players or managers: always (Hidden) or while live (After the round). Scorecard route, live list, round read.
+- **"[Athlete] is live"** card for guardians, with Watch.
+- **Who's taking them.** One row per event and athlete. A line under each event on the Schedule tab (I will / Ask [name] / Not me), and a Needs you card for an event within 24 hours with nobody. Helpers with Schedule can use both. Removing a manager clears what they were taking.
+- **Emergency info for coaches.** `/api/calendar/events/[id]/emergency`: the event's staff, from one hour before to one hour after, only for athletes whose guardian chose During events, one athlete per request, each view written to the family's Recent. The event modal shows it. The two "registrar only" comments on medical notes now name this door.
+- `api-route-authz.test.ts` learns `requireProfileRoleOrAbility` and records the emergency route's review.
+
+**Known edges** are listed in the spec (a setting applies from the next round; restricted rounds are not in fans' Live lists; rounds started by someone else, sport events and broadcasts do not follow the setting; the feed post after the round still names the course).
+
+**Proof.** `npm run verify` exit 0 (7,454 tests, 742 files). Switch on, phone width: all seven `family-console-v2` tests pass (the seventh is new: the stamp and its restore, managers / fans / strangers at the gate, the course stripped, rides from the card and the Schedule tab, the emergency window, the coach-only gate, the line in Recent). Switch off: round-lifecycle, pulse, live-stage, live-scoring-group, round-invite, results-hide, guardian-console, guardian-calendar-parity, carpool, calendar-layers, registration, phase5-exit on desktop (41 passed); round-lifecycle, pulse, live-stage, guardian-console, carpool on mobile (4 passed). `npm audit` 0, guardrails, blocklists, `check:schema` green. No production probe: nothing is merged; production still needs 323 to 329.
+
 ## December 4, 2026 (09:22) — Family console redesign, Phase 6a: Lock now, club-verified adults, quiet hours (migration 328)
 
 **Why.** Tom approved splitting the design's Phase 6 (`docs/family-console/SPEC.txt` 2.7) into three parts and said go on 6a, the safety part (F1, F2, F5; screens 8, 13, 14). His decisions: quiet hours hold incoming messages only. Mine, told to him: a guardian's message is never held; a lock is stricter than every Control. Rules: `docs/specs/family-console.md`, "Phase 6a".

@@ -268,6 +268,8 @@ export async function DELETE(
       const { data: gone } = await admin.from('profiles').select('first_name, full_name').eq('id', guardianUserId).maybeSingle();
       // A request that waited on (or came from) a guardian who is gone answers nothing.
       await admin.from('control_agreements').update({ status: 'withdrawn', decided_at: new Date().toISOString() }).eq('profile_id', profileId).eq('status', 'pending');
+      // 329: what they were taking the athlete to is open again.
+      await (await import('@/lib/family/rides-server')).clearRidesFor(admin, profileId, guardianUserId);
       await recordFamilyActivity(admin, profileId, user.id, 'manager_removed', { target: guardianUserId, name: gone?.first_name || gone?.full_name || 'someone' });
     }
     // Co-chat (326): they leave the chats they sat in for this athlete.

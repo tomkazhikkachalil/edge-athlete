@@ -4,6 +4,8 @@ import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
 import { reportRouteError } from '@/lib/observability/report';
 import { cleanTime, isClubVerifiedSetting, isTimeZone } from '@/lib/family/safety';
+import { isLiveLocation, isLiveWatch } from '@/lib/family/live';
+import { isEmergencySetting } from '@/lib/family/rides';
 
 // Family console, Phase 6a (328, docs/specs/family-console.md): Lock now,
 // quiet hours, club-verified adults.
@@ -11,7 +13,8 @@ import { cleanTime, isClubVerifiedSetting, isTimeZone } from '@/lib/family/safet
 // GET    any seat on the athlete: the lock, the two settings, what the
 //        profile is set to now.
 // PATCH  a guardian ('manage_privacy'): { quiet: {start,end,tz} | null },
-//        { clubVerified }, or { coachNoted, clubVerified } (the Needs you card).
+//        { clubVerified }, { coachNoted, clubVerified } (the Needs you card),
+//        { liveWatch }, { liveLocation } or { emergencyInfo } (329).
 // POST   a guardian: { action: 'lock' | 'unlock' }. Unlock follows the
 //        "both must agree" switch (answers `waiting`).
 // Only in a build with the redesign on. The gates that FOLLOW a lock or a
@@ -40,6 +43,9 @@ async function payload(profileId: string, viewerId: string) {
     unlockWaiting: waiting ? { mine: waiting.requested_by === viewerId } : null,
     clubVerified: safety.clubVerified,
     quiet: safety.quiet,
+    liveWatch: safety.liveWatch,
+    liveLocation: safety.liveLocation,
+    emergencyInfo: safety.emergencyInfo,
     visibility: (profile?.visibility as string | null) ?? null,
     messagingPermission: (profile?.messaging_permission as string | null) ?? null,
   };
@@ -75,6 +81,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     } else if ('clubVerified' in body) {
       if (!isClubVerifiedSetting(body.clubVerified)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
       result = await server.setClubVerified(admin, user.id, profileId, body.clubVerified);
+    } else if ('liveWatch' in body) {
+      if (!isLiveWatch(body.liveWatch)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+      result = await server.setLiveWatch(admin, user.id, profileId, body.liveWatch);
+    } else if ('liveLocation' in body) {
+      if (!isLiveLocation(body.liveLocation)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+      result = await server.setLiveLocation(admin, user.id, profileId, body.liveLocation);
+    } else if ('emergencyInfo' in body) {
+      if (!isEmergencySetting(body.emergencyInfo)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+      result = await server.setEmergencyInfo(admin, user.id, profileId, body.emergencyInfo);
     } else if ('quiet' in body) {
       if (body.quiet === null) {
         result = await server.setQuietHours(admin, user.id, profileId, null);

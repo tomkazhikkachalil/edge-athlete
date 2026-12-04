@@ -137,6 +137,7 @@ const KIND_ABILITY: Record<string, ManagerAbility> = {
   follow_request: 'approvals',
   cochat_request: 'chats',
   calendar_invite: 'schedule',
+  ride_needed: 'schedule',
 };
 
 /** May this person see (and act on) this kind of Needs you item? A guardian
@@ -160,7 +161,8 @@ export type ActivityKind =
   | 'controls_changed'
   | 'agreement_asked' | 'agreement_agreed' | 'agreement_declined'
   | 'manager_added' | 'manager_removed' | 'abilities_changed' | 'decide_switch'
-  | 'locked' | 'unlocked' | 'quiet_changed' | 'club_verified_changed' | 'coach_noted';
+  | 'locked' | 'unlocked' | 'quiet_changed' | 'club_verified_changed' | 'coach_noted'
+  | 'live_changed' | 'emergency_changed' | 'emergency_viewed' | 'ride_taken' | 'ride_asked' | 'ride_cleared';
 
 /** One line of Recent: "[Name] approved a post". `athlete` is their first name. */
 export function activityLine(kind: string, actor: string, athlete: string, detail: Record<string, unknown> = {}): string {
@@ -182,6 +184,12 @@ export function activityLine(kind: string, actor: string, athlete: string, detai
     case 'invite_declined': return `${actor} declined an invite`;
     case 'controls_changed': return `${actor} changed Controls`;
     case 'agreement_asked': return Array.isArray(detail.rows) && detail.rows.includes('unlock') ? `${actor} asked to unlock the account` : `${actor} asked to loosen Controls`;
+    case 'live_changed': return `${actor} changed live settings`;
+    case 'emergency_changed': return detail.setting === 'during_events' ? `${actor} allowed emergency info for coaches during events` : `${actor} turned off emergency info for coaches`;
+    case 'emergency_viewed': return `${who} viewed ${athlete}'s emergency info${typeof detail.event === 'string' ? ` at ${detail.event}` : ''}`;
+    case 'ride_taken': return `${actor} is taking ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
+    case 'ride_asked': return `${actor} asked ${who} to take ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
+    case 'ride_cleared': return `${actor} is no longer taking ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;
     case 'locked': return `${actor} locked ${athlete}'s account`;
     case 'unlocked': return `${actor} unlocked ${athlete}'s account`;
     case 'quiet_changed': return detail.off ? `${actor} turned off quiet hours` : `${actor} set quiet hours`;

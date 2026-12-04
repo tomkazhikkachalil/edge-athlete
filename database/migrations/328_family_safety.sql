@@ -51,7 +51,7 @@ ALTER TABLE public.athlete_locks ADD CONSTRAINT athlete_locks_profile_id_fkey FO
 ALTER TABLE public.athlete_locks ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.athlete_locks FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.athlete_locks TO service_role;
-COMMENT ON TABLE public.athlete_locks IS 'Lock now (328): a row = this managed athlete''s account is locked by a guardian. `snapshot` holds the visibility and messaging setting to put back on unlock. Service role only; writer: src/lib/family/lock-server.ts.';
+COMMENT ON TABLE public.athlete_locks IS 'Lock now (328): a row = this managed athlete''s account is locked by a guardian. `snapshot` holds the visibility and messaging setting to put back on unlock. Service role only; writer: src/lib/family/safety-server.ts.';
 
 -- ── 2. athlete_family_settings: club-verified adults, quiet hours ───────────
 ALTER TABLE public.athlete_family_settings

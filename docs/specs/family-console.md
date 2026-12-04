@@ -183,6 +183,30 @@ Hold the dial two seconds to lock; a tap unlocks and puts the snapshot back. Eit
 - Setting pre-approved or turning quiet hours off does not wait for the other guardian, even with "both must agree" on.
 - No `NEXT_PUBLIC` flag gates the gates: they read the rows. Only the screens and the writers need the redesign build.
 
+## Phase 6b: live events, who's taking them, emergency info for coaches (migration 329)
+
+Tom said go on 6b, Dec 4 2026 (SPEC 2.7 F3, F6, F8). Rules: `src/lib/family/live.ts` and `rides.ts` (pure). Writers: `safety-server.ts` (the three settings, the round stamp) and `rides-server.ts` (`event_takers`). The settings ride the same route as 6a: `PATCH /api/guardian/athletes/[id]/safety` with `{ liveWatch }`, `{ liveLocation }` or `{ emergencyInfo }`.
+
+**Who can watch live** (`athlete_family_settings.live_watch`: nobody | managers | fans; NULL = everyone, today's behaviour). It applies to a round the managed athlete STARTS, from the next one. `POST /api/group-posts` asks `liveStampFor`: for a restricted setting the round is created `participants_only` with `family_live_watch` and `family_live_restore` (what to go back to). Because the round really is participants-only, every reader that already honours visibility hides it with no change: RLS, realtime, the header count, `me_pulse`, the live list, media. The one app gate that lets more people in is the live page's data route, `GET /api/group-posts/[id]/scorecard`, through `familyRoundView`: Managers = any seat on the athlete; Fans only = a manager or an accepted fan; Nobody = only the players. A round the athlete made private is left as they made it. The trigger `family_live_restore` puts the visibility back when the round is completed or cancelled (four writers end a round; the trigger is the one place) and keeps it fixed while the round is live, so the athlete cannot open it up by editing it.
+
+**Live location** (`live_location`: hidden | after; NULL = shown). Golf records no player GPS: "location" is the course. The stamp `family_live_location` rides the round. For a viewer who is not a player and not a manager, `stripScorecardLocation` removes the course, its coordinates, the weather and the title ("Golf round") from the scorecard payload, the live list's `course_name`, and `GET /api/group-posts/[id]`. Hidden: always. After the round: while it is live.
+
+**"[Athlete] is live".** A guardian's Needs you item (`athlete_live`, from `readLiveRounds`): Watch opens `/live/<id>` when a manager may open it; at Nobody the card says only the players can see it.
+
+**Who's taking them.** `event_takers` (one row per event and athlete: `taker_id`, or `asked_id`). A guardian or a helper with Schedule: `GET / POST /api/guardian/athletes/[id]/rides` (`take` | `ask` | `clear`). The event must be on the athlete's calendar (`loadEventForViewer`), which includes club and team events with no invite row. The line under each event on the Schedule tab: "[Name] is taking Maya" / "Who's taking Maya?" with I will, Ask [name], Not me. An event starting within 24 hours with nobody taking them makes a `ride_needed` item (helpers with Schedule see it); once someone is asked, the card is theirs alone. The one asked is belled (`carpool_update`). This sits beside carpool (139), which stays what it was: seats offered between families.
+
+**Emergency info for coaches** (`athlete_family_settings.emergency_info`: never | during_events; default never). `GET / POST /api/calendar/events/[id]/emergency`. The caller must be staff who may schedule for the event's own org / team scope (`canScheduleForScope`), the event must be inside its window (one hour before the start to one hour after the end; no end = two hours long), and the athlete must be managed, set to During events, registered at that org, and on the event. GET lists names only. POST `{ profileId }` returns the emergency contact and medical notes from the newest registration and records `emergency_viewed` (who, which event) in the family's Recent. Everyone else, any other time: 404. This is the ONE door to medical notes wider than the registrar's (`manage_registration`, 162). The event modal shows the section to the coach in a redesign build.
+
+**Known edges.**
+- A setting applies to rounds started after it is saved; a round already live keeps its stamp.
+- A restricted round does not appear in fans' Live lists; managers reach it from the card, fans from a link.
+- Rounds someone ELSE starts with the athlete in them, sport events and live video broadcasts do not follow "who can watch live".
+- Hidden hides the course on the live page and the round read; the post that goes to the feed after the round still names the course in its title.
+- A fan let in by "Fans only" gets the page's data but not realtime score pushes (RLS still says participants only); the page refreshes on its own reads.
+- A raw database read of a PUBLIC round's row still has the course in it (location-only settings do not change visibility).
+- "Who's taking them" skips all-day events. The 24 hour card costs several reads per managed athlete (the org / team merge): redesign builds only.
+- Emergency info needs a club registration with answers; an athlete with none is never listed.
+
 ## Where Phase 1 differs from the SPEC, on purpose
 
 - **Adult message request** is today's first-contact request (Approve / Deny); "Join" is Phase 4.

@@ -244,6 +244,8 @@ export default function NeedsYouList({
               ? item.change.unlock ? `${item.requestedByName} wants to unlock ${name}'s account` : `${item.requestedByName} wants to give ${name} more freedom`
               : item.kind === 'club_coach'
               ? `${item.coach.name} joined ${item.orgName} as staff`
+              : item.kind === 'ride_needed'
+              ? item.askedYou ? `Can you take ${name} to ${item.event.title}?` : `Who\u2019s taking ${name} to ${item.event.title}?`
               : item.kind === 'cochat_request'
               ? requestLine({ athleteFirstName: name, group: item.group, title: item.title }).title
               : item.kind === 'control_ask'
@@ -262,6 +264,8 @@ export default function NeedsYouList({
               ? `You or ${name} can accept or decline.`
               : item.kind === 'control_agreement'
               ? agreementDetail(item.change)
+              : item.kind === 'ride_needed'
+              ? `${new Date(item.event.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nobody is taking ${name} yet.`
               : item.kind === 'club_coach'
               ? `Pre-approve: chats with ${name}'s club coaches open with you already in them. Ask each time: you are asked to join first.`
               : item.kind === 'cochat_request'
@@ -294,9 +298,11 @@ export default function NeedsYouList({
                   </>
                 ) : (
                   <>
-                    <button type="button" disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, false))} className={BTN_GHOST}>
-                      {no}
-                    </button>
+                    {no && (
+                      <button type="button" disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, false))} className={BTN_GHOST}>
+                        {no}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -376,6 +382,23 @@ export default function NeedsYouList({
           );
         }
 
+        if (item.kind === 'athlete_live') {
+          const body = (
+            <>
+              <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-primary">{first(item)} is live</p>
+                <p className="truncate text-xs text-muted">{item.canWatch ? item.title : 'Only the players in the round can see it.'}</p>
+              </div>
+              {item.canWatch && <span className="shrink-0 text-sm font-bold text-brand-fg">Watch</span>}
+            </>
+          );
+          return item.canWatch ? (
+            <Link key={item.id} href={`/live/${item.id}`} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</Link>
+          ) : (
+            <div key={item.id} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</div>
+          );
+        }
         if (item.kind === 'risk_signal') {
           const copy = signalCopy(item.signalKind, item.athlete.name);
           return (

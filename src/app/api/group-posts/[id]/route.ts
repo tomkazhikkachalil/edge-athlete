@@ -1,6 +1,8 @@
 import { HIDDEN_NOTICE } from '@/lib/results/kinds';
 import { NextRequest, NextResponse } from 'next/server';
 import { isUuid } from '@/lib/uuid';
+import { isRoundLive } from '@/lib/golf/round-status';
+import { HIDDEN_ROUND_TITLE, hidesLocation } from '@/lib/family/live';
 import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { toProxyUrl } from '@/lib/media/proxy-url';
 import { deleteOrHideRound } from '@/lib/golf/round-delete-server';
@@ -96,6 +98,16 @@ export async function GET(
         media_url: toProxyUrl(m.media_url, { type: 'group', id }) ?? m.media_url,
         thumbnail_url: toProxyUrl(m.thumbnail_url, { type: 'group', id }),
       }));
+    }
+    // Family console (329): the course of a managed athlete's round, kept
+    // from someone who is not playing in it (the stamp rides the row).
+    {
+      const row = groupPost as { creator_id?: string; status?: string | null; date?: string | null; family_live_location?: string | null; title?: string | null; location?: string | null; participants?: Array<{ profile_id: string }> };
+      const inRound = row.creator_id === user.id || (row.participants ?? []).some(p => p.profile_id === user.id);
+      if (!inRound && hidesLocation(row.family_live_location, isRoundLive(row))) {
+        row.title = HIDDEN_ROUND_TITLE;
+        row.location = null;
+      }
     }
     return NextResponse.json({ group_post: groupPost });
   } catch (error) {

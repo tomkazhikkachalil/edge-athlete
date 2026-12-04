@@ -210,6 +210,32 @@ export type QueueItem =
       setting: 'ask' | 'pre_approved';
     }
   | {
+      /** Who's taking them (329): an event in the next 24 hours nobody is
+       *  taking the athlete to. I will / Ask [name] via
+       *  POST /api/guardian/athletes/<id>/rides. A guardian or a helper
+       *  with Schedule. */
+      kind: 'ride_needed';
+      /** `<athlete id>:<event id>`. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      event: { id: string; title: string; starts_at: string };
+      /** True when another manager asked THIS viewer. */
+      askedYou: boolean;
+      askTarget: { id: string; firstName: string } | null;
+    }
+  | {
+      /** Live events (329): the athlete is in a live round. Watch opens
+       *  /live/<id>. Guardians only. */
+      kind: 'athlete_live';
+      /** The group post id. */
+      id: string;
+      athlete: QueueAthlete;
+      createdAt: string;
+      title: string;
+      canWatch: boolean;
+    }
+  | {
       /** Co-chat (326): a chat the athlete may only have with a guardian in
        *  it is waiting for one to join. Join / Decline via
        *  POST /api/guardian/athletes/<athlete>/cochats/<id>. `title` is the
@@ -466,7 +492,9 @@ export function buildQueueItems(
   controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
   coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = [],
   agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }; createdAt: string }> = [],
-  newCoaches: Array<{ athleteId: string; coachId: string; coachName: string; coachAvatarUrl: string | null; orgName: string; setting: 'ask' | 'pre_approved'; joinedAt: string }> = []
+  newCoaches: Array<{ athleteId: string; coachId: string; coachName: string; coachAvatarUrl: string | null; orgName: string; setting: 'ask' | 'pre_approved'; joinedAt: string }> = [],
+  ridesNeeded: Array<{ athleteId: string; event: { id: string; title: string; starts_at: string }; state: { kind: string }; askTarget: { id: string; firstName: string } | null }> = [],
+  liveRounds: Array<{ athleteId: string; roundId: string; title: string; startedAt: string; canWatch: boolean }> = []
 ): QueueItem[] {
   const athletesById = new Map<string, RosterRow>();
   for (const row of roster) athletesById.set(row.id, row);
@@ -787,5 +815,22 @@ export function buildQueueItems(
     });
   }
 
-  return [...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Who's taking them, and live rounds (329).
+  const rideItems: QueueItem[] = [];
+  for (const r of ridesNeeded) {
+    const athlete = athletesById.get(r.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    rideItems.push({
+      kind: 'ride_needed', id: `${r.athleteId}:${r.event.id}`, athlete: toQueueAthlete(athlete), createdAt: r.event.starts_at,
+      event: r.event, askedYou: r.state.kind === 'asked', askTarget: r.askTarget,
+    });
+  }
+  const liveItems: QueueItem[] = [];
+  for (const l of liveRounds) {
+    const athlete = athletesById.get(l.athleteId);
+    if (!athlete || athlete.supervision_state !== 'supervised') continue;
+    liveItems.push({ kind: 'athlete_live', id: l.roundId, athlete: toQueueAthlete(athlete), createdAt: l.startedAt, title: l.title, canWatch: l.canWatch });
+  }
+
+  return [...liveItems, ...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...rideItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

@@ -207,6 +207,7 @@ export const PROFILE_FK_POLICY: Readonly<Record<string, 'survives' | 'goes' | 'e
   'control_agreements.profile_id': 'goes',
   'family_activity.profile_id': 'goes',
   'athlete_locks.profile_id': 'goes',
+  'event_takers.profile_id': 'goes',
   // Sport profile (311): what the athlete hid on their own page leaves with them.
   'profile_film_hidden.profile_id': 'goes',
   'profile_access.profile_id': 'engine',

@@ -26,7 +26,7 @@ import { AGING_BADGE_MS, type QueueItem as AnyQueueItem } from '@/lib/guardian-q
 // This (pre-redesign) console never shows a Controls ask: one can only be
 // created with the redesign on, where FamilyHome answers it. Typed out here
 // so every switch below stays exhaustive over the kinds this page draws.
-type QueueItem = Exclude<AnyQueueItem, { kind: 'control_ask' | 'copost_waiting' | 'cochat_request' | 'control_agreement' | 'club_coach' }>;
+type QueueItem = Exclude<AnyQueueItem, { kind: 'control_ask' | 'copost_waiting' | 'cochat_request' | 'control_agreement' | 'club_coach' | 'ride_needed' | 'athlete_live' }>;
 import { signalCopy } from '@/lib/risk-signals';
 import GuardianWeekStrip from '@/components/calendar/GuardianWeekStrip';
 import { useFamilyWeek } from '@/lib/calendar/use-family-week';
@@ -265,7 +265,7 @@ function LegacyFamilyConsolePage() {
         setAthletes(data.athletes ?? []);
         setReadOnly(data.readOnly === true);
         if (queueRes.ok) {
-          setQueueItems(((queueData.items ?? []) as AnyQueueItem[]).filter((i): i is QueueItem => i.kind !== 'control_ask' && i.kind !== 'copost_waiting' && i.kind !== 'cochat_request' && i.kind !== 'control_agreement' && i.kind !== 'club_coach'));
+          setQueueItems(((queueData.items ?? []) as AnyQueueItem[]).filter((i): i is QueueItem => i.kind !== 'control_ask' && i.kind !== 'copost_waiting' && i.kind !== 'cochat_request' && i.kind !== 'control_agreement' && i.kind !== 'club_coach' && i.kind !== 'ride_needed' && i.kind !== 'athlete_live'));
           setQueueError('');
         } else {
           setQueueError(queueData.error || 'Could not load the action queue');

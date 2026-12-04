@@ -17,6 +17,8 @@ import {
   type MembershipFacts,
   type QuietHours,
 } from './safety';
+import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, roundStamp, storedLocation, storedWatch, type LiveLocation, type LiveWatch, type RoundStamp } from './live';
+import { isEmergencySetting, type EmergencySetting } from './rides';
 import { guardianCount, readLoosenNeedsBoth, recordFamilyActivity, requestAgreement } from './managers-server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- schema-agnostic admin client, as the other family writers
@@ -134,15 +136,23 @@ export async function unlockAthlete(admin: Admin, actorId: string, profileId: st
 
 // ── Settings: club-verified adults, quiet hours ─────────────────────────────
 
-export interface FamilySafety { clubVerified: ClubVerifiedSetting; quiet: QuietHours | null }
+export interface FamilySafety { clubVerified: ClubVerifiedSetting; quiet: QuietHours | null; liveWatch: LiveWatch; liveLocation: LiveLocation; emergencyInfo: EmergencySetting }
+
+const NO_SAFETY: FamilySafety = { clubVerified: 'ask', quiet: null, liveWatch: 'everyone', liveLocation: 'live', emergencyInfo: 'never' };
 
 export async function readFamilySafety(admin: Admin, profileId: string): Promise<FamilySafety> {
-  if (!enabled()) return { clubVerified: 'ask', quiet: null };
+  if (!enabled()) return NO_SAFETY;
   try {
-    const { data } = await admin.from('athlete_family_settings').select('club_verified, quiet_start, quiet_end, quiet_tz').eq('profile_id', profileId).maybeSingle();
-    return { clubVerified: isClubVerifiedSetting(data?.club_verified) ? data.club_verified : 'ask', quiet: parseQuietHours(data) };
+    const { data } = await admin.from('athlete_family_settings').select('club_verified, quiet_start, quiet_end, quiet_tz, live_watch, live_location, emergency_info').eq('profile_id', profileId).maybeSingle();
+    return {
+      clubVerified: isClubVerifiedSetting(data?.club_verified) ? data.club_verified : 'ask',
+      quiet: parseQuietHours(data),
+      liveWatch: liveWatchOf(data?.live_watch),
+      liveLocation: liveLocationOf(data?.live_location),
+      emergencyInfo: isEmergencySetting(data?.emergency_info) ? data.emergency_info : 'never',
+    };
   } catch {
-    return { clubVerified: 'ask', quiet: null };
+    return NO_SAFETY;
   }
 }
 
@@ -302,4 +312,128 @@ export async function noteCoach(admin: Admin, actorId: string, profileId: string
   if (!result.ok) return result;
   await recordFamilyActivity(admin, profileId, actorId, 'coach_noted', { coach: coachId, name: await nameOf(admin, coachId), setting });
   return { ok: true };
+}
+
+// ── Live event controls (329) ───────────────────────────────────────────────
+
+export async function setLiveWatch(admin: Admin, actorId: string, profileId: string, watch: LiveWatch): Promise<SafetyWrite> {
+  const result = await saveSettings(admin, actorId, profileId, { live_watch: storedWatch(watch) });
+  if (!result.ok) return result;
+  await recordFamilyActivity(admin, profileId, actorId, 'live_changed', { watch });
+  return { ok: true };
+}
+
+export async function setLiveLocation(admin: Admin, actorId: string, profileId: string, location: LiveLocation): Promise<SafetyWrite> {
+  const result = await saveSettings(admin, actorId, profileId, { live_location: storedLocation(location) });
+  if (!result.ok) return result;
+  await recordFamilyActivity(admin, profileId, actorId, 'live_changed', { location });
+  return { ok: true };
+}
+
+export async function setEmergencyInfo(admin: Admin, actorId: string, profileId: string, setting: EmergencySetting): Promise<SafetyWrite> {
+  const result = await saveSettings(admin, actorId, profileId, { emergency_info: setting });
+  if (!result.ok) return result;
+  await recordFamilyActivity(admin, profileId, actorId, 'emergency_changed', { setting });
+  return { ok: true };
+}
+
+/**
+ * What a new LIVE round by this profile is created with. Null for everyone
+ * but a managed athlete whose guardians restricted live watching or the
+ * course: the round is then created exactly as today. Never throws.
+ */
+export async function liveStampFor(admin: Admin, creatorId: string, requestedVisibility: string | null | undefined): Promise<RoundStamp | null> {
+  if (!enabled()) return null;
+  try {
+    const { data: profile } = await admin.from('profiles').select('supervision_state').eq('id', creatorId).maybeSingle();
+    if (profile?.supervision_state !== 'supervised') return null;
+    const safety = await readFamilySafety(admin, creatorId);
+    return roundStamp({ watch: safety.liveWatch, location: safety.liveLocation }, requestedVisibility);
+  } catch {
+    return null;
+  }
+}
+
+export interface FamilyRoundFacts { family_live_watch: string | null; family_live_location: string | null; creator_id: string | null }
+
+/** The stamps on these rounds (only the stamped ones come back). */
+export async function readRoundStamps(admin: Admin, roundIds: string[]): Promise<Map<string, FamilyRoundFacts>> {
+  const out = new Map<string, FamilyRoundFacts>();
+  if (!enabled() || roundIds.length === 0) return out;
+  try {
+    const { data } = await admin.from('group_posts').select('id, creator_id, family_live_watch, family_live_location').in('id', roundIds)
+      .or('family_live_watch.not.is.null,family_live_location.not.is.null');
+    for (const r of data ?? []) out.set(r.id as string, { family_live_watch: r.family_live_watch as string | null, family_live_location: r.family_live_location as string | null, creator_id: r.creator_id as string | null });
+  } catch (e) {
+    console.error('[safety] round stamps read failed:', e);
+  }
+  return out;
+}
+
+/**
+ * For a viewer who is NOT a player in the round: may they watch it by the
+ * family's choice, and is the course kept from them? A manager of the
+ * athlete always sees the course. One stamp read; the viewer's facts are
+ * read only for a stamped round.
+ */
+export async function familyRoundView(
+  admin: Admin,
+  input: { roundId: string; viewerId: string | null; live: boolean }
+): Promise<{ stamped: boolean; watchAllowed: boolean; hideLocation: boolean }> {
+  const stamp = (await readRoundStamps(admin, [input.roundId])).get(input.roundId);
+  if (!stamp) return { stamped: false, watchAllowed: false, hideLocation: false };
+  let isManager = false;
+  let isFan = false;
+  if (input.viewerId && stamp.creator_id) {
+    const [{ data: access }, { data: follow }] = await Promise.all([
+      admin.from('profile_access').select('role').eq('profile_id', stamp.creator_id).eq('user_id', input.viewerId).maybeSingle(),
+      admin.from('follows').select('status').eq('follower_id', input.viewerId).eq('following_id', stamp.creator_id).eq('status', 'accepted').maybeSingle(),
+    ]);
+    isManager = !!access;
+    isFan = !!follow;
+  }
+  return {
+    stamped: true,
+    watchAllowed: input.live && familyWatchAllows(stamp.family_live_watch, { isManager, isFan }),
+    hideLocation: !isManager && hidesLocation(stamp.family_live_location, input.live),
+  };
+}
+
+export interface LiveRoundRow { athleteId: string; roundId: string; title: string; startedAt: string; canWatch: boolean }
+
+/**
+ * Live rounds these managed athletes are playing in, for the guardian's
+ * "[Athlete] is live" card. `canWatch`: a manager may open it (a public
+ * round, or the athlete's own round set to Managers or Fans only). Never
+ * throws: the queue must load.
+ */
+export async function readLiveRounds(admin: Admin, athleteIds: string[]): Promise<LiveRoundRow[]> {
+  if (!enabled() || athleteIds.length === 0) return [];
+  try {
+    const { data } = await admin
+      .from('group_post_participants')
+      .select('profile_id, status, group_post:group_posts!inner(id, title, status, date, visibility, creator_id, family_live_watch, created_at)')
+      .in('profile_id', athleteIds)
+      .in('group_post.status', ['pending', 'active']);
+    const { isRoundLive } = await import('../golf/round-status');
+    const out: LiveRoundRow[] = [];
+    for (const row of data ?? []) {
+      if (row.status === 'declined') continue;
+      const raw = (row as { group_post: unknown }).group_post;
+      const gp = (Array.isArray(raw) ? raw[0] : raw) as { id: string; title: string | null; status: string; date: string | null; visibility: string | null; creator_id: string | null; family_live_watch: string | null; created_at: string } | null;
+      if (!gp || !isRoundLive(gp)) continue;
+      const own = gp.creator_id === row.profile_id;
+      out.push({
+        athleteId: row.profile_id as string,
+        roundId: gp.id,
+        title: gp.title || 'A round',
+        startedAt: gp.created_at,
+        canWatch: gp.visibility === 'public' || (own && familyWatchAllows(gp.family_live_watch, { isManager: true, isFan: false })),
+      });
+    }
+    return out;
+  } catch (e) {
+    console.error('[safety] live rounds read failed:', e);
+    return [];
+  }
 }

@@ -5,7 +5,9 @@
  * The v1 form (Tom's call, Sep 1): identity + offering + emergency
  * contact (name/phone) + free-text MEDICAL NOTES + the photo-consent
  * answer. Medical notes are SENSITIVE: the server serves them only
- * behind the manage_registration gate — never member previews, never
+ * behind the manage_registration gate (and, since 329, to the coach of
+ * an event inside that event's window when a guardian chose "During
+ * events": /api/calendar/events/[id]/emergency) — never member previews, never
  * any public surface (the registrar-only rule is enforced in
  * registration-server.ts, restated here so nobody widens a select
  * without meeting it).
