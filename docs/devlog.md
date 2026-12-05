@@ -20,7 +20,7 @@
 **Not done.**
 - `webkit-mobile` and `android` on staging for the touched areas, switch off and on: not run (the Mac was asleep; the plan had them).
 - `android` `tab-bar` on production: unproven, see above. The same test passes every signed-in step on `mobile`.
-- The eight phone tests were not run against production with the switch on beyond the first; they create managed athletes, and the first one stopped at the login bug. To run after this PR is live.
+- Closed the same day (13:10), after #1696 went live as `586b8867`: all eight `family-console-v2` phone tests pass against production with the switch on (`mobile`, disposable accounts; the first now sets the PIN login), with the desktop test from before.
 - One `edgeqa-` account is left on production from a run the Mac's sleep cut off; the next probe's sweep takes it after three hours.
 - The eleven older red tests on `main` are not from this work and are not fixed here.
 - Rollback: remove the Production variable and redeploy; the old console returns, the new data is ignored.
