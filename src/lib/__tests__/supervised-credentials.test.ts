@@ -5,6 +5,9 @@ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-secret-key');
 import {
   isPinShaped,
   derivePinPassword,
+  derivePinPasswordLegacy,
+  loginCandidates,
+  storedPassword,
   validateSupervisedHandle,
 } from '../supervised-credentials';
 
@@ -31,6 +34,33 @@ describe('derivePinPassword', () => {
     const derived = derivePinPassword('profile-1', '1234');
     expect(derived).not.toContain('1234');
     expect(derived.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('what is stored passes production\'s password policy (Dec 5 2026)', () => {
+  const every = (p: string) => /[a-z]/.test(p) && /[A-Z]/.test(p) && /[0-9]/.test(p) && /[^A-Za-z0-9]/.test(p);
+  it('a PIN always derives a password with every class, for many profiles and PINs', () => {
+    for (let i = 0; i < 400; i++) expect(every(derivePinPassword(`profile-${i}`, String(1000 + i)))).toBe(true);
+  });
+  it('a derived string that already passed is unchanged, so a login that works today still does', () => {
+    for (let i = 0; i < 400; i++) {
+      const legacy = derivePinPasswordLegacy(`profile-${i}`, '1234');
+      if (every(legacy)) expect(derivePinPassword(`profile-${i}`, '1234')).toBe(legacy);
+    }
+  });
+  it('a typed password: kept when it has every class, suffixed when not', () => {
+    expect(storedPassword('Soccer12!')).toBe('Soccer12!');
+    expect(storedPassword('soccer12')).toBe('soccer12Aa1!');
+    expect(every(storedPassword('soccer12'))).toBe(true);
+  });
+  it('sign-in tries every spelling a secret may be stored as', () => {
+    expect(loginCandidates('p', 'soccer12')).toEqual(['soccer12', 'soccer12Aa1!']);
+    expect(loginCandidates('p', 'Soccer12!')).toEqual(['Soccer12!']);
+    const pin = loginCandidates('p', '482915');
+    expect(pin[0]).toBe(derivePinPassword('p', '482915'));
+    expect(pin).toContain(derivePinPasswordLegacy('p', '482915'));
+    expect(pin).toContain('482915');
+    expect(pin).toContain('482915Aa1!');
   });
 });
 

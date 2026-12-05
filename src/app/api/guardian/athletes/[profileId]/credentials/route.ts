@@ -6,6 +6,7 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import {
   isPinShaped,
   derivePinPassword,
+  storedPassword,
   MIN_PASSWORD_LENGTH,
 } from '@/lib/supervised-credentials';
 import { reportRouteError } from '@/lib/observability/report';
@@ -65,7 +66,7 @@ export async function POST(
     }
 
     const actualPassword =
-      mode === 'pin' ? derivePinPassword(profileId, secret) : secret;
+      mode === 'pin' ? derivePinPassword(profileId, secret) : storedPassword(secret);
     const { error: pwError } = await admin.auth.admin.updateUserById(profileId, {
       password: actualPassword,
     });

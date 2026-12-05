@@ -1130,3 +1130,4 @@ New service-role-only table `athlete_locks` (one row while an athlete is locked,
 
 New service-role-only table `athlete_share_cards` (an expiring, revocable link to a managed athlete's stats card; only the token's sha256 is stored). Nothing else in 6c touches the database. Expected result on both databases: `330 APPLIED | true | false | 0 | 330`. Staging: applied Dec 4. **Production: not yet run (Tom, in the SQL editor, after 329, and BEFORE the Phase 6c code deploys).**
 
+**Production: 323 to 330 all applied Dec 4 2026 by Tom in the SQL editor, each result row as expected; `check:schema:prod` green, ledger head 330.**
