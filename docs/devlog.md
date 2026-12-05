@@ -1,5 +1,30 @@
 # Development Log
 
+## December 5, 2026 (11:59) — Family console redesign: live on production for every guardian; the check before it; a child's login that production refused
+
+**What.** The whole redesign (phases 1 to 6, migrations 323 to 330) went to production as one PR, #1695, merged as `22d6492d`, and `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` is now set for Production (Tom, Dec 4: check, then go live, everyone at once). Before that, Phase 7 checked the six phases together and fixed what it found (`docs/specs/family-console.md`, "Phase 7"): five security gaps (the live-round stamp is now the database's own; a course kept back closes the row; a group is judged again when any member leaves; the join door opens only a waiting chat; emergency info is for athletes on that very event, twelve hours at most), the handover (a lock lifts, the family's settings are cleared), Lock now on the red safety card, and a desktop layout test.
+
+**A child's login on production (this PR).** The first family console test against production failed at "Set up login": `Could not set the login`. Production's Auth asks for a lower, an upper, a digit and a symbol. A PIN's derived password is a base64url string that has no symbol about one time in four, and a typed password such as `soccer12` never has all four. Staging's policy is weaker, so no test saw it. `storedPassword()` (`src/lib/supervised-credentials.ts`) keeps a secret that already has every class exactly as it is, so every login that works today keeps working, and adds the shadow suffix to any other; `loginCandidates()` gives the sign-in route every spelling to try. Pinned in `supervised-credentials.test.ts`.
+
+**Proof.**
+- Gate on the release branch: `npm run verify` exit 0 (7,469 tests). `check:schema` and `check:schema:prod` green; production ledger head 330 (Tom ran 323 to 330 in the SQL editor; each result row matched).
+- Switch on, staging: all eight `family-console-v2` tests on `mobile`, the new desktop test on `desktop`.
+- Switch off, staging, the whole suite on `desktop` (453 files, paced) and every `@mobile` file on `mobile` (237 files). No failure came from this work. What stayed red after a re-run alone: eleven tests that fail the same way on `main` (`club-` and `league-membership-settings`, `club-` and `league-public-items`, `golf-league-sync`, `org-app-gallery`, `org-site-modules`, `org-site-news-cover`, `org-site-week`, `org-staff-invite`, `org-venues`; each was run on `origin/main` to be sure), `composer-default-general` on `mobile` (also red on `main`), the admin-console specs (`ADMIN_SESSION_SECRET` is not set locally), `explore-course-search` (staging has no course catalogue) and `sentry-relay` (Sentry answered 429).
+- Production, switch off, on `22d6492d`, the `@smoke` set: `desktop` 14 passed, 2 failed; `mobile` 3 passed, 1 failed. The three are the launch gate, by design, the same as December 3. `android` 3 passed; `tab-bar` did not finish in three tries.
+- Production, switch on (deployment `q2w7lhhsw`, same commit): `/api/health` ok; `@smoke` on `desktop` 14 passed, the same 2 by design; the family console desktop test passed against production; the phone test rendered the menu card ("Family console, 2 need you, Maya and Theo") and stopped at the login bug above.
+
+**Mistakes, mine.**
+- The first production probe was `npm run test:e2e:prod -- --project=desktop` with no `--grep @smoke`: the whole suite, 440 tests, 5.9 hours against production. It tripped production's own rate limits (26 "Too many requests") and 204 tests failed; the result proved nothing and was thrown away. The one failure in it that mattered (`direct-message`: a private owner's post shown to a non-follower) passes alone on production with fresh accounts, 2 of 2: the long run's shared accounts had followed each other. The probe is `--grep @smoke` or a named short list, one project at a time.
+- The Mac slept through the night runs (lid closed). Runs of four tests took over an hour and the Android `tab-bar` test was cut at a different step each time. Long unattended runs need the Mac awake.
+
+**Not done.**
+- `webkit-mobile` and `android` on staging for the touched areas, switch off and on: not run (the Mac was asleep; the plan had them).
+- `android` `tab-bar` on production: unproven, see above. The same test passes every signed-in step on `mobile`.
+- The eight phone tests were not run against production with the switch on beyond the first; they create managed athletes, and the first one stopped at the login bug. To run after this PR is live.
+- One `edgeqa-` account is left on production from a run the Mac's sleep cut off; the next probe's sweep takes it after three hours.
+- The eleven older red tests on `main` are not from this work and are not fixed here.
+- Rollback: remove the Production variable and redeploy; the old console returns, the new data is ignored.
+
 ## December 4, 2026 (10:45) — Family console redesign, Phase 6c: weekly recap, review hints, recruiting share card, record export (migration 330)
 
 **Why.** Tom said go on 6c, the last part of the design's Phase 6 (`docs/family-console/SPEC.txt` 2.7: F4, F7, F9, F10). His decisions: hints read the caption only, no AI; the export is a spreadsheet file (CSV) only. Rules: `docs/specs/family-console.md`, "Phase 6c". Everything visible is behind `FEATURE_FAMILY_CONSOLE_V2`.

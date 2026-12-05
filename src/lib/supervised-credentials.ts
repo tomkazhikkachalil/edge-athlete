@@ -9,6 +9,7 @@
 // Recovery routes to the guardian (no email exists on the child).
 
 import { createHmac } from 'crypto';
+import { hasEveryPasswordClass, SHADOW_PASSWORD_SUFFIX } from '@/lib/auth/shadow-password';
 
 export const PIN_REGEX = /^\d{4,6}$/;
 export const MIN_PASSWORD_LENGTH = 6;
@@ -24,11 +25,36 @@ function pinKey(): string {
   return key;
 }
 
-/** The actual Supabase password stored for a PIN credential. */
-export function derivePinPassword(profileId: string, pin: string): string {
+/**
+ * What is stored for a secret (Dec 5 2026). Production's Auth asks for a
+ * lower, an upper, a digit and a symbol; a child's password ("soccer12") or
+ * a PIN's derived string often misses one, and the guardian got "Could not
+ * set the login". A secret that already has every class is stored as it is
+ * (so every login that works today keeps working); any other gets the
+ * suffix. The sign-in route tries both spellings.
+ */
+export function storedPassword(secret: string): string {
+  return hasEveryPasswordClass(secret) ? secret : `${secret}${SHADOW_PASSWORD_SUFFIX}`;
+}
+
+/** The PIN's derived string as it was stored before Dec 5 2026. */
+export function derivePinPasswordLegacy(profileId: string, pin: string): string {
   return createHmac('sha256', pinKey())
     .update(`${profileId}:${pin}`)
     .digest('base64url');
+}
+
+/** The actual Supabase password stored for a PIN credential. */
+export function derivePinPassword(profileId: string, pin: string): string {
+  return storedPassword(derivePinPasswordLegacy(profileId, pin));
+}
+
+/** Every password a typed secret may be stored as, most likely first. */
+export function loginCandidates(profileId: string, secret: string): string[] {
+  const out = isPinShaped(secret)
+    ? [derivePinPassword(profileId, secret), derivePinPasswordLegacy(profileId, secret), storedPassword(secret), secret]
+    : [secret, storedPassword(secret)];
+  return [...new Set(out)].filter(p => p.length >= 6);
 }
 
 /**

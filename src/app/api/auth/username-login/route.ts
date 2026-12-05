@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { getSupabaseAdmin } from '@/lib/auth-server';
-import { isPinShaped, derivePinPassword } from '@/lib/supervised-credentials';
+import { loginCandidates } from '@/lib/supervised-credentials';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { reportRouteError } from '@/lib/observability/report';
 
@@ -64,11 +64,8 @@ export async function POST(request: NextRequest) {
 
     // PIN-shaped secrets try the derived password first, then fall back to a
     // literal digit password (a guardian may have set one).
-    const candidates = isPinShaped(secret)
-      ? [derivePinPassword(child.id, secret), secret]
-      : [secret];
-    for (const password of candidates) {
-      if (password.length < 6) continue;
+    // Each may be stored with the policy suffix (storedPassword).
+    for (const password of loginCandidates(child.id, secret)) {
       const { error } = await supabase.auth.signInWithPassword({
         email: child.email,
         password,

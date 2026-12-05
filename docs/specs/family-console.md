@@ -228,6 +228,8 @@ Tom said go on 6c, Dec 4 2026 (SPEC 2.7 F4, F7, F9, F10). His decisions: hints r
 
 ## Phase 7: the check before go-live (Dec 4 2026)
 
+**Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).
+
 Everything from Phases 1 to 6 on one branch (`release/family-console`), checked together. What the check changed:
 
 **The round stamp belongs to the database.** `group_posts` is writable from the browser by its creator, so a route cannot be what stamps a round or keeps the stamp. 329 now carries two triggers: `family_live_stamp` (BEFORE INSERT: a managed athlete's live golf round is stamped from `athlete_family_settings`, whoever inserts it) and `family_live_restore` (BEFORE UPDATE, every update: a browser can never change the three `family_live_*` columns; visibility is fixed while the round carries `family_live_restore`; it goes back when the round ends). "A browser" is a request whose JWT role is `authenticated` or `anon`. The app no longer stamps (`liveStampFor` and `roundStamp` are gone); `live.ts` keeps the readers' rules.
