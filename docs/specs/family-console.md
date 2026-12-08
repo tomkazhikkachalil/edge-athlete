@@ -268,7 +268,12 @@ Tom (Dec 8 2026): tell them, plainly.
 - **Signing in.** The form says "Password or PIN" and tells a username holder their guardian can reset it. A refused username sign-in is one sentence for every case (wrong PIN, no login yet, handed over, no such username).
 - **No adult screens.** A managed athlete is never sent to `/onboarding`, never sees the get-started card, the made-up email, the Delete door (the route answers 403 before the password check) or "Start a club / league".
 - Tests: `athlete-notice.test.ts`, `e2e/family-child.spec.ts` (two, as the child on a phone, any build), the safety test in `family-console-v2` reads the notices.
-- Still to build on the child's side: the composer's and comment's wording when held or locked, the visible "Show [Name]" shield in a thread, live-round limits on the child's round screen, who is taking them on their Schedule, the handover page.
+- **Honest words where the child acts.** The composer's slide reads "Sent to [Name] for an OK" when the post is held. A `rejected` post says whose "no" it was: a guardian's co-post the athlete turned down stays "You said not this one" after a reload (`data-post-rejected="by-athlete"`); the athlete's own post names the guardian and offers Delete.
+- **Who is taking them.** `GET /api/profile/rides?eventIds=` gives a managed athlete the taker's first name for their own events (never who was only asked); `MyRideLine` shows "[Name] is taking you" on the event.
+- **The shield in plain sight.** "Show this to my guardian" is a header button in every thread for a managed athlete (it was only a menu row).
+- **The handover page** lists what changes before it happens: sign in with the email, Controls / quiet hours / approvals end, chats a guardian sits in become read-only, privacy settings stay.
+- **Live rounds.** The notice states the setting in words ("Who can watch your live rounds: your fans only").
+- Known edges, not built: the shield is not in the desktop chat dock (the full thread has it); the child's own round screen does not show the guardians' live limit (the notice and the stamp on the round carry it); a held comment's and a locked message's wording are the server's sentence shown as an error, not a designed state; the "Asked" pill's closing rules were not revisited.
 
 ## Phase 7: the check before go-live (Dec 4 2026)
 

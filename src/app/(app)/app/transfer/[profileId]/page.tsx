@@ -497,6 +497,11 @@ export default function TransferPage() {
                     ? (isAthlete ? 'Your guardian will no longer see your account.' : 'Your access will be removed.')
                     : (isAthlete ? 'Your guardian can still see your profile (view-only).' : 'Your access becomes view-only.')}
                 </li>
+                {/* What else changes, said before it happens (Dec 8 2026). */}
+                <li data-handover-changes="">{isAthlete ? 'You will sign in with that email, not your username and PIN.' : `${athleteName} signs in with that email, not a username and PIN.`}</li>
+                <li>{isAthlete ? 'Controls, quiet hours and approvals end: your posts and comments go up without an OK.' : 'Controls, quiet hours and approvals end.'}</li>
+                <li>{isAthlete ? 'Chats a guardian sits in become read-only. You can start new ones.' : 'Chats you sit in become read-only.'}</li>
+                <li>{isAthlete ? 'Your privacy settings stay as they are until you change them.' : 'Privacy settings stay as they are until they are changed.'}</li>
               </ul>
               <p className="text-sm text-tertiary mb-4">
                 {isAthlete ? 'Changed your mind? You can still stop it.' : 'Either of you can still cancel until the wait ends.'}

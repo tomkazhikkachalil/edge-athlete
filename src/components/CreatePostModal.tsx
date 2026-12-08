@@ -61,6 +61,7 @@ import FaIcon from '@/components/FaIcon';
 import { faClockRotateLeft } from '@/lib/icons/fa/clock-rotate-left';
 import { faXmark } from '@/lib/icons/fa/xmark';
 import { sportIcon } from '@/lib/sports/sport-icons';
+import { guardianWord, useMyGuardians } from '@/components/family/useMyGuardians';
 
 // The preview draws the real feed card: loaded on the first tap of the eye
 // key, never with the composer.
@@ -264,6 +265,9 @@ export default function CreatePostModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   // The post is up: the slide shows "Posted" for a moment, then the composer closes.
   const [posted, setPosted] = useState(false);
+  // A managed athlete's post that waits for a guardian says so, never "Posted" (Dec 8 2026).
+  const [heldForOk, setHeldForOk] = useState(false);
+  const myGuardians = useMyGuardians();
   const [showPreview, setShowPreview] = useState(false);
   // A draft the person SAVED and then restored stays a saved draft while they work on it.
   const [draftKept, setDraftKept] = useState(false);
@@ -410,6 +414,7 @@ export default function CreatePostModal({
     setCustomHashtag('');
     setShowPreview(false);
     setPosted(false);
+    setHeldForOk(false);
     setDraftKept(false);
     setTaggedProfilesData([]);
     setAttached(null);
@@ -963,8 +968,11 @@ export default function CreatePostModal({
       }
 
       // The slide reads "Posted" for a moment, then the composer closes as it always did.
+      // Held for a guardian: it reads "Sent to Jordan for an OK", a little longer.
+      const held = result.post?.status === 'pending_approval';
+      setHeldForOk(held);
       setPosted(true);
-      await new Promise(resolve => setTimeout(resolve, 600));
+      await new Promise(resolve => setTimeout(resolve, held ? 1500 : 600));
       closeAndReset();
     } catch (e) {
       console.error('Failed to create post:', e);
@@ -1404,7 +1412,7 @@ export default function CreatePostModal({
                 className="min-w-0 flex-1"
                 label={slideWords({ uploading, posting: false, posted: false })}
                 busyLabel="Posting"
-                doneLabel="Posted"
+                doneLabel={heldForOk ? `Sent to ${guardianWord(myGuardians)} for an OK` : 'Posted'}
                 ariaLabel="Slide to post"
                 {...(coPost && coPostSwitch.shown && askFirst
                   ? { ...(uploading ? {} : { label: slideLabel(coPost.athlete.firstName, true) }), busyLabel: 'Sending', doneLabel: 'Sent', ariaLabel: slideLabel(coPost.athlete.firstName, true) }

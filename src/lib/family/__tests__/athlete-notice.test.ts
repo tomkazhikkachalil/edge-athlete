@@ -27,7 +27,9 @@ describe('what a managed athlete is told (Tom, Dec 8 2026: plainly)', () => {
     expect(athleteNotice('ride_cleared', 'Alex', {})?.title).toBe('Alex is no longer taking you');
     expect(athleteNotice('share_card_made', 'Jordan', { days: 30 })?.message).toContain('30 days');
     expect(athleteNotice('share_card_off', 'Jordan')?.title).toContain('turned off');
-    expect(athleteNotice('live_changed', 'Jordan')?.title).toContain('live rounds');
+    expect(athleteNotice('live_changed', 'Jordan')?.title).toContain('live round');
+    expect(athleteNotice('live_changed', 'Jordan', { watch: 'fans' })?.title).toBe('Who can watch your live rounds: your fans only');
+    expect(athleteNotice('live_changed', 'Jordan', { location: 'after' })?.title).toBe('The course on your live rounds: shown after the round');
     expect(athleteNotice('emergency_changed', 'Jordan', { setting: 'during_events' })?.title).toContain('can see');
     expect(athleteNotice('emergency_changed', 'Jordan', { setting: 'never' })?.title).toContain('no longer');
     expect(athleteNotice('manager_added', 'Gran', { name: 'Gran' })?.title).toBe('Gran now helps manage your account');

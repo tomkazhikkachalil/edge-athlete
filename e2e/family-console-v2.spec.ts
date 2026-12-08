@@ -509,6 +509,10 @@ test('Family console v2, co-posting: Post with the athlete, the athlete OKs or d
     await kid.locator('[data-post-detail] [data-copost-request]').locator('[data-copost-decline]').click();
     await expect(kid.locator('[data-post-detail] [data-copost-declined]')).toBeVisible();
     expect((await statusOf(no))?.status).toBe('rejected');
+    // After a reload it is still HER no, never "Not approved by a guardian".
+    await kid.goto(`/feed?post=${(await statusOf(no))!.id}`);
+    await expect(kid.locator('[data-post-rejected="by-athlete"]').first()).toContainText('You said not this one');
+    await expect(kid.locator('[data-post-rejected="by-guardian"]')).toHaveCount(0);
     const { data: toldNo } = await admin.from('notifications').select('title').eq('user_id', parent.id).eq('type', 'copost_result').order('created_at', { ascending: false }).limit(1);
     expect(toldNo?.[0]?.title).toBe('Maya said not this one');
 
@@ -1466,6 +1470,11 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     await page.goto(`/app/guardian/athlete/${maya}?tab=schedule`);
     const line = page.locator(`[data-ride-event="${eventId}"]`);
     await expect(line.locator('[data-family-ride-line]')).toHaveText('Alex is taking Maya');
+    // Maya sees who is taking her (only the taker's first name), and was told.
+    expect((await (await child.get(`/api/profile/rides?eventIds=${eventId}`)).json()).rides).toEqual({ [eventId]: 'Alex' });
+    expect((await (await ctx.request.get(`/api/profile/rides?eventIds=${eventId}`)).json()).rides).toEqual({});
+    const { data: rideNotices } = await admin.from('notifications').select('title').eq('user_id', maya).eq('type', 'family_notice');
+    expect((rideNotices ?? []).some(r => (r.title as string).startsWith('Alex is taking you'))).toBe(true);
     await line.getByRole('button', { name: 'I will' }).click();
     await expect(line.locator('[data-family-ride-line]')).toHaveText('You are taking Maya');
     await noOverflow(page, 'schedule with rides');

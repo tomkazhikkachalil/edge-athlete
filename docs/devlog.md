@@ -10,7 +10,9 @@
 
 **Proof.** `npm run verify` exit 0 (7,493 tests). Staging: `family-child` 2 of 2 on `mobile` (switch off); `family-console-v2` 8 of 8 on `mobile` (switch on), the safety test reading the athlete's notices. Migration 332 on staging: `332 APPLIED | true | 85 | 332`. Production: 331 and 332 not yet run.
 
-**Not done.** The rest of the child's side (listed in the spec, PR 3a), webkit-mobile and android runs, PR 4.
+**Second batch (12:30), same PR.** The composer says "Sent to [Name] for an OK" when held; a `rejected` post says whose "no" it was (the audit's finding: a co-post the athlete turned down read "Not approved by a guardian" after a reload); the athlete's event shows who is taking them (`/api/profile/rides`, `MyRideLine`); the "Show this to my guardian" shield is a header button; the handover page lists what changes; the live-round notice states the setting. Proof: `npm run verify` exit 0 (7,493 tests); staging, switch on, `mobile`: co-posting, co-chat, schedule-and-live pass with the new checks.
+
+**Not done.** Four known edges on the child's side (spec, PR 3a), webkit-mobile and android runs, PR 4.
 
 ## December 8, 2026 (09:29) — Bullet-proof round, PR 2a: a choice sticks, the family keeps its order, passwords production accepts
 

@@ -641,6 +641,8 @@ function PostCard({
   };
 
   const isOwner = currentUserId === post.profile.id;
+  // Written by someone else onto this profile: a guardian's co-post.
+  const coPostByGuardian = !!post.created_by && post.created_by.id !== post.profile.id;
   const challengePrefill = isOwner ? challengePrefillFor(post) : null;
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -786,10 +788,24 @@ function PostCard({
           )}
         </div>
       )}
+      {/* Whose "no" it was (Dec 8 2026): a guardian's post the ATHLETE turned
+          down stays "You said not this one" after a reload; the athlete's own
+          post a guardian did not approve names the guardian and offers Delete. */}
       {post.status === 'rejected' && (
-        <div className="px-4 py-2 bg-surface-sunken border-b border-border text-xs font-medium text-tertiary flex items-center gap-2">
+        <div className="px-4 py-2 bg-surface-sunken border-b border-border text-xs font-medium text-tertiary flex items-center gap-2" data-post-rejected={isOwner && coPostByGuardian ? 'by-athlete' : 'by-guardian'}>
           <FaIcon icon={faCircleMinus} />
-          Not approved by a guardian — not visible to anyone else.
+          <span className="min-w-0 flex-1">
+            {isOwner && coPostByGuardian
+              ? <>You said not this one. Nobody else saw it.</>
+              : isOwner && familyV2
+                ? <>Not approved by {guardianWord(myGuardians)}. Not visible to anyone else.</>
+                : <>Not approved by a guardian — not visible to anyone else.</>}
+          </span>
+          {isOwner && !coPostByGuardian && onDelete && (
+            <button type="button" onClick={handleDeleteClick} data-post-rejected-delete="" className="shrink-0 font-semibold text-brand-fg min-h-[44px] -my-2 px-1">
+              Delete
+            </button>
+          )}
         </div>
       )}
       {/* Send-back (129): the guardian asked for edits — saving an edit IS
