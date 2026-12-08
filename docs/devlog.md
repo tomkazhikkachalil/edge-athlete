@@ -1,5 +1,18 @@
 # Development Log
 
+## December 7, 2026 (22:54) — Family console: the iPhone-engine and Android checks owed from the go-live
+
+**What.** The two browser checks the December 5 entry listed as not done, on staging, the Mac awake.
+
+**Result.**
+- Switch off, the touched areas (messages, guardian, launch gate, recruiting, calendar, feed, comments, notifications, live golf, posts, profile; 35 files, one area at a time): `android` 41 passed, 0 failed. `webkit-mobile` 40 passed, 1 failed: `calendar-timezone.spec.ts:128` ("Navigation … is interrupted by another navigation" at `page.goto('/calendar?event=…')`). It fails the same way on `62e249a1`, the commit before the release, so it is not from this work.
+- Switch on, the eight `family-console-v2` tests: `android` 8 of 8. `webkit-mobile`: tests 2 to 8 pass; the first ("menu card and badge, home, review, athlete tabs, setup steps") is intermittent, 7 passes in 10 runs, and it failed at a different step each time (the "Who can message" choice still read "Nobody" after the tap; the browser closed at the setup card; the menu card read "Theo and Maya", 2 posts, where the test expects "Maya and Theo", 1 post).
+- Production, `android`, `tab-bar` (the test sleep cut off on December 5): every signed-in step passes on `586b8867`; it stops at the signed-out "Log in" link, the launch gate, by design. The sweep at that probe removed the leftover `edgeqa-` account (3 of 3).
+
+**Not done.**
+- The intermittent first test on the iPhone engine is not explained. The "Who can message" miss was seen once and did not come back in nine more runs. One possible cause, not proven: the athlete page's load effect (`[user, profileId, retryKey]`) runs again when the auth context hands over a new `user` object, and its answer replaces a choice made a moment earlier. That code is older than the redesign. The order of the names on the menu card is not fixed when two athletes are created in the same moment.
+- `calendar-timezone.spec.ts:128` on `webkit-mobile` is red on `main` and was not fixed.
+
 ## December 5, 2026 (11:59) — Family console redesign: live on production for every guardian; the check before it; a child's login that production refused
 
 **What.** The whole redesign (phases 1 to 6, migrations 323 to 330) went to production as one PR, #1695, merged as `22d6492d`, and `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` is now set for Production (Tom, Dec 4: check, then go live, everyone at once). Before that, Phase 7 checked the six phases together and fixed what it found (`docs/specs/family-console.md`, "Phase 7"): five security gaps (the live-round stamp is now the database's own; a course kept back closes the row; a group is judged again when any member leaves; the join door opens only a waiting chat; emergency info is for athletes on that very event, twelve hours at most), the handover (a lock lifts, the family's settings are cleared), Lock now on the red safety card, and a desktop layout test.
