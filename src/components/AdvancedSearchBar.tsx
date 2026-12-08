@@ -55,7 +55,9 @@ const PLACE_RADIUS_KM = 50;
 
 export default function AdvancedSearchBar() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, profile: viewerProfile } = useAuth();
+  // A managed athlete is not offered the organiser's doors (Dec 8 2026).
+  const managedAthlete = viewerProfile?.supervision_state === 'supervised';
   const [showFilters, setShowFilters] = useState(false);
 
   // Filter state
@@ -704,7 +706,7 @@ export default function AdvancedSearchBar() {
                   Deliberately NOT role="option" rows: the flat navIndex
                   arithmetic spans five sections, and more participants churn
                   every offset for zero benefit. */}
-              <div className="border-t border-border-subtle">
+              <div className={managedAthlete ? 'hidden' : 'border-t border-border-subtle'}>
                 <button
                   type="button"
                   onClick={() => {

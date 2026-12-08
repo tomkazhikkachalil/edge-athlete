@@ -1155,6 +1155,11 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     await page.waitForTimeout(800);
     await expect(lock).toHaveAttribute('data-family-lock', 'locked');
     expect((await admin.from('athlete_locks').select('profile_id').eq('profile_id', maya)).data).toHaveLength(1);
+    // Maya is told, plainly: the lock, and the quiet hours set earlier. Never a reason.
+    const told = async () => ((await admin.from('notifications').select('title, message').eq('user_id', maya).eq('type', 'family_notice').order('created_at')).data ?? []).map(r => r.title as string);
+    expect(await told()).toEqual(expect.arrayContaining(['Jordan locked your account', 'Jordan changed your Controls']));
+    expect((await told()).some(t => t.startsWith('Quiet hours are '))).toBe(true);
+    expect((await (await child.get('/api/profile/managed-state')).json()).locked).toEqual({ byFirstName: 'Jordan' });
     await noOverflow(page, 'locked');
     await shot(page, '14-locked');
     expect(await profileNow()).toEqual({ visibility: 'private', messaging_permission: 'nobody' });

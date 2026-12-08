@@ -71,6 +71,40 @@ export async function recordFamilyActivity(
   } catch (e) {
     console.error('[managers] activity insert failed:', e);
   }
+  await tellAthlete(admin, profileId, actorId, kind, detail);
+}
+
+/**
+ * The athlete is told, plainly (Tom, Dec 8 2026): written from the same
+ * record as Recent, so no action is recorded for the adults and left unsaid
+ * to the child. The words are athlete-notice.ts. Best-effort; never for the
+ * athlete's own action, and only while they are managed.
+ */
+async function tellAthlete(admin: Admin, profileId: string, actorId: string | null, kind: ActivityKind, detail: Record<string, unknown>): Promise<void> {
+  try {
+    if (!actorId || actorId === profileId) return;
+    const { athleteNotice } = await import('./athlete-notice');
+    // Asked before any read: most kinds have no notice.
+    if (!athleteNotice(kind, 'x', detail)) return;
+    const [{ data: athlete }, actor] = await Promise.all([
+      admin.from('profiles').select('supervision_state').eq('id', profileId).maybeSingle(),
+      nameOf(admin, actorId),
+    ]);
+    if (athlete?.supervision_state !== 'supervised') return;
+    const notice = athleteNotice(kind, actor, detail);
+    if (!notice) return;
+    const { notifyUser } = await import('../guardian-notify');
+    await notifyUser(admin, profileId, {
+      type: 'family_notice',
+      title: notice.title,
+      message: notice.message,
+      actionUrl: notice.actionUrl,
+      actorId,
+      metadata: { kind },
+    });
+  } catch (e) {
+    console.error('[managers] athlete notice failed:', e);
+  }
 }
 
 async function nameOf(admin: Admin, userId: string): Promise<string> {

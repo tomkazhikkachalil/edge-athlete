@@ -15,7 +15,9 @@ import { faTrophy } from '@/lib/icons/fa/trophy';
 // keeps the card useful: doors to the two Start pages.
 
 export default function YourOrgsCard() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  // A managed athlete is not offered the organiser's doors (Dec 8 2026).
+  const managedAthlete = profile?.supervision_state === 'supervised';
   const [orgs, setOrgs] = useState<OrgMembership[] | null>(null);
 
   useEffect(() => {
@@ -82,8 +84,8 @@ export default function YourOrgsCard() {
             <FaIcon icon={faFlag} className="text-green-400 text-lg" />
           </div>
           <p className="text-sm font-medium text-secondary mb-1">No clubs or leagues yet</p>
-          <p className="text-xs text-faint mb-3">Join one from Explore or search — or start your own.</p>
-          <div className="flex gap-2">
+          <p className="text-xs text-faint mb-3">{managedAthlete ? 'Join one from Explore or search.' : 'Join one from Explore or search — or start your own.'}</p>
+          <div className={managedAthlete ? 'hidden' : 'flex gap-2'}>
             <Link
               href="/league/start"
               className="px-3 py-1.5 text-xs font-medium rounded-md border border-border-strong text-secondary hover:bg-surface-sunken transition-colors"

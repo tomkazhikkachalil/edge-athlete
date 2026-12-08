@@ -259,6 +259,17 @@ Still to build from the plan's PR 2: "both must agree" for turning the switch of
 
 **Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
 
+### PR 3a: the child's side (migration 332)
+
+Tom (Dec 8 2026): tell them, plainly.
+
+- **A notice for each guardian action.** `recordFamilyActivity` (the one writer of Recent) also tells the managed athlete: the words are `athleteNotice(kind, actor, detail)` in `src/lib/family/athlete-notice.ts` (zero imports, pinned). Told: locked, unlocked, quiet hours set / off, Controls changed (each row's new level, "Your own" never "Their own"), a guardian joined or declined a chat, who is taking them or no longer is, a share card link made or turned off, live and emergency settings, a manager added or removed. Never told: what the adults decide between themselves (requests to agree, "both must agree", abilities, exports, Ask-a-ride, coach pre-approval), and anything that already has its own notice (posts, comments, fans, asks, invites). Never in a notice: a note, a reason, message or post content. Type `family_notice` (migration 332, System tab). Not sent for the athlete's own action or to an account that is not managed.
+- **A banner.** `ManagedBanner` on the feed, the athlete's profile and Messages, from `GET /api/profile/managed-state` (`private, no-store`; not behind the switch, because a lock and quiet hours hold in every build): "Locked by [Name]" with what is paused, or "Quiet hours until 7 am (Toronto time)". A lock wins. Re-read when the tab comes back. `ManagedWithStrip` also mounts on the feed (screen 12).
+- **Signing in.** The form says "Password or PIN" and tells a username holder their guardian can reset it. A refused username sign-in is one sentence for every case (wrong PIN, no login yet, handed over, no such username).
+- **No adult screens.** A managed athlete is never sent to `/onboarding`, never sees the get-started card, the made-up email, the Delete door (the route answers 403 before the password check) or "Start a club / league".
+- Tests: `athlete-notice.test.ts`, `e2e/family-child.spec.ts` (two, as the child on a phone, any build), the safety test in `family-console-v2` reads the notices.
+- Still to build on the child's side: the composer's and comment's wording when held or locked, the visible "Show [Name]" shield in a thread, live-round limits on the child's round screen, who is taking them on their Schedule, the handover page.
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).

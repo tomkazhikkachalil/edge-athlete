@@ -182,7 +182,11 @@ export async function applyControls(
     if (auditError) console.error('[controls] audit insert failed:', auditError);
     // Co-managers (327): the shared record.
     const { recordFamilyActivity } = await import('./managers-server');
-    await recordFamilyActivity(admin, profileId, actorId, 'controls_changed', { rows: auditRows.map(r => r.field) });
+    await recordFamilyActivity(admin, profileId, actorId, 'controls_changed', {
+      rows: auditRows.map(r => r.field),
+      // The new level of each row that changed: what the athlete is told.
+      to: Object.fromEntries(CONTROL_ROWS.filter(row => before.controls[row] !== next[row]).map(row => [row, next[row]])),
+    });
   }
 
   const state = await readControlsState(admin, profileId);

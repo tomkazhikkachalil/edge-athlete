@@ -91,6 +91,7 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'event_invite',
       'event_response',
       'event_update',
+      'family_notice',
       'moderation_notice',
       'post_approval_result',
       'post_heads_up',
