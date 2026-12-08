@@ -7,6 +7,7 @@ import { FEATURE_FLAGS } from '@/lib/features';
 import { redeemGuardianInvite } from '@/lib/guardian-invites';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { reportRouteError } from '@/lib/observability/report';
+import { passwordProblem } from '@/lib/auth/password-rule';
 
 // ── POST /api/auth/activate ───────────────────────────────────────────────────
 // Post-transfer account activation: the new owner consumes their single-use
@@ -25,12 +26,11 @@ export async function POST(request: NextRequest) {
     if (token.length < 20) {
       return NextResponse.json({ error: 'Invalid activation link.' }, { status: 400 });
     }
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: 'Password must be at least 6 characters.' },
-        { status: 400 }
-      );
-    }
+    // Checked BEFORE the link is used up (Dec 8 2026): production's Auth
+    // refuses a password without every class, and by then the single-use
+    // link was already spent.
+    const problem = passwordProblem(password);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
     const limited = await enforceRateLimit(request, 'activate');
     if (limited) return limited;

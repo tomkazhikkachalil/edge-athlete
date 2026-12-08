@@ -421,7 +421,7 @@ export default function FamilyHome() {
                     items={needs.items}
                     athletes={needsAthletes}
                     nowMs={nowMs}
-                    onHandled={needs.removeItem}
+                    onHandled={needs.removeNeed}
                     onError={setActionError}
                   />
                 </section>

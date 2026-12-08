@@ -12,10 +12,9 @@ import { randomBytes } from 'crypto';
 
 export const SHADOW_PASSWORD_SUFFIX = 'Aa1!';
 
-/** The four classes Supabase's strictest policy asks for. */
-export function hasEveryPasswordClass(password: string): boolean {
-  return /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
-}
+/** The four classes Supabase's strictest policy asks for (one definition:
+ *  password-rule.ts, which forms can import without `crypto`). */
+export { hasEveryPasswordClass } from './password-rule';
 
 /** 256 random bits (base64url) plus one of each class. */
 export function shadowPassword(): string {

@@ -9,6 +9,7 @@ import FaIcon from '@/components/FaIcon';
 import { faCircleCheck } from '@/lib/icons/fa/circle-check';
 import { faPeopleRoof } from '@/lib/icons/fa/people-roof';
 import { faUserCheck } from '@/lib/icons/fa/user-check';
+import { passwordProblem, PASSWORD_RULE } from '@/lib/auth/password-rule';
 
 // ── /athlete-claim/[token] — take ownership of a stub athlete (R3) ──────────
 // The org-claim page shape (BrandBar, string-union machine, non-dead-end
@@ -230,12 +231,15 @@ export default function AthleteClaimPage() {
                     type="password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
+                    autoComplete="new-password"
+                    aria-describedby="password-rule"
                     className="w-full px-3 py-2 border border-border-strong rounded-md outline-none"
                   />
+                  <p id="password-rule" className="mt-1 text-xs text-muted" data-password-rule="">{PASSWORD_RULE}</p>
                 </div>
                 <button
                   type="button"
-                  disabled={!email.trim() || password.length < 6}
+                  disabled={!email.trim() || passwordProblem(password) !== null}
                   onClick={() => void post({ mode: 'self', email: email.trim(), password })}
                   className={primaryBtn}
                 >

@@ -12,6 +12,7 @@ import FaIcon from '@/components/FaIcon';
 import { faCircleCheck } from '@/lib/icons/fa/circle-check';
 import { faLinkSlash } from '@/lib/icons/fa/link-slash';
 import { faSpinner } from '@/lib/icons/fa/spinner';
+import { passwordProblem, PASSWORD_RULE } from '@/lib/auth/password-rule';
 
 // ── Post-transfer activation + review ────────────────────────────────────────
 // The link from the "your account is now yours" email. Three beats, one page:
@@ -53,7 +54,8 @@ export default function ActivatePage() {
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (password.length < 6) { setError('Password must be at least 6 characters.'); return; }
+    const problem = passwordProblem(password);
+    if (problem) { setError(problem); return; }
     if (password !== confirm) { setError("Those passwords don't match."); return; }
     setBusy(true);
     try {
@@ -172,11 +174,13 @@ export default function ActivatePage() {
                     id="new-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    minLength={6}
+                    minLength={8}
                     required
                     autoComplete="new-password"
+                    aria-describedby="password-rule"
                     className="w-full border border-border-strong rounded-md px-4 py-3 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-violet-500"
                   />
+                  <p id="password-rule" className="mt-1 text-xs text-muted" data-password-rule="">{PASSWORD_RULE}</p>
                 </div>
                 <div>
                   <label htmlFor="confirm-password" className="block text-sm font-medium text-secondary mb-1">
@@ -187,7 +191,7 @@ export default function ActivatePage() {
                     id="confirm-password"
                     value={confirm}
                     onChange={e => setConfirm(e.target.value)}
-                    minLength={6}
+                    minLength={8}
                     required
                     autoComplete="new-password"
                     className="w-full border border-border-strong rounded-md px-4 py-3 text-sm text-primary focus:outline-none focus:ring-2 focus:ring-violet-500"

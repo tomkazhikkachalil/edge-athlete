@@ -20,6 +20,12 @@ export const AGING_BADGE_MS = 48 * 3_600_000;
  *  amber tone in transferStateChip (transfer-ui.ts). */
 export const TRANSFER_NEEDS_GUARDIAN = new Set(['requested', 'dual_confirm']);
 
+/** One card, exactly. Two siblings can share an id (the same event, coach or
+ *  group chat makes a card for each), so the id alone is not a key. */
+export function needKey(item: { kind: string; id: string; athlete: { id: string } }): string {
+  return `${item.kind}:${item.id}:${item.athlete.id}`;
+}
+
 export interface QueueAthlete {
   id: string;
   name: string;
@@ -832,5 +838,7 @@ export function buildQueueItems(
     liveItems.push({ kind: 'athlete_live', id: l.roundId, athlete: toQueueAthlete(athlete), createdAt: l.startedAt, title: l.title, canWatch: l.canWatch });
   }
 
-  return [...liveItems, ...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...rideItems, ...askItems, ...riskItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
+  // Safety alerts sit at the very top (SPEC 2.8: "a red card at the top of
+  // Needs you"), above even a live round.
+  return [...riskItems, ...liveItems, ...content, ...followItems, ...rosterItems, ...photoConsentItems, ...contactItems, ...coChatItems, ...agreementItems, ...coachItems, ...rideItems, ...askItems, ...ageItems, ...inviteItems, ...tail, ...waiting];
 }

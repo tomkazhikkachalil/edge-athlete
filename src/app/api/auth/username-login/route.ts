@@ -40,7 +40,9 @@ export async function POST(request: NextRequest) {
     const { data: child } = await admin
       .from('profiles')
       .select('id, email, supervision_state')
-      .ilike('handle', username)
+      // Exact, case-insensitive: `_` and `%` are wildcards to ILIKE, and a
+      // handle may hold `_` ("maya_l" must not also match "mayaXl").
+      .ilike('handle', username.replace(/[\\%_]/g, (c: string) => `\\${c}`))
       .maybeSingle();
     if (!child || child.supervision_state !== 'supervised' || !child.email) {
       return invalid();

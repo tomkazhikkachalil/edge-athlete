@@ -32,6 +32,10 @@ interface AuthContextType {
   // relationship comes exclusively from profile_access; server routes
   // re-authorize every targetProfileId write via requireProfileRole.
   managedProfiles: Profile[];
+  /** Co-managers (327): this person holds a helper seat with at least one
+   *  ability on someone's athlete. A helper is not in `managedProfiles`
+   *  (guardians only) and need not be a `parent` account. */
+  isFamilyHelper: boolean;
   activeProfile: Profile | null;
   setActiveProfile: (p: Profile | null) => void;
   refreshManagedProfiles: () => Promise<void>;
@@ -56,6 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [initialAuthCheckComplete, setInitialAuthCheckComplete] = useState(false);
   const [managedProfiles, setManagedProfiles] = useState<Profile[]>([]);
+  const [isFamilyHelper, setIsFamilyHelper] = useState(false);
   const [activeProfile, setActiveProfileState] = useState<Profile | null>(null);
   // Speed round (Oct 2026): who is signed in, and whose profile read has
   // started — refs, so the long-lived auth listener reads the CURRENT values.
@@ -85,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const uid = session?.user?.id;
     if (!uid) {
       setManagedProfiles([]);
+      setIsFamilyHelper(false);
       setActiveProfileState(null);
       return;
     }
@@ -92,17 +98,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // joined profiles read is granted by the 052 additive guardian policy.
     const { data, error } = await supabase
       .from('profile_access')
-      .select('profiles!profile_access_profile_id_fkey(*)')
+      .select('role, can_schedule, can_approvals, can_chats, profiles!profile_access_profile_id_fkey(*)')
       .eq('user_id', uid)
-      .eq('role', 'guardian');
+      // Helper seats ride along in the same request (no second trip).
+      .in('role', ['guardian', 'viewer'])
+      // A fixed order (Dec 8 2026): without one the database may hand the
+      // same family back as "Theo and Maya" one load and "Maya and Theo" the next.
+      .order('granted_at', { ascending: true })
+      .order('profile_id', { ascending: true });
     if (error) {
       console.error('managed profiles fetch failed:', error);
       return;
     }
-    const athletes: Profile[] = (data ?? [])
-      .map((r: unknown) => (r as { profiles: Profile }).profiles)
+    type SeatRow = { role: string; can_schedule: boolean | null; can_approvals: boolean | null; can_chats: boolean | null; profiles: Profile };
+    const rows = (data ?? []) as unknown as SeatRow[];
+    const athletes: Profile[] = rows
+      .filter(r => r.role === 'guardian')
+      .map(r => r.profiles)
       .filter(Boolean);
     setManagedProfiles(athletes);
+    setIsFamilyHelper(rows.some(r => r.role === 'viewer' && (r.can_schedule || r.can_approvals || r.can_chats)));
     // Restore a persisted acting-as selection (only if still managed).
     // With the redesign on there is none: a leftover one is cleared.
     if (NO_POST_AS) {
@@ -427,6 +442,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initialAuthCheckComplete,
       profileChecked,
       managedProfiles,
+      isFamilyHelper,
       activeProfile,
       setActiveProfile,
       refreshManagedProfiles,
@@ -442,6 +458,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initialAuthCheckComplete,
       profileChecked,
       managedProfiles,
+      isFamilyHelper,
       activeProfile,
       setActiveProfile,
       refreshManagedProfiles,

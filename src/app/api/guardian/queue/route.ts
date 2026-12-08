@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
       // to their abilities at the end (seesQueueKind). A viewer with no
       // ability, or of an athlete who runs their own account, sees nothing.
       .in('role', ['guardian', 'viewer'])
-      .order('granted_at', { ascending: true });
+      .order('granted_at', { ascending: true })
+      .order('profile_id', { ascending: true });
     if (accessError) throw accessError;
     const accessByAthlete = new Map(
       (accessRows ?? []).map(r => [
