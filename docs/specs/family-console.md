@@ -313,4 +313,6 @@ Everything from Phases 1 to 6 on one branch (`release/family-console`), checked 
 
 ## Tests
 
+`e2e/family-refusals.spec.ts` (`@smoke`): 31 family doors, each tried by someone signed out, a stranger, the athlete and a helper with no abilities; a refusal is 401, 403 or 404, and the athlete's rows are byte-for-byte the same afterwards. The athlete may read their own `safety`, `controls` and `recap` (settings about them); a helper may set their own alerts. The CI smoke build has the switch on, as Production does.
+
 `src/lib/family/__tests__/family-rules.test.ts` (count, ring, dial, deck). `controls.test.ts` (levels, presets, kid or adult, Ask, what each level does). `copost.test.ts` (the switch, who answers, the wording, and the server path pinned: no tag rows while waiting, one writer). `e2e/family-console-v2.spec.ts` (`@mobile`; skips unless the flag is on in the build). The existing guardian specs run with the flag off and are unchanged.
