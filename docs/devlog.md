@@ -1,5 +1,15 @@
 # Development Log
 
+## December 8, 2026 (07:49) — A managed athlete could publish, open up and un-manage themselves with one direct database call; migration 331 closes it
+
+**What.** Two audits for the bullet-proof round (Tom, Dec 7) read the table policies and flagged that nothing in the database stops an account writing its own `posts.status` or its own safety columns on `profiles`. Proven on staging with a disposable managed athlete signed in with their own session, six direct table calls, no app route: held post to `published` (worked), a new post inserted as `published` (worked), `messaging_permission` to `everyone`, `visibility` to `public`, `comment_moderation` to `instant` (all worked), `supervision_state` to `self` (worked). The app's screens and routes never make these calls; a person with the site's public key and their own login can. It is older than the Family console.
+
+**Fix.** Migration 331: two triggers hold those columns against a browser session (JWT role `authenticated` / `anon`), the same test 329 uses. Every app writer of these columns already uses the service role (checked route by route: every `posts.status` write, the guardian routes, Controls, the lock, the handover), so no code changes. Also held for every account: a post that was taken down stays down, and nobody edits their own moderation state.
+
+**Proof.** The same six calls after 331 on staging: every value unchanged. `e2e/guarded-columns.spec.ts` passes (athlete, guardian and adult sessions). Regression on staging with the triggers in place, `desktop`: guardian, handover, drafts, posts, privacy, sign-up, account, comments, live scoring: 46 passed, 0 failed. `npm run verify` exit 0.
+
+**Not done.** Production does not have 331 yet (Tom runs it). The rest of PR 1 (a lock that cannot be undone sideways, a lock that stops everything public, safety that does not depend on the switch, the dial, the kid rule, the emergency window, the handover's leftovers, rate buckets) is not built. An approved post's caption can still be edited by its managed owner with a direct call.
+
 ## December 7, 2026 (22:54) — Family console: the iPhone-engine and Android checks owed from the go-live
 
 **What.** The two browser checks the December 5 entry listed as not done, on staging, the Mac awake.
