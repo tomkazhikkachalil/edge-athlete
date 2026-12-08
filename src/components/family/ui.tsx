@@ -48,6 +48,24 @@ export const BTN_ICON_DANGER =
 
 /** Avatar with the status ring: solid green = all set, dashed amber =
  *  setup unfinished, none = no ring (a transferred athlete). */
+/**
+ * A section whose load FAILED (the network, or a 5xx): one line and a way
+ * back, instead of a section that is silently missing. A 403 or 404 is an
+ * answer, not a failure: the caller keeps the section hidden for those.
+ */
+export function LoadFailed({ what, onRetry, className = '' }: { what: string; onRetry: () => void; className?: string }) {
+  return (
+    <div className={`${CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${className}`} role="alert" data-family-load-failed="">
+      <p className="text-sm text-secondary">{what} did not load.</p>
+      <button type="button" onClick={onRetry} className="min-h-[44px] rounded-xl border border-border-strong px-4 text-sm font-semibold text-primary">
+        Retry
+      </button>
+    </div>
+  );
+}
+/** Did this response fail, as opposed to answer "not yours"? */
+export const loadFailed = (status: number) => status >= 500 || status === 429;
+
 export function RingAvatar({
   src,
   name,

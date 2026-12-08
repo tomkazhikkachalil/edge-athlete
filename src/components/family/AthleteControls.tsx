@@ -16,7 +16,7 @@ import {
   type Controls,
 } from '@/lib/family/controls';
 import { LEVEL_TONE, Legend } from './ControlsPanel';
-import { CARD, Eyebrow, Lamp } from './ui';
+import { CARD, Eyebrow, Lamp, LoadFailed, loadFailed } from './ui';
 
 /**
  * Family console, screen 9: a managed athlete's own Controls. Read only:
@@ -43,13 +43,15 @@ export default function AthleteControls() {
   const on = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && profile?.supervision_state === 'supervised';
   const [data, setData] = useState<Payload | null>(null);
   const [asking, setAsking] = useState<ControlRow | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/profile/controls', { cache: 'no-store' });
       if (res.ok) setData((await res.json()) as Payload);
+      setFailed(!res.ok && loadFailed(res.status));
     } catch {
-      // Informational: the settings page stands without it.
+      setFailed(true);
     }
   }, []);
   useEffect(() => {
@@ -57,6 +59,7 @@ export default function AthleteControls() {
     if (on) void load();
   }, [on, load]);
 
+  if (on && !data && failed) return <LoadFailed what="Your settings from your guardian" onRetry={() => void load()} />;
   if (!on || !data?.managed || !data.controls) return null;
   const controls = data.controls;
   const guardian = data.setByFirstName || 'Your guardian';

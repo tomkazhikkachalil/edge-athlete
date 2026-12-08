@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import { SHARE_DAYS, type ShareDays } from '@/lib/family/share-card';
+import { LoadFailed, loadFailed } from './ui';
 
 const BTN = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-50';
 
@@ -19,17 +20,21 @@ export default function ShareCardControls({ athleteId, firstName }: { athleteId:
   const [days, setDays] = useState<ShareDays>(30);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const url = `/api/guardian/athletes/${athleteId}/share-card`;
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) setShare(((await res.json()) as { share: { expiresAt: string } | null }).share);
-    } finally {
-      setReady(true);
+      setFailed(!res.ok && loadFailed(res.status));
+      setReady(res.ok);
+    } catch {
+      setFailed(true);
     }
   }, [url]);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state lands after the await
     void load();
   }, [load]);
 
@@ -60,7 +65,7 @@ export default function ShareCardControls({ athleteId, firstName }: { athleteId:
     }
   };
 
-  if (!ready) return null;
+  if (!ready) return failed ? <LoadFailed what="The share card" onRetry={() => void load()} /> : null;
   const until = share ? new Date(share.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
   return (
     <div className="mt-4 border-t border-border-subtle pt-4" data-family-share-card={share ? 'on' : 'off'}>

@@ -885,6 +885,9 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
 
     // ── Now she reviews: the queue shows her the post, she is told about the next one, she approves.
     expect(await queueKinds(granCtx)).toEqual(['approve_post']);
+    // The review screen loads the post for her too (it was empty for a helper).
+    const granPending = ((await (await granCtx.request.get('/api/guardian/pending-posts')).json()).posts as Array<{ id: string }>).map(p => p.id);
+    expect(granPending).toContain(first.id);
     await postAsMaya(`Helper test two ${n}`);
     expect(await bells(gran.id, 'post_pending_approval')).toBe(1);
     res = await granCtx.request.patch('/api/posts', { data: { postId: first.id, action: 'approve' } });

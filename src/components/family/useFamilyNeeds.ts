@@ -41,11 +41,15 @@ const getServerSnapshot = () => EMPTY;
 
 /** One forced reload queued behind the request on the wire. */
 let queued: Promise<void> | null = null;
+let inflightStartedAt = 0;
+const FRESH_MS = 1000;
 
 async function load(userId: string, force: boolean): Promise<void> {
   if (state.userId !== userId) set({ ...EMPTY, userId });
   if (inflight) {
-    if (!force) return inflight;
+    // A request that left within the last second is as fresh as a new one
+    // (the page's own mount asks twice at once: the hook, then the screen).
+    if (!force || Date.now() - inflightStartedAt < FRESH_MS) return inflight;
     // A refresh asked for NOW must not be answered by a request that left
     // before whatever the caller just did (Dec 8 2026: a card was missing
     // after an action because the older answer won). Wait, then ask again;
@@ -63,6 +67,7 @@ async function load(userId: string, force: boolean): Promise<void> {
 }
 
 function run(userId: string): Promise<void> {
+  inflightStartedAt = Date.now();
   inflight = (async () => {
     try {
       const res = await fetch('/api/guardian/queue', { cache: 'no-store' });

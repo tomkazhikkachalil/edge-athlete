@@ -67,7 +67,11 @@ export default function SafetyPanel({
   const load = useCallback(async () => {
     try {
       const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('load');
+      // 403 / 404 is an answer (not yours, or not managed any more): stay hidden.
+      if (!res.ok) {
+        setLoadFailed(res.status >= 500 || res.status === 429);
+        return;
+      }
       take((await res.json()) as SafetyData);
       setLoadFailed(false);
     } catch {

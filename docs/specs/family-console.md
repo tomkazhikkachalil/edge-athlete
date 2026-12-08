@@ -244,6 +244,19 @@ Tom, Dec 7: make everything bullet proof, test what has no test, then the child'
 - **A managed athlete with no seat row.** `getProfileRole` answers null when `profile_access` has no self row; the posts and comments routes then read `supervision_state` so a missing row never means "free to publish".
 - **Rate buckets**: `family-settings`, `family-lock`, `family-rides`, `family-share-card`, `family-record-export` (3 a day), `emergency-info`.
 
+**PR 2a: correctness in the parent portal.** No migration.
+
+- **A choice sticks.** The athlete page and the family home load by `user?.id`, never by the `user` object (sign-in can hand over two objects for one person, and each restarted the load). The athlete page counts the guardian's own changes (`edits`): a load that started before a change does not replace what is on screen. A failed save puts back only the fields it touched.
+- **A fixed order.** `refreshManagedProfiles`, `GET /api/guardian/athletes` and the queue's roster are ordered `granted_at, profile_id`.
+- **Needs you.** A forced refresh is never answered by a request older than one second: it waits and asks again, and every forced caller in between shares that one request. One key per card (`needKey`: kind, id, athlete), since siblings can share an id; several cards can be busy at once. Safety alerts sort first (SPEC 2.8).
+- **Helpers.** `useAuth().isFamilyHelper` (read in the same request as the managed profiles) turns Needs you on for a helper who is not a `parent` account. `pending-posts` and `pending-comments` serve a helper with Approvals (`reviewableAthleteIds`).
+- **Passwords.** One rule, `src/lib/auth/password-rule.ts` (`passwordProblem`, `PASSWORD_RULE`): eight characters and every class production's Auth asks for, shown under the field and checked on activate (BEFORE the single-use link is redeemed), athlete-claim, change-password, reset-password and Settings. A managed athlete's own change goes through `loginCandidates` and `storedPassword`, the spelling the sign-in route looks for.
+- **Child login.** The handle lookup escapes `_` and `%`: an exact, case-insensitive match.
+- **A section that failed says so.** `LoadFailed` (one line, Retry) for the managers panel, the share card, the athlete's own Controls and the Safety panel. Only the network, a 5xx or a 429 counts; 403 and 404 are answers and stay hidden. Rides and the weekly recap stay silent: the schedule and the home stand without them.
+- **The managers panel** ignores a second tap in the same frame, never shows a change that was not sent, and words a request to unlock as one.
+
+Still to build from the plan's PR 2: "both must agree" for turning the switch off, removing the other guardian, pre-approving coaches and turning quiet hours off; the helper cap in one statement; invite abilities only from rows a guardian set.
+
 **Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
 
 ## Phase 7: the check before go-live (Dec 4 2026)

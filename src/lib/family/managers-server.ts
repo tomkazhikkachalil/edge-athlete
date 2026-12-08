@@ -36,6 +36,26 @@ export async function canManage(admin: Admin, userId: string, profileId: string,
   return managerCan(row, ability, !!row?.athleteSupervised);
 }
 
+/**
+ * The athletes whose held posts and comments this person may review: every
+ * athlete they are a guardian of, and every MANAGED athlete they hold a
+ * helper seat on with Approvals (Dec 8 2026: the review screen was empty for
+ * a helper, whose card in Needs you led to it).
+ */
+export async function reviewableAthleteIds(admin: Admin, userId: string): Promise<string[]> {
+  const { data, error } = await admin
+    .from('profile_access')
+    .select('profile_id, role, can_approvals')
+    .eq('user_id', userId)
+    .in('role', ['guardian', 'viewer']);
+  if (error) throw error;
+  const guardianOf = (data ?? []).filter(r => r.role === 'guardian').map(r => r.profile_id as string);
+  const helperOf = (data ?? []).filter(r => r.role === 'viewer' && r.can_approvals === true).map(r => r.profile_id as string);
+  if (helperOf.length === 0) return guardianOf;
+  const { data: managed } = await admin.from('profiles').select('id').in('id', helperOf).eq('supervision_state', 'supervised');
+  return [...new Set([...guardianOf, ...(managed ?? []).map(p => p.id as string)])];
+}
+
 /** The shared record. Best-effort: a failed write never fails the action it
  *  describes. Never put message or post content in `detail`. */
 export async function recordFamilyActivity(
