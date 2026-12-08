@@ -5,20 +5,16 @@
 // write (325), so nothing else can change these.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { FEATURE_FLAGS } from '../features';
 import { isKidAccount } from './controls';
 import { readControlsState } from './controls-server';
 import { groupNeedsSeat, oneToOneNeedsCoChat } from './cochat';
 
 type Admin = SupabaseClient;
 
-const enabled = () => FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
-
 /** Is "Chats with adults" a SAVED Together for this athlete? Never throws:
  *  a failed read answers false here (today's first-contact hold then applies,
  *  which is the stricter door for a new adult). */
 async function adultsTogether(admin: Admin, athleteId: string): Promise<boolean> {
-  if (!enabled()) return false;
   try {
     const state = await readControlsState(admin, athleteId);
     return !!state && state.supervised && state.saved && state.controls.chats_adults === 'together';
@@ -33,7 +29,7 @@ async function personFacts(admin: Admin, athleteId: string, ids: string[]): Prom
   const out = new Map<string, PersonFacts>();
   if (ids.length === 0) return out;
   const [{ data: profiles }, { data: guardians }] = await Promise.all([
-    admin.from('profiles').select('id, user_type, dob').in('id', ids),
+    admin.from('profiles').select('id, user_type, dob, supervision_state').in('id', ids),
     admin.from('profile_access').select('user_id').eq('profile_id', athleteId).eq('role', 'guardian').in('user_id', ids),
   ]);
   const guardianIds = new Set((guardians ?? []).map(g => g.user_id as string));
@@ -43,7 +39,7 @@ async function personFacts(admin: Admin, athleteId: string, ids: string[]): Prom
     out.set(id, {
       id,
       // No profile row read = an adult: when unsure, the stricter row.
-      isKid: p ? isKidAccount(p.user_type ?? null, (p.dob as string | null) ?? null, now) : false,
+      isKid: p ? isKidAccount(p.user_type ?? null, (p.dob as string | null) ?? null, now, p.supervision_state ?? null) : false,
       isGuardian: guardianIds.has(id),
     });
   }
@@ -57,7 +53,6 @@ export async function oneToOneCoChat(
   aId: string,
   bId: string
 ): Promise<{ cochat: false } | { cochat: true; athleteId: string; adultId: string }> {
-  if (!enabled()) return { cochat: false };
   const { data: pair } = await admin.from('profiles').select('id, supervision_state').in('id', [aId, bId]);
   const supervised = (pair ?? []).filter(p => p.supervision_state === 'supervised').map(p => p.id as string);
   // Two managed athletes are kid to kid here, whatever their ages say:
@@ -191,7 +186,6 @@ export async function openCoChat(
  * sits in it). Called after a group is created and after people are added.
  */
 export async function holdAthletesInGroup(admin: Admin, conversationId: string, actorId: string): Promise<string[]> {
-  if (!enabled()) return [];
   const { data: conv } = await admin.from('conversations').select('type, cochat_for').eq('id', conversationId).maybeSingle();
   if (!conv || conv.type !== 'group' || conv.cochat_for) return [];
   const { data: rows } = await admin

@@ -227,7 +227,14 @@ export async function POST(request: NextRequest) {
       // Unconditional (Wave 1 inversion): the pending pipeline is a safety
       // behavior, not a feature surface, so no flag can disable it.
       const { getProfileRole } = await import('@/lib/auth-server');
-      const selfRole = await getProfileRole(user.id, user.id);
+      let selfRole = await getProfileRole(user.id, user.id);
+      // No seat row at all (Dec 8 2026: found by a test whose managed athlete
+      // had a session but no login row): the profile itself says whether it
+      // is managed. A missing row must never read as "free to publish".
+      if (selfRole === null) {
+        const { data: own } = await getSupabaseAdmin().from('profiles').select('supervision_state').eq('id', user.id).maybeSingle();
+        if (own?.supervision_state === 'supervised') selfRole = 'supervised';
+      }
       if (selfRole === 'supervised') {
         // Family console Controls (323): the Posts level decides. Nothing
         // saved = Together = held, exactly as before; a level only loosens

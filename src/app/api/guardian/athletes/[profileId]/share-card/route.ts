@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -47,6 +48,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NOT_AVAILABLE();
     const { user } = await requireProfileRole(request, profileId, 'manage_privacy');
+    const limited = await enforceRateLimit(request, 'family-share-card', { userId: user.id });
+    if (limited) return limited;
     const body = (await request.json().catch(() => null)) as { days?: unknown } | null;
     if (!isShareDays(body?.days)) return NextResponse.json({ error: 'Choose 7, 30 or 90 days' }, { status: 400 });
     const state = await managed(profileId);
@@ -68,6 +71,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NOT_AVAILABLE();
     const { user } = await requireProfileRole(request, profileId, 'manage_privacy');
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
     const { revokeShare } = await import('@/lib/family/extras-server');
     if (!(await revokeShare(getSupabaseAdmin(), user.id, profileId))) return NextResponse.json({ error: 'Could not turn the link off' }, { status: 500 });
     return NextResponse.json({ share: null }, { headers: NO_STORE });

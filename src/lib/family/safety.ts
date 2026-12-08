@@ -133,6 +133,10 @@ export interface LockSnapshot { visibility: string | null; messaging_permission:
 /** What the lock sets while it holds. */
 export const LOCKED_SETTINGS = { visibility: 'private', messaging_permission: 'nobody' } as const;
 
+/** What a locked account's own public doors answer (403). One sentence, one
+ *  code, everywhere: posts are held instead (controls-server postHoldFor). */
+export const ACCOUNT_LOCKED = { error: 'A guardian has locked this account. Ask them to unlock it.', code: 'account_locked' } as const;
+
 export const LOCK_EFFECTS: readonly string[] = ['Profile hidden', 'Messages and live paused', 'New posts held', 'Other managers told'];
 
 export function parseSnapshot(raw: unknown): LockSnapshot {

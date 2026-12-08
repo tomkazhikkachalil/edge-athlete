@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import * as Sentry from '@/lib/observability/sentry-server';
 import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
@@ -88,6 +89,8 @@ export async function PATCH(
       return NextResponse.json({ error: 'Not available' }, { status: 404 });
     }
     const { user: actor } = await requireProfileRole(request, profileId, 'manage_privacy');
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: actor.id });
+    if (limited) return limited;
 
     const body = (await request.json().catch(() => ({}))) as { rows?: unknown; preset?: unknown };
     const rows: Partial<Record<ControlRow, ControlLevel>> = {};

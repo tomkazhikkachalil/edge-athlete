@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin } from '@/lib/auth-server';
 import { requireProfileRoleOrAbility } from '@/lib/family/manager-gate';
 import { FEATURE_FLAGS } from '@/lib/features';
@@ -47,6 +48,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NextResponse.json({ error: 'Not available' }, { status: 404 });
     const { user } = await requireProfileRoleOrAbility(request, profileId, 'manage_privacy', 'schedule');
+    const limited = await enforceRateLimit(request, 'family-rides', { userId: user.id });
+    if (limited) return limited;
     const body = (await request.json().catch(() => null)) as { eventId?: unknown; action?: unknown; askedId?: unknown } | null;
     const action = body?.action;
     if (typeof body?.eventId !== 'string' || !isUuid(body.eventId) || (action !== 'take' && action !== 'ask' && action !== 'clear')) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { requireAuth, getSupabaseAdmin, getProfileRole } from '@/lib/auth-server';
 import { resolveProfileAction } from '@/lib/profile-roles';
 import { FEATURE_FLAGS } from '@/lib/features';
@@ -16,6 +17,8 @@ export async function POST(
 ) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
     const { id } = await params;
     if (!FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES || !FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 || !isUuid(id)) {
       return NextResponse.json({ error: 'Not available' }, { status: 404 });
@@ -40,6 +43,10 @@ export async function POST(
     // Co-managers (327): Allow loosens a row. With "both must agree" on and
     // a second guardian, it goes through Controls, where the other is asked.
     if (body.decision === 'allow') {
+      // A locked account's Controls wait for the unlock. The ask stays open.
+      if (await (await import('@/lib/family/safety-server')).isLocked(admin, ask.profileId)) {
+        return NextResponse.json({ error: 'This account is locked. Unlock it first.', code: 'account_locked' }, { status: 409 });
+      }
       const { readLoosenNeedsBoth, guardianCount } = await import('@/lib/family/managers-server');
       if ((await readLoosenNeedsBoth(admin, ask.profileId)) && (await guardianCount(admin, ask.profileId)) >= 2) {
         return NextResponse.json(

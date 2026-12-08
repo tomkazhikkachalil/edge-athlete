@@ -1,5 +1,15 @@
 # Development Log
 
+## December 8, 2026 (08:29) — Bullet-proof round, PR 1b: a lock that holds from every side, safety that does not depend on the switch
+
+**What.** The rest of the safety list from the Dec 7 audits, no migration. A lock could be undone from the old settings screen, apply-to-all, the age preset, an allowed Ask or an agreed request: all five now refuse while locked, and locking withdraws what was waiting. A locked athlete could still comment, follow, gain a fan and send calendar invites: refused (Tom: a lock stops everything public). The lock, quiet hours, round stamps and the co-chat rules were read only in a build with the switch on, so a rollback would have dropped them: they read the rows in every build now. The Lock dial unlocked on the release of the press that locked it when the lock landed quickly, and showed nothing when its load failed. `isKidAccount` trusted a typed birth date (Tom: only a managed kid is a kid). Emergency info opened for an event a coach had just made. After a handover the safety route still answered and old seats kept their abilities. Rate buckets for the family routes.
+
+**Found while testing.** A managed athlete with a session but no `profile_access` self row was not held on posts or comments (`getProfileRole` answers null and the routes only held `supervised`). The app always writes that row with the login, so no account is known to be in that state; the routes now read `supervision_state` when the row is missing.
+
+**Proof.** Staging, switch on, `mobile`: the eight `family-console-v2` phone tests pass (the safety test now presses the dial with a real mouse press and a held Enter, tries every sideways door, and every public door); the co-chat test missed its Needs you card once in the full run and passed alone (the home refresh race, PR 2). Staging, switch off: `e2e/family-safety-holds.spec.ts` and `e2e/guarded-columns.spec.ts` pass. `npm run verify` exit 0.
+
+**Not done.** PR 2 (correctness), PR 3 (the child's side), PR 4 (tests for everything untested, CI with the switch on). `getProfileRole` still answers `owner` for a person's own profile when the lookup errors.
+
 ## December 8, 2026 (07:49) — A managed athlete could publish, open up and un-manage themselves with one direct database call; migration 331 closes it
 
 **What.** Two audits for the bullet-proof round (Tom, Dec 7) read the table policies and flagged that nothing in the database stops an account writing its own `posts.status` or its own safety columns on `profiles`. Proven on staging with a disposable managed athlete signed in with their own session, six direct table calls, no app route: held post to `published` (worked), a new post inserted as `published` (worked), `messaging_permission` to `everyone`, `visibility` to `public`, `comment_moderation` to `instant` (all worked), `supervision_state` to `self` (worked). The app's screens and routes never make these calls; a person with the site's public key and their own login can. It is older than the Family console.

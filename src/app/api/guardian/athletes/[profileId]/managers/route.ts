@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { requireAuth, getProfileRole, getSupabaseAdmin } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -34,6 +35,11 @@ export async function GET(
     }
     const admin = getSupabaseAdmin();
     const { readAccess, readLoosenNeedsBoth, readPendingAgreements, readRecent, guardianCount } = await import('@/lib/family/managers-server');
+    // After the handover the record is the athlete's past, not a former
+    // manager's to keep reading.
+    if (!(await readAccess(admin, user.id, profileId))?.athleteSupervised) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const [access, loosenNeedsBoth, agreements, recent, guardians, { data: athlete }] = await Promise.all([
       readAccess(admin, user.id, profileId),
       readLoosenNeedsBoth(admin, profileId),
@@ -66,6 +72,8 @@ export async function PATCH(
 ) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) {
       return NextResponse.json({ error: 'Not available' }, { status: 404 });

@@ -144,14 +144,18 @@ describe('Controls: kid or adult (Tom: under 16)', () => {
     expect(ageInYears('2030-01-01', today)).toBeNull();
   });
 
-  it('a kid is an athlete account under 16 with a birth date; everyone else is an adult', () => {
-    expect(isKidAccount('athlete', '2012-06-01', today)).toBe(true);
-    expect(isKidAccount('athlete', '2010-12-04', today)).toBe(true);
-    expect(isKidAccount('athlete', '2010-12-03', today)).toBe(false);
-    expect(isKidAccount('athlete', null, today)).toBe(false);
-    expect(isKidAccount('scout', '2012-06-01', today)).toBe(false);
-    expect(isKidAccount('parent', '2012-06-01', today)).toBe(false);
-    expect(isKidAccount(null, '2012-06-01', today)).toBe(false);
+  it('a kid is a MANAGED athlete account under 16 with a birth date; everyone else is an adult', () => {
+    expect(isKidAccount('athlete', '2012-06-01', today, 'supervised')).toBe(true);
+    expect(isKidAccount('athlete', '2010-12-04', today, 'supervised')).toBe(true);
+    expect(isKidAccount('athlete', '2010-12-03', today, 'supervised')).toBe(false);
+    expect(isKidAccount('athlete', null, today, 'supervised')).toBe(false);
+    expect(isKidAccount('scout', '2012-06-01', today, 'supervised')).toBe(false);
+    expect(isKidAccount('parent', '2012-06-01', today, 'supervised')).toBe(false);
+    expect(isKidAccount(null, '2012-06-01', today, 'supervised')).toBe(false);
+    // A birth date anyone can type proves nothing (Tom, Dec 8 2026).
+    expect(isKidAccount('athlete', '2012-06-01', today, 'self')).toBe(false);
+    expect(isKidAccount('athlete', '2012-06-01', today, null)).toBe(false);
+    expect(isKidAccount('athlete', '2012-06-01', today, undefined)).toBe(false);
     expect(chatRowFor(true)).toBe('chats_kids');
     expect(chatRowFor(false)).toBe('chats_adults');
   });

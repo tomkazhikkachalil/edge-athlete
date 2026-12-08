@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: 'Not available' }, { status: 404 });
     }
     const { user } = await requireProfileRole(request, profileId, 'manage_access');
+    const limited = await enforceRateLimit(request, 'family-record-export', { userId: user.id });
+    if (limited) return limited;
     const admin = getSupabaseAdmin();
     const { data: p } = await admin.from('profiles').select('first_name').eq('id', profileId).maybeSingle();
     const first = (p?.first_name as string | null) || 'the athlete';

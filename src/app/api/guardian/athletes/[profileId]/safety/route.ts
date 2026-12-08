@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -22,6 +23,15 @@ import { isEmergencySetting } from '@/lib/family/rides';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const available = () => FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+
+/** These are a MANAGED athlete's settings. After the handover nobody reads
+ *  or writes them here: not a former guardian (a viewer now), not the
+ *  athlete (an owner, who passes the role matrix for their own profile). */
+async function managed(profileId: string): Promise<boolean> {
+  const { data } = await getSupabaseAdmin().from('profiles').select('supervision_state').eq('id', profileId).maybeSingle();
+  return data?.supervision_state === 'supervised';
+}
+const NOT_MANAGED = () => NextResponse.json({ error: 'Only a managed athlete has these settings.' }, { status: 409, headers: NO_STORE });
 
 async function payload(profileId: string, viewerId: string) {
   const admin = getSupabaseAdmin();
@@ -56,6 +66,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NextResponse.json({ error: 'Not available' }, { status: 404 });
     const { user } = await requireProfileRole(request, profileId, 'read');
+    if (!(await managed(profileId))) return NextResponse.json({ error: 'Not available' }, { status: 404, headers: NO_STORE });
     return NextResponse.json(await payload(profileId, user.id), { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;
@@ -69,6 +80,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NextResponse.json({ error: 'Not available' }, { status: 404 });
     const { user } = await requireProfileRole(request, profileId, 'manage_privacy');
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
+    if (!(await managed(profileId))) return NOT_MANAGED();
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     const admin = getSupabaseAdmin();
@@ -117,6 +131,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { profileId } = await params;
     if (!available() || !isUuid(profileId)) return NextResponse.json({ error: 'Not available' }, { status: 404 });
     const { user } = await requireProfileRole(request, profileId, 'manage_privacy');
+    const limited = await enforceRateLimit(request, 'family-lock', { userId: user.id });
+    if (limited) return limited;
+    if (!(await managed(profileId))) return NOT_MANAGED();
     const body = (await request.json().catch(() => null)) as { action?: unknown } | null;
     if (body?.action !== 'lock' && body?.action !== 'unlock') return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
     const admin = getSupabaseAdmin();

@@ -165,6 +165,18 @@ export const RATE_LIMITS = {
   'guardian-household-apply': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   // Family console Controls (323): an athlete's Ask rings every guardian.
   'control-ask': { max: 10, windowSeconds: 86400, keyBy: 'user' },
+  // Family console (Dec 8 2026): every write a guardian or helper makes on
+  // an athlete's settings, an Ask, a request to agree, a co-chat seat.
+  'family-settings': { max: 120, windowSeconds: 3600, keyBy: 'user' },
+  // Lock and unlock ring every guardian each time.
+  'family-lock': { max: 20, windowSeconds: 3600, keyBy: 'user' },
+  // "Who's taking them": an ask rings the other guardian.
+  'family-rides': { max: 60, windowSeconds: 3600, keyBy: 'user' },
+  'family-share-card': { max: 10, windowSeconds: 86400, keyBy: 'user' },
+  // The record export reads everything the athlete has.
+  'family-record-export': { max: 3, windowSeconds: 86400, keyBy: 'user' },
+  // A coach reading emergency info: the list and each athlete's card.
+  'emergency-info': { max: 60, windowSeconds: 3600, keyBy: 'user' },
   'co-guardian-invite': { max: 10, windowSeconds: 86400, keyBy: 'user' },
   'credentials-set': { max: 10, windowSeconds: 3600, keyBy: 'user' },
   'invite-claim': { max: 10, windowSeconds: 3600, keyBy: 'user' },

@@ -232,6 +232,18 @@ Tom, Dec 7: make everything bullet proof, test what has no test, then the child'
 
 **PR 1a, migration 331: a browser cannot write the columns a route decides.** `group_posts` taught this in 329; `profiles` and `posts` had the same hole and it was wider. The rule, the columns and the reason are in the migration's header and `database/MIGRATIONS.md`. What it means for code: a route that must change `posts.status`, a managed athlete's safety settings, anyone's `supervision_state` or moderation state writes with the service role, after its own checks. A write with a user's session keeps the old value, silently. Proof: `e2e/guarded-columns.spec.ts` (direct table calls as the athlete, as the guardian, as an adult); the file's shape is pinned by `src/lib/__tests__/guarded-columns-331.test.ts`, which also reads `SUPERVISED_LOCKED_FIELDS` from `PUT /api/profile` so the two lists cannot drift.
 
+**PR 1b: the rest of the safety list.** No migration.
+
+- **Safety follows the data, not the switch.** `readLock`, `readFamilySafety`, `quietHoldFor`, `readRoundStamps`, the co-chat gates and `canViewProfile`'s lock check no longer look at `FEATURE_FAMILY_CONSOLE_V2`. With no rows the answer is what a switch-off build always gave; with rows they hold in every build. The switch only decides which SCREENS and settings routes exist. `e2e/family-safety-holds.spec.ts` runs in any build and writes the rows straight to the tables.
+- **A lock cannot be undone sideways.** `applySafetyPatch` (the athlete PATCH, apply-to-all, the age preset, a Controls preset) and `applyControls` answer `locked`; allowing an Ask and agreeing to a waiting request (other than the unlock itself) answer 409 `account_locked`. Locking withdraws every waiting request, not only an earlier unlock.
+- **A lock stops everything public** (Tom, Dec 8). A locked athlete's comment, new follow and calendar invite answer 403 `account_locked` (`ACCOUNT_LOCKED` in `safety.ts`); accepting a fan for a locked athlete is refused for the athlete and for a guardian. Posts stay held, as before. Unfollow, decline and every read still work.
+- **The dial.** The press that locks ends with a click on a button that now reads "tap to unlock"; that click, and each repeat while Enter is held, is ignored (`lockedByThisPress`, cleared just after the release). A failed load shows a line and Retry (`data-family-safety-error`).
+- **Only a managed kid is a kid** (Tom, Dec 8). `isKidAccount` takes `supervision_state`: a self-made account is an adult whatever birth date it typed, so "Chats with kids" never applies to it.
+- **Emergency info.** The window opens only for an event made at least thirty minutes ago (`EMERGENCY_SETTLE_MS`). Counted from when it was made, not last changed: a coach who corrects the field mid-game must not lose the info. Known edge: moving an old event to now still opens it; every view is in Recent.
+- **After the handover.** The safety route answers 404 (read) and 409 (write) for an athlete who is not managed, whoever asks; Recent answers 404; the seats that remain lose their abilities and label.
+- **A managed athlete with no seat row.** `getProfileRole` answers null when `profile_access` has no self row; the posts and comments routes then read `supervision_state` so a missing row never means "free to publish".
+- **Rate buckets**: `family-settings`, `family-lock`, `family-rides`, `family-share-card`, `family-record-export` (3 a day), `emergency-info`.
+
 **Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
 
 ## Phase 7: the check before go-live (Dec 4 2026)

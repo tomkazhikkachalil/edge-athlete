@@ -31,6 +31,13 @@ export async function checkSupervisedInviteGate(
 ): Promise<InviteGateResult> {
   // Unconditional (Wave 1 inversion): this gate protects supervised minors
   // and reads only their own profile state — no flag may open it.
+  // Lock now (Dec 8 2026): a locked account invites nobody.
+  if (inviteeProfileIds.length + emailGuestCount > 0) {
+    const { isLocked } = await import('@/lib/family/safety-server');
+    if (await isLocked(admin, inviterId)) {
+      return { ok: false, error: (await import('@/lib/family/safety')).ACCOUNT_LOCKED.error };
+    }
+  }
   if (emailGuestCount > 0) {
     const { data: inviter } = await admin
       .from('profiles')

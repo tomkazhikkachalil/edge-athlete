@@ -119,6 +119,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Unable to follow this user' }, { status: 403 });
       }
 
+      // Lock now (Dec 8 2026): a locked athlete follows nobody new. Only
+      // this CREATE branch: unfollow above always works.
+      {
+        const { isLocked } = await import('@/lib/family/safety-server');
+        if (await isLocked(supabase, followerId)) {
+          const { ACCOUNT_LOCKED } = await import('@/lib/family/safety');
+          return NextResponse.json(ACCOUNT_LOCKED, { status: 403 });
+        }
+      }
+
       const isPrivate = targetProfile.visibility === 'private';
 
       // Follow: Create the follow relationship with pending status for private profiles

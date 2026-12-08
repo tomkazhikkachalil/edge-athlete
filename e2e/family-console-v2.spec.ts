@@ -1136,9 +1136,22 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     await dial.dispatchEvent('pointerup');
     await page.waitForTimeout(300);
     await expect(lock).toHaveAttribute('data-family-lock', 'open');
-    await dial.dispatchEvent('pointerdown');
+    // Something waiting to loosen Controls, and a fan request, from before the lock.
+    const { data: waitingChange } = await admin.from('control_agreements').insert({ profile_id: maya, requested_by: parent.id, change: { rows: { comments: 'their_own' } } }).select('id').single();
+    const { data: fanRequest } = await admin.from('follows').insert({ follower_id: stranger.id, following_id: maya, status: 'pending' }).select('id').single();
+    const { data: anyPost } = await admin.from('posts').insert({ profile_id: parent.id, caption: `Open post ${n}`, status: 'published', visibility: 'public' }).select('id').single();
+    // A REAL press: down, held past the lock, then up. The release's click
+    // lands on a button that now says "tap to unlock" and must not unlock.
+    await dial.scrollIntoViewIfNeeded();
+    const box = (await dial.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
     await expect(lock).toHaveAttribute('data-family-lock', 'locked', { timeout: 10_000 });
-    await dial.dispatchEvent('pointerup');
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    await expect(lock).toHaveAttribute('data-family-lock', 'locked');
+    expect((await admin.from('athlete_locks').select('profile_id').eq('profile_id', maya)).data).toHaveLength(1);
     await noOverflow(page, 'locked');
     await shot(page, '14-locked');
     expect(await profileNow()).toEqual({ visibility: 'private', messaging_permission: 'nobody' });
@@ -1157,6 +1170,35 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     res = await api.patch(`/api/guardian/athletes/${maya}/controls`, { data: { rows: { comments: 'together' } } });
     expect(res.status()).toBe(409);
     expect((await (await child.get('/api/profile/controls')).json()).locked).toBe(true);
+    // A lock cannot be undone sideways: the settings screen, the waiting request, an Ask.
+    for (const data of [{ messaging_permission: 'everyone' }, { visibility: 'public' }, { comment_moderation: 'instant' }]) {
+      res = await api.patch(`/api/guardian/athletes/${maya}`, { data });
+      expect(res.status(), JSON.stringify(data)).toBe(409);
+      expect((await res.json()).code).toBe('account_locked');
+    }
+    expect(await profileNow()).toEqual({ visibility: 'private', messaging_permission: 'nobody' });
+    expect((await admin.from('control_agreements').select('status').eq('id', waitingChange!.id).single()).data?.status).toBe('withdrawn');
+    const { data: lockedAsk } = await admin.from('control_asks').insert({ profile_id: maya, control_row: 'comments', requested_level: 'their_own' }).select('id').single();
+    res = await api.post(`/api/guardian/control-asks/${lockedAsk!.id}`, { data: { decision: 'allow' } });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).code).toBe('account_locked');
+    expect((await admin.from('control_asks').select('status').eq('id', lockedAsk!.id).single()).data?.status).toBe('pending');
+    await admin.from('control_asks').delete().eq('id', lockedAsk!.id);
+    // A lock stops everything public (Tom, Dec 8): comments, a new follow, a new fan, an invite.
+    res = await child.post('/api/comments', { data: { postId: anyPost!.id, content: 'hello' } });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).code).toBe('account_locked');
+    res = await child.post('/api/follow', { data: { followingId: stranger.id } });
+    expect(res.status()).toBe(403);
+    expect((await res.json()).code).toBe('account_locked');
+    res = await api.post('/api/followers', { data: { action: 'accept', followId: fanRequest!.id, profileId: maya } });
+    expect(res.status()).toBe(409);
+    expect((await admin.from('follows').select('status').eq('id', fanRequest!.id).single()).data?.status).toBe('pending');
+    res = await child.post('/api/calendar/events', { data: { title: `Locked invite ${n}`, starts_at: new Date(Date.now() + 86_400_000).toISOString(), ends_at: new Date(Date.now() + 90_000_000).toISOString(), timezone: 'America/Toronto', guests: { profile_ids: [friend.id], emails: [] } } });
+    expect(res.status()).toBe(403);
+    // Unfollowing and declining still work.
+    res = await api.post('/api/followers', { data: { action: 'reject', followId: fanRequest!.id, profileId: maya } });
+    expect(res.ok(), await res.text()).toBe(true);
 
     // ── Unlock follows "both must agree": it waits for the other guardian.
     res = await api.patch(`/api/guardian/athletes/${maya}/managers`, { data: { loosenNeedsBoth: true } });
@@ -1188,9 +1230,37 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     await dial.click();
     await expect(lock).toHaveAttribute('data-family-lock', 'open');
     expect(await profileNow()).toEqual(before);
+    // The keyboard: hold Enter. It repeats while held, and neither a repeat nor the release unlocks.
+    await dial.focus();
+    await page.keyboard.down('Enter');
+    await expect(lock).toHaveAttribute('data-family-lock', 'locked', { timeout: 10_000 });
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(800);
+    await expect(lock).toHaveAttribute('data-family-lock', 'locked');
+    // A new press is a new decision.
+    await dial.click();
+    await expect(lock).toHaveAttribute('data-family-lock', 'open');
+    expect(await profileNow()).toEqual(before);
+    // A load that fails says so, with a way back.
+    await page.route('**/api/guardian/athletes/*/safety', route => route.fulfill({ status: 500, body: '{}' }));
+    await page.reload();
+    await expect(page.locator('[data-family-safety-error="lock"]')).toBeVisible();
+    await page.unroute('**/api/guardian/athletes/*/safety');
+    await page.locator('[data-family-safety-error="lock"]').getByRole('button', { name: 'Retry' }).click();
+    await expect(lock).toHaveAttribute('data-family-lock', 'open');
     // Recent has the record.
     const recent = ((await (await api.get(`/api/guardian/athletes/${maya}/managers`)).json()).recent as Array<{ line: string }>).map(r => r.line);
     expect(recent).toEqual(expect.arrayContaining(['Jordan locked Maya\'s account', 'Alex locked Maya\'s account', 'Jordan unlocked Maya\'s account', 'Jordan asked to unlock the account']));
+
+    // ── Once Maya runs her own account these are nobody's to read or set here.
+    await admin.from('profiles').update({ supervision_state: 'self' }).eq('id', maya);
+    expect((await api.get(safety)).status()).toBe(404);
+    expect((await api.patch(safety, { data: { quiet: null } })).status()).toBe(409);
+    expect((await api.post(safety, { data: { action: 'lock' } })).status()).toBe(409);
+    expect((await api.get(`/api/guardian/athletes/${maya}/managers`)).status()).toBe(404);
+    await admin.from('profiles').update({ supervision_state: 'supervised' }).eq('id', maya);
 
     await page.close();
     for (const c of [ctx, otherCtx, coachCtx, friendCtx, strangerCtx, childCtx]) await c.close();
@@ -1402,6 +1472,10 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     });
     expect(regError, regError?.message).toBeNull();
     const emergency = `/api/calendar/events/${eventId}/emergency`;
+    // An event made a moment ago does not open the window (thirty minutes).
+    res = await coachCtx.request.get(emergency);
+    expect(await res.json()).toEqual({ open: false, athletes: [] });
+    await admin.from('events').update({ created_at: new Date(Date.now() - 45 * 60_000).toISOString() }).eq('id', eventId);
     res = await coachCtx.request.get(emergency);
     expect(res.ok(), await res.text()).toBe(true);
     expect(await res.json()).toEqual({ open: true, athletes: [] });

@@ -11,7 +11,7 @@ export type SafetyPatch = Partial<HouseholdPresets>;
 
 export type ApplyResult =
   | { ok: true; changed: string[] } // [] = already matching (no audit rows)
-  | { ok: false; reason: 'not_supervised' | 'consent_required' | 'update_failed' };
+  | { ok: false; reason: 'not_supervised' | 'consent_required' | 'locked' | 'update_failed' };
 
 export async function applySafetyPatch(
   admin: SupabaseClient,
@@ -33,6 +33,12 @@ export async function applySafetyPatch(
   if (!child || child.supervision_state !== 'supervised') {
     return { ok: false, reason: 'not_supervised' };
   }
+  // Lock now (328): while an athlete is locked these settings belong to the
+  // lock. Every door that changes them comes through here (the athlete
+  // PATCH, apply-to-all, the age preset, a Controls preset), so none of them
+  // can undo a lock sideways. Unlock is the only way back (liftLock).
+  const { isLocked } = await import('./family/safety-server');
+  if (await isLocked(admin, profileId)) return { ok: false, reason: 'locked' };
 
   // Going public requires approved consent — same promise the publish gate
   // enforces (posts/route.ts): nothing is visible until consent approves.
