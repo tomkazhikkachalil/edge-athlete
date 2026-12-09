@@ -1,23 +1,42 @@
 /**
  * Saved workout routines (presets) — a named, ordered exercise list with a
- * planned set count per exercise, no set values. Starting a session from a
- * routine MATERIALIZES it (copy-on-start): the routine and the session share
- * no rows, so in-session edits can never touch the preset. Validation mirrors
- * the DB CHECK constraints (079) so Postgres errors are never the first line
- * of defense.
+ * planned set count per exercise and, since 335, the planned SETS: each set's
+ * reps, and its weight or hold time when the routine was saved "With weights"
+ * (Tom's gym redesign, Task B, Dec 9 2026). Starting a session from a routine
+ * MATERIALIZES it (copy-on-start): the routine and the session share no rows,
+ * so in-session edits can never touch the preset; the session only remembers
+ * WHICH routine it came from (workout_sessions.routine_id). Validation mirrors
+ * the DB CHECK constraints (079, 335) so Postgres errors are never the first
+ * line of defense.
  */
 
 import { CATEGORIES, emptyEntrySet, GROUP_KINDS, healGroups, MAX_EXERCISES, MAX_GROUP_ROUNDS, type EntryExercise, type ExerciseGroupKind } from './entries';
 import { isUuid } from '@/lib/uuid';
 import { newId } from '@/lib/ids';
 
+/** 335: how a routine was saved. `weights` keeps each set's weight (or hold time); `empty` keeps reps only. */
+export type RoutineWeightsMode = 'weights' | 'empty';
+export const ROUTINE_WEIGHTS_MODES: readonly RoutineWeightsMode[] = ['weights', 'empty'];
+
+/** One planned set. Every value may be null (a routine made before 335 has no planned sets at all). */
+export interface RoutineSet {
+  reps: number | null;
+  weight: number | null;
+  weightUnit: 'lbs' | 'kg' | null;
+  durationSeconds: number | null;
+}
+
+export const EMPTY_ROUTINE_SET: RoutineSet = { reps: null, weight: null, weightUnit: null, durationSeconds: null };
+
 export interface RoutineExercise {
   name: string;
   exerciseKey: string | null; // catalog key; null = custom
   category: 'strength' | 'cardio' | 'mobility' | 'other';
   notes: string | null;
-  /** Planned set count: starting a session seeds this many empty set rows. */
+  /** Planned set count: starting a session seeds this many set rows. */
   targetSets: number;
+  /** 335: the planned sets — absent or [] = `targetSets` empty sets (the pre-335 shape); otherwise exactly `targetSets` long. */
+  sets?: RoutineSet[];
   /** 260: a routine keeps its supersets and circuits (Tom, Oct 12 2026). Absent = a single exercise. */
   groupId?: string | null;
   groupKind?: ExerciseGroupKind | null;
@@ -27,9 +46,14 @@ export interface RoutineExercise {
 export interface WorkoutRoutine {
   id: string;
   name: string;
+  /** 335. A routine made before it reads `empty`. */
+  weightsMode: RoutineWeightsMode;
   exercises: RoutineExercise[];
   createdAt: string;
   updatedAt: string;
+  /** The list route adds these two from the routine's finished workouts (workout_sessions.routine_id); absent elsewhere. */
+  lastDoneAt?: string | null;
+  sessionCount?: number;
 }
 
 export const MAX_ROUTINES = 30;
@@ -37,9 +61,39 @@ export const MAX_ROUTINE_EXERCISES = MAX_EXERCISES;
 export const MAX_TARGET_SETS = 10;
 export const MAX_ROUTINE_NAME = 120;
 
+const intIn = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const numIn = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/** One planned set off the wire: null on anything that is not a clean value (the same limits as workout_sets, 045). `null` = malformed. */
+function readRoutineSet(raw: unknown): RoutineSet | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const s = raw as Record<string, unknown>;
+  const bad = (v: unknown, ok: boolean) => v !== null && v !== undefined && !ok;
+  if (bad(s.reps, intIn(s.reps, 0, 1000)) || bad(s.weight, numIn(s.weight, 0, 5000)) || bad(s.durationSeconds, intIn(s.durationSeconds, 0, 86400))) return null;
+  if (bad(s.weightUnit, s.weightUnit === 'lbs' || s.weightUnit === 'kg')) return null;
+  const weight = typeof s.weight === 'number' ? s.weight : null;
+  return {
+    reps: typeof s.reps === 'number' ? s.reps : null,
+    weight,
+    weightUnit: weight === null ? null : ((s.weightUnit as 'lbs' | 'kg' | null | undefined) ?? 'lbs'),
+    durationSeconds: typeof s.durationSeconds === 'number' ? s.durationSeconds : null,
+  };
+}
+
+/** The planned sets at exactly `count` long ([] stays [] — "no planned sets"). */
+export function fitRoutineSets(sets: RoutineSet[] | undefined, count: number): RoutineSet[] {
+  if (!sets || sets.length === 0) return [];
+  return Array.from({ length: count }, (_, i) => sets[i] ?? { ...EMPTY_ROUTINE_SET });
+}
+
+/** A routine saved "Empty" keeps reps only: the weight and the hold time are blanked, whatever was sent. */
+export function stripRoutineWeights(sets: RoutineSet[]): RoutineSet[] {
+  return sets.map(s => ({ reps: s.reps, weight: null, weightUnit: null, durationSeconds: null }));
+}
+
 export function validateRoutinePayload(
   raw: unknown
-): { ok: true; name: string; exercises: RoutineExercise[] } | { ok: false; error: string } {
+): { ok: true; name: string; weightsMode: RoutineWeightsMode; exercises: RoutineExercise[] } | { ok: false; error: string } {
   if (typeof raw !== 'object' || raw === null) {
     return { ok: false, error: 'Malformed routine payload' };
   }
@@ -51,6 +105,10 @@ export function validateRoutinePayload(
   ) {
     return { ok: false, error: `Routine name must be 1–${MAX_ROUTINE_NAME} characters` };
   }
+  if (body.weightsMode !== undefined && !ROUTINE_WEIGHTS_MODES.includes(body.weightsMode as RoutineWeightsMode)) {
+    return { ok: false, error: 'Invalid weights mode' };
+  }
+  const weightsMode: RoutineWeightsMode = body.weightsMode === 'weights' ? 'weights' : 'empty';
   if (!Array.isArray(body.exercises)) {
     return { ok: false, error: 'Exercises must be an array' };
   }
@@ -97,12 +155,26 @@ export function validateRoutinePayload(
     if (ex.groupRounds !== undefined && ex.groupRounds !== null && (typeof ex.groupRounds !== 'number' || !Number.isInteger(ex.groupRounds) || ex.groupRounds < 1 || ex.groupRounds > MAX_GROUP_ROUNDS)) {
       return { ok: false, error: `Exercise ${i + 1}: rounds must be 1–${MAX_GROUP_ROUNDS}` };
     }
+    let sets: RoutineSet[] = [];
+    if (ex.sets !== undefined && ex.sets !== null) {
+      if (!Array.isArray(ex.sets) || ex.sets.length > MAX_TARGET_SETS) {
+        return { ok: false, error: `Exercise ${i + 1}: invalid sets` };
+      }
+      for (const rawSet of ex.sets) {
+        const set = readRoutineSet(rawSet);
+        if (!set) return { ok: false, error: `Exercise ${i + 1}: invalid sets` };
+        sets.push(set);
+      }
+      if (weightsMode === 'empty') sets = stripRoutineWeights(sets);
+    }
     exercises.push({
       name: ex.name.trim(),
       exerciseKey: (ex.exerciseKey as string | null) ?? null,
       category: ex.category as RoutineExercise['category'],
       notes: (ex.notes as string | null) ?? null,
       targetSets: ex.targetSets,
+      // Present only when the routine has planned sets: a routine without them keeps the pre-335 shape exactly.
+      ...(sets.length > 0 ? { sets: fitRoutineSets(sets, ex.targetSets) } : {}),
       ...(typeof ex.groupId === 'string'
         ? {
             groupId: ex.groupId,
@@ -113,7 +185,7 @@ export function validateRoutinePayload(
     });
   }
 
-  return { ok: true, name: body.name.trim(), exercises: healRoutineGroups(exercises) };
+  return { ok: true, name: body.name.trim(), weightsMode, exercises: healRoutineGroups(exercises) };
 }
 
 /** The group invariants on a routine, healed the same way as a workout's (entries.ts healGroups): a member's planned sets = the rounds. */
@@ -134,35 +206,61 @@ export function healRoutineGroups(exercises: RoutineExercise[]): RoutineExercise
   return healed.map(h => {
     const original = exercises[Number(h.clientId.slice(-12))];
     const grouped = !!h.groupId;
+    const targetSets = Math.min(MAX_TARGET_SETS, Math.max(1, grouped ? (h.groupRounds ?? h.sets.length) : original.targetSets));
     return {
       name: original.name,
       exerciseKey: original.exerciseKey,
       category: original.category,
       notes: original.notes,
-      targetSets: Math.min(MAX_TARGET_SETS, Math.max(1, grouped ? (h.groupRounds ?? h.sets.length) : original.targetSets)),
+      targetSets,
+      ...(original.sets ? { sets: fitRoutineSets(original.sets, targetSets) } : {}),
       ...(grouped ? { groupId: h.groupId!, groupKind: h.groupKind!, groupRounds: h.groupRounds! } : {}),
     };
   });
 }
 
-/** Finish-flow conversion: strip set values, keep the count as the plan (a group member's plan is its rounds). */
-export function entriesToRoutineExercises(exercises: EntryExercise[]): RoutineExercise[] {
-  return exercises.map(exercise => ({
-    name: exercise.name,
-    exerciseKey: exercise.exerciseKey,
-    category: exercise.category,
-    notes: exercise.notes,
-    targetSets: Math.min(Math.max(exercise.groupId ? (exercise.groupRounds ?? exercise.sets.length) : exercise.sets.length, 1), MAX_TARGET_SETS),
-    ...(exercise.groupId ? { groupId: exercise.groupId, groupKind: exercise.groupKind ?? null, groupRounds: exercise.groupRounds ?? null } : {}),
-  }));
+/**
+ * Finish-flow conversion: the count is the plan (a group member's plan is its rounds), and since 335 each set keeps
+ * its reps — plus its weight or hold time when the routine is saved "With weights" (the fix: the weight used to be
+ * dropped). Distance, rest, media and the tick are never part of a routine.
+ */
+export function entriesToRoutineExercises(exercises: EntryExercise[], mode: RoutineWeightsMode = 'empty'): RoutineExercise[] {
+  return exercises.map(exercise => {
+    const targetSets = Math.min(Math.max(exercise.groupId ? (exercise.groupRounds ?? exercise.sets.length) : exercise.sets.length, 1), MAX_TARGET_SETS);
+    const planned: RoutineSet[] = exercise.sets.slice(0, targetSets).map(set => {
+      const weight = typeof set.weight === 'number' && set.weight > 0 ? set.weight : null;
+      return {
+        reps: typeof set.reps === 'number' && set.reps > 0 ? set.reps : null,
+        weight,
+        weightUnit: weight === null ? null : (set.weightUnit ?? 'lbs'),
+        durationSeconds: typeof set.durationSeconds === 'number' && set.durationSeconds > 0 ? set.durationSeconds : null,
+      };
+    });
+    const sets = fitRoutineSets(planned.length > 0 ? planned : [{ ...EMPTY_ROUTINE_SET }], targetSets);
+    return {
+      name: exercise.name,
+      exerciseKey: exercise.exerciseKey,
+      category: exercise.category,
+      notes: exercise.notes,
+      targetSets,
+      sets: mode === 'weights' ? sets : stripRoutineWeights(sets),
+      ...(exercise.groupId ? { groupId: exercise.groupId, groupKind: exercise.groupKind ?? null, groupRounds: exercise.groupRounds ?? null } : {}),
+    };
+  });
 }
 
+/** What a start fills the wells with: `saved` = the routine's planned sets as stored; `empty` = reps only, no weight or hold time. */
+export type RoutineFill = 'saved' | 'empty';
+export const ROUTINE_FILLS: readonly RoutineFill[] = ['saved', 'empty'];
+
 /**
- * Materialization: each exercise becomes targetSets empty set rows, with a
+ * Materialization: each exercise becomes targetSets set rows, with a
  * fresh client id (copy-on-start: the routine and the session share no ids)
- * and the group carried under a FRESH group id per start.
+ * and the group carried under a FRESH group id per start. Since 335 a set row
+ * is PREFILLED from the routine's planned set (never ticked: `completedAt`
+ * stays null); a routine with no planned sets seeds empty rows, as before.
  */
-export function routineToEntries(exercises: RoutineExercise[], mint: () => string = newId): EntryExercise[] {
+export function routineToEntries(exercises: RoutineExercise[], mint: () => string = newId, fill: RoutineFill = 'saved'): EntryExercise[] {
   const groupIds = new Map<string, string>();
   return exercises.map(exercise => {
     const clientId = mint();
@@ -173,7 +271,13 @@ export function routineToEntries(exercises: RoutineExercise[], mint: () => strin
       exerciseKey: exercise.exerciseKey,
       category: exercise.category,
       notes: exercise.notes,
-      sets: Array.from({ length: exercise.targetSets }, (_, i) => emptyEntrySet(i + 1)),
+      sets: Array.from({ length: exercise.targetSets }, (_, i) => {
+        const planned = exercise.sets?.[i];
+        if (!planned) return emptyEntrySet(i + 1);
+        const keep = fill === 'saved';
+        const weight = keep ? planned.weight : null;
+        return { ...emptyEntrySet(i + 1), reps: planned.reps, weight, weightUnit: weight === null ? null : (planned.weightUnit ?? 'lbs'), durationSeconds: keep ? planned.durationSeconds : null };
+      }),
       groupId,
       groupKind: groupId ? (exercise.groupKind ?? null) : null,
       groupRounds: groupId ? (exercise.groupRounds ?? exercise.targetSets) : null,
@@ -183,11 +287,29 @@ export function routineToEntries(exercises: RoutineExercise[], mint: () => strin
 
 /** Supabase select for a routine with nested exercises (routes share it). */
 export const ROUTINE_SELECT = `
-  id, name, created_at, updated_at,
+  id, name, weights_mode, created_at, updated_at,
   exercises:workout_routine_exercises (
-    name, exercise_key, category, position, notes, target_sets, group_id, group_kind, group_rounds
+    name, exercise_key, category, position, notes, target_sets, group_id, group_kind, group_rounds, sets
   )
 `;
+
+/** The routine exercise ROW a route inserts — one spelling for POST, PATCH and PATCH's retry (the retry used to drop the group columns). */
+export function routineExerciseRow(routineId: string, profileId: string, exercise: RoutineExercise, position: number): Record<string, unknown> {
+  return {
+    routine_id: routineId,
+    profile_id: profileId,
+    name: exercise.name,
+    exercise_key: exercise.exerciseKey,
+    category: exercise.category,
+    position,
+    notes: exercise.notes,
+    target_sets: exercise.targetSets,
+    group_id: exercise.groupId ?? null,
+    group_kind: exercise.groupKind ?? null,
+    group_rounds: exercise.groupRounds ?? null,
+    sets: fitRoutineSets(exercise.sets, exercise.targetSets),
+  };
+}
 
 export interface ServerRoutineExerciseRow {
   name: string;
@@ -199,6 +321,20 @@ export interface ServerRoutineExerciseRow {
   group_id?: string | null;
   group_kind?: ExerciseGroupKind | null;
   group_rounds?: number | null;
+  /** 335. Absent on a select that predates it, and on an event's frozen snapshot made before it. */
+  sets?: unknown;
+}
+
+/** The planned sets off a row, at exactly `count` long ([] when the row has none, or holds anything malformed). */
+export function routineRowSets(raw: unknown, count: number): RoutineSet[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  const sets: RoutineSet[] = [];
+  for (const one of raw) {
+    const set = readRoutineSet(one);
+    if (!set) return [];
+    sets.push(set);
+  }
+  return fitRoutineSets(sets, count);
 }
 
 /** The routine row's group fields as the RoutineExercise carries them (absent when ungrouped — the pre-260 shape). */
@@ -209,6 +345,7 @@ export function routineGroupFields(row: Pick<ServerRoutineExerciseRow, 'group_id
 export interface ServerRoutineRow {
   id: string;
   name: string;
+  weights_mode?: RoutineWeightsMode | null;
   created_at: string;
   updated_at: string;
   exercises?: ServerRoutineExerciseRow[];
@@ -218,6 +355,7 @@ export function serverToRoutine(row: ServerRoutineRow): WorkoutRoutine {
   return {
     id: row.id,
     name: row.name,
+    weightsMode: row.weights_mode === 'weights' ? 'weights' : 'empty',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     exercises: [...(row.exercises ?? [])]
@@ -228,6 +366,7 @@ export function serverToRoutine(row: ServerRoutineRow): WorkoutRoutine {
         category: exercise.category,
         notes: exercise.notes,
         targetSets: exercise.target_sets,
+        ...(Array.isArray(exercise.sets) && exercise.sets.length > 0 ? { sets: routineRowSets(exercise.sets, exercise.target_sets) } : {}),
         ...routineGroupFields(exercise),
       })),
   };

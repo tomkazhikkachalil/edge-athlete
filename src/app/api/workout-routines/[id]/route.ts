@@ -3,6 +3,7 @@ import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import {
   ROUTINE_SELECT,
+  routineExerciseRow,
   serverToRoutine,
   validateRoutinePayload,
   type ServerRoutineRow,
@@ -10,7 +11,8 @@ import {
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
- * PATCH  /api/workout-routines/[id] — owner only. { name?, exercises? }.
+ * PATCH  /api/workout-routines/[id] — owner only. { name?, exercises?, weightsMode? }.
+ *   335: `weightsMode` is read only beside `exercises`; without it the routine keeps its mode.
  *   Exercises are a full-snapshot replace (delete + reinsert, like the
  *   session entries PUT). No stale-write guard: this is a settings surface
  *   with one editor, last write wins. 409 on a duplicate name.
@@ -33,7 +35,7 @@ export async function PATCH(
 
     const { data: routine, error: fetchError } = await supabase
       .from('workout_routines')
-      .select('id, profile_id, name')
+      .select('id, profile_id, name, weights_mode')
       .eq('id', id)
       .single();
 
@@ -46,6 +48,8 @@ export async function PATCH(
 
     const hasName = body.name !== undefined;
     const hasExercises = body.exercises !== undefined;
+    // 335: the mode travels WITH the exercises (it decides whether their weights are kept); alone it changes nothing.
+    const hasMode = hasExercises && body.weightsMode !== undefined;
     if (!hasName && !hasExercises) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
@@ -54,6 +58,8 @@ export async function PATCH(
     // routine's current name standing in when only exercises change (and a
     // placeholder exercise when only the name changes).
     const validated = validateRoutinePayload({
+      // No mode sent = the routine keeps the one it has (an edit in Settings must not blank a routine's weights).
+      weightsMode: hasMode ? body.weightsMode : routine.weights_mode ?? 'empty',
       name: hasName ? body.name : routine.name,
       exercises: hasExercises
         ? body.exercises
@@ -90,46 +96,23 @@ export async function PATCH(
         return NextResponse.json({ error: 'Failed to save routine' }, { status: 500 });
       }
 
-      let { error: insertError } = await supabase.from('workout_routine_exercises').insert(
-        validated.exercises.map((exercise, index) => ({
-          routine_id: id,
-          profile_id: user.id,
-          name: exercise.name,
-          exercise_key: exercise.exerciseKey,
-          category: exercise.category,
-          position: index,
-          notes: exercise.notes,
-          target_sets: exercise.targetSets,
-          group_id: exercise.groupId ?? null,
-          group_kind: exercise.groupKind ?? null,
-          group_rounds: exercise.groupRounds ?? null,
-        }))
-      );
+      // One row builder for the write AND its retry (the retry used to leave out the group columns, so a retried save lost its supersets).
+      const rows = validated.exercises.map((exercise, index) => routineExerciseRow(id, user.id, exercise, index));
+      let { error: insertError } = await supabase.from('workout_routine_exercises').insert(rows);
       if (insertError) {
         // One retry — a transient failure shouldn't strand an emptied routine
-        ({ error: insertError } = await supabase.from('workout_routine_exercises').insert(
-          validated.exercises.map((exercise, index) => ({
-            routine_id: id,
-            profile_id: user.id,
-            name: exercise.name,
-            exercise_key: exercise.exerciseKey,
-            category: exercise.category,
-            position: index,
-            notes: exercise.notes,
-            target_sets: exercise.targetSets,
-          }))
-        ));
+        ({ error: insertError } = await supabase.from('workout_routine_exercises').insert(rows));
       }
       if (insertError) {
         reportRouteError('Routine replace: insert failed twice:', insertError);
         return NextResponse.json({ error: 'Failed to save routine' }, { status: 500 });
       }
 
-      // Exercise-only edits still bump updated_at for list ordering
-      if (!hasName) {
+      // Exercise-only edits still bump updated_at for list ordering; the mode is written with them.
+      if (!hasName || hasMode) {
         await supabase
           .from('workout_routines')
-          .update({ updated_at: new Date().toISOString() })
+          .update({ updated_at: new Date().toISOString(), ...(hasMode ? { weights_mode: validated.weightsMode } : {}) })
           .eq('id', id);
       }
     }

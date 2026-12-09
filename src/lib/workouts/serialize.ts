@@ -46,6 +46,8 @@ export interface ServerWorkoutSession {
   last_activity_at: string;
   updated_at: string;
   exercises?: ServerExerciseRow[];
+  /** 335: the routine this workout was started from (NULL before 335, for an empty workout, and once the routine is deleted). */
+  routine_id?: string | null;
   /** 265: how hard it felt (1–10). Optional: rows and literals from before the column. */
   effort?: number | null;
   /** 260: the clock's facts. Optional: rows and literals from before the columns. */
