@@ -1,7 +1,7 @@
 import { mkdirSync } from 'fs';
-import { test, expect, type Page } from './helpers/test';
-import { apiAs, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './helpers/test';
+import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
+import { savedAfter, slideConfirm } from './helpers/workouts';
 
 // A picture tour of the gym workout (Dec 2026): every window from Create to
 // the posted card, with the rest timer and the stopwatch in each of their
@@ -11,9 +11,12 @@ import { savedAfter } from './helpers/workouts';
 // The phone half is taken at 375 px (the house floor), not the project's 390.
 
 const SHOTS = process.env.WORKOUT_SHOTS;
+const THEME = process.env.WORKOUT_THEME === 'dark' ? 'dark' : 'light';
+/** WORKOUT_UNTIL=start stops the tour after that part (a quick look at one screen). */
+const UNTIL = process.env.WORKOUT_UNTIL ?? '';
 const set = (n: number, reps: number | null) => ({ setNumber: n, reps, weight: reps === null ? null : 100, weightUnit: reps === null ? null : 'lbs', durationSeconds: null, distance: null, distanceUnit: null, completedAt: null, media: [] });
 
-async function tour(page: Page, folder: string) {
+async function tour(page: Page, folder: string, api: APIRequestContext) {
   const dir = `${SHOTS}/${folder}`;
   mkdirSync(dir, { recursive: true });
   /** `quick` is for a state that passes in seconds (a rest phase, the 3-2-1). */
@@ -22,6 +25,8 @@ async function tour(page: Page, folder: string) {
       await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {});
       await page.waitForTimeout(600);
     }
+    // A local dev server draws its own badge over the bottom-left corner: not part of the app.
+    await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach(el => ((el as HTMLElement).style.display = 'none'))).catch(() => {});
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: !!opts.full });
   };
   /** A step the tour can live without: a miss is reported, the tour goes on. */
@@ -30,7 +35,6 @@ async function tour(page: Page, folder: string) {
   };
 
   page.setDefaultTimeout(20_000); // a missed step fails in seconds, never the whole test's budget
-  const api = await apiAs('state.json');
   let workoutId = '';
   let postId: string | null = null;
   const title = `Push day ${Date.now().toString(36).slice(-4)}`;
@@ -59,7 +63,8 @@ async function tour(page: Page, folder: string) {
     await expect(page.locator('[data-workout-start-screen]')).toBeVisible();
     await page.locator('[data-workout-start-title]').fill(title);
     await shot('04-start-screen');
-    await page.locator('[data-workout-start]').click();
+    if (UNTIL === 'start') return;
+    await slideConfirm(page.locator('[data-workout-start]'));
     await page.waitForURL(/\/app\/workout\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     workoutId = page.url().split('/').pop()!;
 
@@ -263,19 +268,33 @@ async function tour(page: Page, folder: string) {
   } finally {
     if (postId) await api.delete(`/api/posts?postId=${postId}`).catch(() => undefined);
     if (workoutId) await api.delete(`/api/workouts/${workoutId}`).catch(() => undefined);
-    await api.dispose();
   }
 }
 
-test('workout tour, phone width: every window from Create to the posted card @mobile', { tag: '@mobile' }, async ({ page }) => {
+/** The tour's own account, in the theme asked for (WORKOUT_THEME=dark | light): the shared QA accounts are pinned to light. */
+async function themedTour(browser: Browser, folder: string, viewport: { width: number; height: number }) {
+  const user = await createQaUser({ displayName: 'Tour Tess', firstName: 'Tour', lastName: 'Tess', themePrefs: { mode: THEME === 'dark' ? 'on' : 'off' } });
+  const storageState = await mintStorageState(user);
+  const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState, extraHTTPHeaders: bypassHeaders() });
+  const ctx = await browser.newContext({ storageState, viewport, extraHTTPHeaders: bypassHeaders() });
+  try {
+    const page = await ctx.newPage();
+    await tour(page, `${folder}-${THEME}`, api);
+  } finally {
+    await ctx.close();
+    await api.dispose();
+    await deleteQaUser(user.id);
+  }
+}
+
+test('workout tour, phone width: every window from Create to the posted card @mobile', { tag: '@mobile' }, async ({ browser }) => {
   test.skip(!SHOTS, 'WORKOUT_SHOTS is not set: the tour only runs to take pictures');
-  test.setTimeout(420_000);
-  await page.setViewportSize({ width: 375, height: 812 });
-  await tour(page, 'phone');
+  test.setTimeout(480_000);
+  await themedTour(browser, 'phone', { width: 375, height: 812 });
 });
 
-test('workout tour, large screen: every window from Create to the posted card', async ({ page }) => {
+test('workout tour, large screen: every window from Create to the posted card', async ({ browser }) => {
   test.skip(!SHOTS, 'WORKOUT_SHOTS is not set: the tour only runs to take pictures');
-  test.setTimeout(420_000);
-  await tour(page, 'desktop');
+  test.setTimeout(480_000);
+  await themedTour(browser, 'desktop', { width: 1280, height: 800 });
 });

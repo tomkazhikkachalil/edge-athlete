@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { apiAs, loadQaUser } from './helpers/qa-user';
+import { slideConfirm } from './helpers/workouts';
 
 // The doors to the recorder (Live Activities PR 6): Training's Start, the
 // Activities section's link, the header's Create sheet. Reachability at
@@ -68,7 +69,7 @@ test('a workout started from Create is the one Training starts: same session, sa
   // Every door lands on the start screen (Program E2): Start is the tap that makes the row.
   const throughPicker = async () => {
     await page.waitForURL('**/app/workout/start', { timeout: 20_000 });
-    await page.locator('[data-workout-start]').click();
+    await slideConfirm(page.locator('[data-workout-start]'));
   };
   // Training's door (Oct 22 2026): Start → the sheet → Workout.
   const trainingStartWorkout = async () => {

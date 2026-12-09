@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { haptic } from '@/lib/haptics';
-import { SLIDE_KEY, SLIDE_KEY_COMPACT, slideLocks, slideOffset, slideTrailWidth, slideTravel } from '@/lib/golf/slide';
+import { SLIDE_KEY, SLIDE_KEY_COMPACT, SLIDE_KEY_GYM, slideLocks, slideOffset, slideTrailWidth, slideTravel } from '@/lib/golf/slide';
 
 /**
  * A slide control (the mechanical dialect, golf part 2, Nov 24 2026): a
@@ -54,16 +54,23 @@ interface SlideToConfirmProps {
   busyLabel?: string;
   /** The work succeeded: the locked key stays, in the done colours (tone "post"). */
   done?: boolean;
-  /** 'live' (default): the red 48 px key in a 56 px track. 'post': the accent 40 px key in a 48 px track. */
-  tone?: 'live' | 'post';
+  /** 'live' (default): the red 48 px key in a 56 px track. 'post': the accent 40 px key in a 48 px track.
+   *  'gym' (the gym workout, Dec 8 2026): the accent 52 px round key in a 64 px pill, a mono label, a double chevron at the right end. */
+  tone?: 'live' | 'post' | 'gym';
+  /** The key's icon at rest (tone "gym"); the default is the double chevron. */
+  icon?: ReactNode;
+  /** Extra attributes for the key (a test hook such as `data-workout-start`). */
+  keyProps?: Record<`data-${string}`, string | undefined>;
   className?: string;
 }
 
 const SPRING = 'cubic-bezier(.3,1.4,.5,1)';
 
-export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm, disabled = false, busy = false, busyLabel, done = false, tone = 'live', className = '' }: SlideToConfirmProps) {
-  const post = tone === 'post';
-  const keySize = post ? SLIDE_KEY_COMPACT : SLIDE_KEY;
+export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm, disabled = false, busy = false, busyLabel, done = false, tone = 'live', icon, keyProps, className = '' }: SlideToConfirmProps) {
+  const gym = tone === 'gym';
+  // The gym tone follows the post tone's states (a busy label, a green done key).
+  const post = tone === 'post' || gym;
+  const keySize = gym ? SLIDE_KEY_GYM : post ? SLIDE_KEY_COMPACT : SLIDE_KEY;
   const trackRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ startX: number; travel: number } | null>(null);
   const [offset, setOffset] = useState(0);
@@ -103,7 +110,7 @@ export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm,
   return (
     <div
       ref={trackRef}
-      className={`ea-mech-recess relative overflow-hidden ${post ? 'h-12 rounded-[14px]' : 'h-14 rounded-2xl'} ${disabled ? (post ? 'opacity-[0.45]' : 'opacity-50') : ''} ${className}`}
+      className={`ea-mech-recess relative overflow-hidden ${gym ? 'h-16 rounded-full' : post ? 'h-12 rounded-[14px]' : 'h-14 rounded-2xl'} ${disabled ? (post ? 'opacity-[0.45]' : 'opacity-50') : ''} ${className}`}
       data-slide-track=""
       data-slide-state={state}
       data-slide-tone={tone}
@@ -147,14 +154,20 @@ export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm,
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[15px] font-semibold ${post ? (locked ? 'pr-11' : 'pl-11') : 'pl-[52px]'}`}
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[15px] font-semibold ${gym ? 'px-14' : post ? (locked ? 'pr-11' : 'pl-11') : 'pl-[52px]'}`}
         style={{ color: locked ? '#ffffff' : 'var(--mech-close-icon)' }}
         data-slide-label=""
       >
         {locked ? (done || busyLabel === undefined ? doneLabel : busyLabel) : label}
       </span>
+      {gym && !locked && (
+        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2" style={{ color: 'var(--mech-label)' }}>
+          <path d="M3.5 4.2 8.3 9l-4.8 4.8M9.7 4.2 14.5 9l-4.8 4.8" />
+        </svg>
+      )}
       <button
         type="button"
+        {...keyProps}
         aria-label={ariaLabel}
         aria-disabled={disabled || undefined}
         disabled={busy && !locked}
@@ -171,7 +184,7 @@ export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm,
           setKbdFocus(visible);
         }}
         onBlur={() => setKbdFocus(false)}
-        className={`ea-mech-slide-key absolute left-1 top-1 inline-flex items-center justify-center text-white ${post ? 'h-10 w-10 rounded-[11px]' : 'h-12 w-12 rounded-xl'}`}
+        className={`ea-mech-slide-key absolute left-1 top-1 inline-flex items-center justify-center text-white ${gym ? 'top-[6px] h-[52px] w-[52px] rounded-full' : post ? 'h-10 w-10 rounded-[11px]' : 'h-12 w-12 rounded-xl'}`}
         style={{
           transform: `translateX(${offset}px)`,
           transition: dragging ? 'none' : `transform 260ms ${SPRING}`,
@@ -184,9 +197,9 @@ export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm,
           lock(travelNow());
         }}
       >
-        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        {icon && !locked ? icon : <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           {locked && (done || !post) ? <path d="M3.6 9.4 7.4 13l7-8" /> : <path d="M3.5 4.2 8.3 9l-4.8 4.8M9.7 4.2 14.5 9l-4.8 4.8" />}
-        </svg>
+        </svg>}
       </button>
     </div>
   );

@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest } from './helpers/test';
 import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
+import { slideConfirm } from './helpers/workouts';
 
 // Strength training = the Workout, finished (activities details A10, Oct 16
 // 2026): every exercise keeps its records — derived from the sets, never
@@ -104,7 +105,7 @@ test('a workout beating last week shows its new PRs (and none for a first-ever l
     await page.goto('/activities/record');
     await page.locator('[data-record-strength]').click({ timeout: 20_000 });
     await page.waitForURL('**/app/workout/start', { timeout: 30_000 });
-    await page.locator('[data-workout-start]').click();
+    await slideConfirm(page.locator('[data-workout-start]'));
     await page.waitForURL(/\/app\/workout\/[0-9a-f-]{36}/, { timeout: 30_000 });
   } finally {
     await ctx.close();

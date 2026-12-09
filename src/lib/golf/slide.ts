@@ -36,3 +36,6 @@ export function slideTrailWidth(offset: number, key: number = SLIDE_KEY): number
 
 /** The General post's slide (Nov 26 2026): a 40 px key in a 48 px track. */
 export const SLIDE_KEY_COMPACT = 40;
+
+/** The gym workout's slide (Dec 8 2026): a 52 px round key in a 64 px pill. */
+export const SLIDE_KEY_GYM = 52;

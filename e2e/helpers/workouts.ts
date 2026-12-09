@@ -1,3 +1,5 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
 // ── Seeding a live workout's entries (Oct 18 2026) ──────────────────────────
 // A live session's entries save is skipped as stale when its savedAt is not
 // after the session's last_activity_at (entries-stale.ts, migration 256) —
@@ -5,6 +7,32 @@
 // machine's Date.now() lost the race on production (a fast answer and a Mac
 // ~0.1 s behind: the save came back { stale: true } and the workout opened
 // empty). A seed stamps itself just after the session's own stamp instead.
+
+// ── The workout's slide actions (the redesign, Dec 8 2026) ──────────────────
+// Start and Post are slides (SlideToConfirm, tone "gym"): a pointer's click on
+// the key does nothing by design. A walk that only needs the action taken uses
+// the key's keyboard path; `slideDrag` is the gesture itself.
+
+/** Confirm a slide through its key's keyboard path (Enter), once it is ready. */
+export async function slideConfirm(key: Locator): Promise<void> {
+  await expect(key).not.toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
+  await key.focus();
+  await key.press('Enter');
+}
+
+/** Drag a slide's key to the end of its track and let go. */
+export async function slideDrag(page: Page, key: Locator): Promise<void> {
+  await expect(key).not.toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
+  const track = key.locator('xpath=ancestor::*[@data-slide-track][1]');
+  const k = (await key.boundingBox())!;
+  const t = (await track.boundingBox())!;
+  const x = k.x + k.width / 2;
+  const y = k.y + k.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + (t.width - k.width - 8), y, { steps: 12 });
+  await page.mouse.up();
+}
 
 /** A savedAt the server can never call stale for a session just started. */
 export function savedAfter(session: { last_activity_at?: string | null }): number {
