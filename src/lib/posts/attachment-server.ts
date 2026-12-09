@@ -39,14 +39,14 @@ import {
 type Db = SupabaseClient;
 
 const ROUND_COLS = 'id, profile_id, date, course, holes, par, gross_score, is_complete, profile_hidden_at';
-const WORKOUT_COLS = 'id, profile_id, title, status, started_at, duration_seconds, profile_hidden_at, workout_exercises(name, position, workout_sets(set_number, reps, weight, weight_unit))';
+const WORKOUT_COLS = 'id, profile_id, title, status, started_at, duration_seconds, profile_hidden_at, workout_exercises(name, position, workout_sets(set_number, reps, weight, weight_unit, set_type))';
 const ACTIVITY_COLS = 'id, profile_id, activity_type, name, started_at, distance_m, moving_s, elapsed_s, only_me';
 const STAT_POST_COLS = 'id, profile_id, sport_key, status, stats_data, created_at';
 
 interface RoundRow { id: string; profile_id: string; date: string | null; course: string; holes: number | null; par: number | null; gross_score: number | null; is_complete: boolean | null; profile_hidden_at: string | null }
 interface WorkoutRow {
   id: string; profile_id: string; title: string | null; status: string | null; started_at: string | null; duration_seconds: number | null; profile_hidden_at: string | null;
-  workout_exercises: Array<{ name: string; position: number | null; workout_sets: Array<{ set_number: number | null; reps: number | null; weight: number | string | null; weight_unit: string | null }> | null }> | null;
+  workout_exercises: Array<{ name: string; position: number | null; workout_sets: Array<{ set_number: number | null; reps: number | null; weight: number | string | null; weight_unit: string | null; set_type?: string | null }> | null }> | null;
 }
 interface ActivityRow { id: string; profile_id: string; activity_type: string; name: string; started_at: string | null; distance_m: number | string | null; moving_s: number | null; elapsed_s: number | null; only_me: boolean | null }
 interface StatPostRow { id: string; profile_id: string; sport_key: string | null; status: string | null; stats_data: unknown; created_at: string }
@@ -66,7 +66,8 @@ function plateOfWorkout(row: WorkoutRow): StatPlateData | null {
   if (!workoutAttachable(row)) return null;
   const sets: SetSource[] = [];
   for (const exercise of [...(row.workout_exercises ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
-    for (const set of exercise.workout_sets ?? []) sets.push({ exercise: exercise.name, weight: num(set.weight), weight_unit: set.weight_unit, reps: set.reps });
+    // 336: a warm up is never the plate's top set.
+    for (const set of exercise.workout_sets ?? []) if (set.set_type !== 'warmup') sets.push({ exercise: exercise.name, weight: num(set.weight), weight_unit: set.weight_unit, reps: set.reps });
   }
   return workoutPlate({ id: row.id, title: row.title, started_at: row.started_at, duration_seconds: row.duration_seconds }, sets);
 }

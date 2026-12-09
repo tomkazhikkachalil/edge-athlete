@@ -64,7 +64,7 @@ const WORKOUT_SESSIONS_MAX = 500;
 
 // The week maths needs when, how long, and the sets' numbers — never a clip, a note or a rest.
 const SESSIONS_SELECT =
-  'id, title, status, started_at, ended_at, duration_seconds, timed, post_id, share_decided_at, effort, exercises:workout_exercises ( name, exercise_key, position, client_id, category, sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit ) )';
+  'id, title, status, started_at, ended_at, duration_seconds, timed, post_id, share_decided_at, effort, exercises:workout_exercises ( name, exercise_key, position, client_id, category, sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, set_type ) )';
 
 /**
  * The profile's completed workouts of the last year as TRAINING SESSIONS —

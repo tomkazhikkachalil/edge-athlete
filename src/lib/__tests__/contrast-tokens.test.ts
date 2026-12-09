@@ -70,7 +70,7 @@ describe('the decor utilities', () => {
     expect(page).toContain(`faint: '${token(block('dark'), 'text-faint')}'`);
   });
   it('readable text kept the faint token (a set label, a null score)', () => {
-    expect(readFileSync(join(SRC, 'components/workouts/WorkoutDetailItems.tsx'), 'utf8')).toContain('<span className="text-faint">Set {set.setNumber}</span>');
+    expect(readFileSync(join(SRC, 'components/workouts/WorkoutDetailItems.tsx'), 'utf8')).toContain(`<span className="text-faint">{set.setType === 'warmup' ? 'Warm up' : \`Set \${working}\`}</span>`);
     expect(readFileSync(join(SRC, 'lib/golf/scoring.ts'), 'utf8')).toContain("return 'text-faint'");
     // The calendar's out-of-month day numbers were text-gray-300 in light (1.47:1, the axe run's only hit).
     const cal = readFileSync(join(SRC, 'components/calendar/FeedCalendarWidget.tsx'), 'utf8');

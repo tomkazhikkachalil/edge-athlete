@@ -4,6 +4,7 @@ import { useState } from 'react';
 import SectionInfo from '@/components/SectionInfo';
 import { X } from 'lucide-react';
 import ConfirmModal from '../ConfirmModal';
+import WeightSuggestionsSetting from './WeightSuggestionsSetting';
 import { useDirtyClose } from '@/hooks/useDirtyClose';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { COPY } from '@/lib/copy';
@@ -328,6 +329,9 @@ export default function TrainingSettingsModal({
               </div>
             </div>
           )}
+
+          {/* Task D (Dec 9 2026): reps-left suggestions — saved as changed, not by this modal's Save. */}
+          <WeightSuggestionsSetting />
 
           {onManageRoutines && (
             <div className="border-t border-border-subtle pt-4">

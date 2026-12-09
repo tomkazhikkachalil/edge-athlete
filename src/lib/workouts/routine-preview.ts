@@ -16,6 +16,8 @@ import { EXERCISE_MAP, exerciseRefOf } from '@/lib/workout-config';
 import type { EntryExercise } from './entries';
 import { EMPTY_ROUTINE_SET, MAX_ROUTINE_EXERCISES, MAX_TARGET_SETS, fitRoutineSets, stripRoutineWeights, type RoutineExercise, type RoutineSet, type WorkoutRoutine } from './routines';
 import { computeSummary, formatElapsed, setHasData, toLbs } from './summary';
+import { isLiftExercise, rangeOfExercise } from './live-rules';
+import { defaultStep, MAX_SUGGESTION_REPS, missedNote, previewReason, ratedNote, suggest } from './rir';
 
 /** One finished workout that was started from the routine. */
 export interface RoutineSession {
@@ -28,14 +30,20 @@ export interface RoutineSession {
 export const PREVIEW_SESSIONS = 6;
 
 /** What the wells start with. `saved` / `empty` are the routine's own (routines.ts RoutineFill); `last` is the previous session's sets. */
-export type StartWith = 'saved' | 'last' | 'empty';
+export type StartWith = 'saved' | 'last' | 'empty' | 'suggested';
 
-/** The choices in order, by how the routine was saved (B3): the first is the default. */
-export function startWithOptions(mode: WorkoutRoutine['weightsMode']): StartWith[] {
-  return mode === 'weights' ? ['saved', 'last', 'empty'] : ['empty', 'last'];
+/**
+ * The choices in order, by how the routine was saved (B3): the first is the
+ * default. Task D adds "Suggested" when the athlete's suggestions are on:
+ * first (the default) for a routine saved with weights, last for one saved
+ * empty (Empty stays its default).
+ */
+export function startWithOptions(mode: WorkoutRoutine['weightsMode'], suggestions = false): StartWith[] {
+  if (mode === 'weights') return suggestions ? ['suggested', 'saved', 'last', 'empty'] : ['saved', 'last', 'empty'];
+  return suggestions ? ['empty', 'last', 'suggested'] : ['empty', 'last'];
 }
 
-export const START_WITH_LABELS: Record<StartWith, string> = { saved: 'Saved', last: 'Last', empty: 'Empty' };
+export const START_WITH_LABELS: Record<StartWith, string> = { saved: 'Saved', last: 'Last', empty: 'Empty', suggested: 'Suggested' };
 
 /** "Dec 5" — the short day a bar, a tile and the volume label carry. */
 export function shortDay(iso: string, locale?: string): string {
@@ -194,19 +202,80 @@ export interface PreviewRow {
   /** The top value for each of the last six sessions that had it, OLDEST first. */
   history: Array<{ id: string; day: string; amount: number; text: string; frac: number }>;
   historyLabel: string;
+  /** Task D: "Target 2 to 4 left · 5+ on last set, up 4% to 105" — a lift whose last session had a rated set (or missed reps). */
+  reason?: string;
+}
+
+// ── Task D: "Suggested" ─────────────────────────────────────────────────────
+
+export interface ExerciseSuggestion {
+  /** The weight the rated set was done at, and its unit. */
+  from: number;
+  unit: 'lbs' | 'kg';
+  weight: number;
+  percent: number;
+  rir: number | null;
+  missedReps: number;
+  reason: string;
+}
+
+/**
+ * Between sessions (PRODUCT DECISION — the study did not adjust week to week
+ * by formula): rules 1 to 6 on the LAST rated set of the exercise in the
+ * routine's previous workout. Null: not a lift, not done then, nothing rated,
+ * or that set was over 12 reps.
+ */
+export function suggestionFor(e: Pick<EntryExercise, 'exerciseKey' | 'name' | 'category'>, last: RoutineSession | undefined, weightStep: number | null = null): ExerciseSuggestion | null {
+  if (!isLiftExercise(e)) return null;
+  const did = findIn(last, refOf(e));
+  if (!did) return null;
+  const rated = [...did.sets].reverse().find(s => s.setType !== 'warmup' && (s.weight ?? 0) > 0 && (typeof s.rir === 'number' || (s.missedReps ?? 0) > 0));
+  if (!rated || rated.weight === null || (rated.reps ?? 0) > MAX_SUGGESTION_REPS) return null;
+  const rir = typeof rated.rir === 'number' ? rated.rir : null;
+  const missedReps = rated.missedReps ?? 0;
+  const unit = rated.weightUnit ?? 'lbs';
+  const out = suggest({ weight: rated.weight, step: weightStep ?? defaultStep(unit), range: rangeOfExercise(e), rir, missedReps });
+  return { from: rated.weight, unit, weight: out.weight, percent: out.percent, rir, missedReps, reason: out.reason };
+}
+
+/** The sets a "Suggested" start fills: last time's sets (the saved ones when it was skipped), with the working sets at the suggested weight. A set lighter than 70 % of the rated one is a warm up and keeps its weight. */
+function suggestedSets(base: RoutineSet[], s: ExerciseSuggestion): RoutineSet[] {
+  return base.map(set => (set.weight !== null && set.weight >= 0.7 * s.from ? { ...set, weight: s.weight, weightUnit: s.unit } : set));
+}
+
+/**
+ * The plan a start materializes for "Suggested": `lastFill`, with each lift
+ * that has a suggestion moved to its suggested weight. `notes[i]` is that
+ * exercise's suggestion (null where there is none): the start marks the wells
+ * it filled so they read as suggested.
+ */
+export function suggestedFill(exercises: RoutineExercise[], last: RoutineSession | undefined, weightStep: number | null = null): { exercises: RoutineExercise[]; notes: Array<ExerciseSuggestion | null> } {
+  const filled = lastFill(exercises, last);
+  const notes = exercises.map(e => suggestionFor(e, last, weightStep));
+  return { exercises: filled.map((e, i) => (notes[i] && e.sets ? { ...e, sets: suggestedSets(e.sets, notes[i]!) } : e)), notes };
 }
 
 /** The rows: the routine's exercises in order, then what the last session added. */
-export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[], startWith: StartWith): PreviewRow[] {
+export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[], startWith: StartWith, weightStep: number | null = null): PreviewRow[] {
   const recent = sessions.slice(0, PREVIEW_SESSIONS);
   const last = recent[0];
-  const row = (e: { exerciseKey: string | null; name: string }, planned: RoutineSet[], targetSets: number, isNew: boolean): PreviewRow => {
+  const row = (e: { exerciseKey: string | null; name: string; category: EntryExercise['category'] }, planned: RoutineSet[], targetSets: number, isNew: boolean): PreviewRow => {
     const ref = refOf(e);
-    const lastSets = sessionSets(findIn(last, ref));
+    const lastEntry = findIn(last, ref);
+    const lastSets = sessionSets(lastEntry);
     const kind = valueKindOf(e.exerciseKey, [...planned, ...lastSets]);
     const saved = topValue(kind, planned);
     const lastTop = topValue(kind, lastSets);
-    const startSets = startWith === 'empty' ? [] : startWith === 'last' && lastSets.length > 0 ? lastSets : planned;
+    const suggestion = isNew ? null : suggestionFor(e, last, weightStep);
+    const lastOrSaved = lastSets.length > 0 ? lastSets : planned;
+    const startSets = startWith === 'empty' ? [] : startWith === 'last' ? lastOrSaved : startWith === 'suggested' ? (suggestion ? suggestedSets(lastOrSaved, suggestion) : lastOrSaved) : planned;
+    // The chips: each set of the last session, with its rating ("5 × 100 · 3 left") or its missed reps.
+    const chips = (lastEntry?.sets ?? []).filter(setHasData).map(s => {
+      const chip = setChip({ reps: (s.reps ?? 0) > 0 ? s.reps : null, weight: (s.weight ?? 0) > 0 ? s.weight : null, weightUnit: s.weightUnit, durationSeconds: (s.durationSeconds ?? 0) > 0 ? s.durationSeconds : null });
+      if (chip === null) return null;
+      const note = (s.missedReps ?? 0) > 0 ? missedNote(s.missedReps ?? 0) : typeof s.rir === 'number' ? ratedNote(s.rir) : null;
+      return note ? `${chip} · ${note}` : chip;
+    });
     const points = recent.map(s => ({ s, top: topValue(kind, sessionSets(findIn(s, ref))) })).filter(p => p.top.amount > 0).reverse();
     const max = Math.max(0, ...points.map(p => p.top.amount));
     const unit = [...lastSets, ...planned].find(s => s.weightUnit)?.weightUnit ?? 'lbs';
@@ -219,9 +288,10 @@ export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[],
       last: lastSets.length > 0 ? lastTop.text : null,
       lastUp: !isNew && lastTop.amount > saved.amount && saved.amount > 0,
       isNew,
-      lastSets: lastSets.map(setChip).filter((c): c is string => c !== null),
+      lastSets: chips.filter((c): c is string => c !== null),
       history: points.map(p => ({ id: p.s.id, day: shortDay(p.s.startedAt), amount: p.top.amount, text: p.top.text, frac: max > 0 ? p.top.amount / max : 0 })),
       historyLabel: historyLabel(kind, unit),
+      ...(suggestion ? { reason: previewReason(rangeOfExercise(e), suggestion) } : {}),
     };
   };
   const rows = routine.exercises.map(e => row(e, e.sets ?? [], e.targetSets, false));

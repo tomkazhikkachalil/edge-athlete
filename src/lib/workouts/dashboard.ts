@@ -41,7 +41,7 @@ export function sessionVolumeLbs(session: ServerWorkoutSession): number {
   let volume = 0;
   for (const exercise of serverToEntries(session)) {
     for (const set of exercise.sets) {
-      if (set.reps !== null && set.reps > 0 && set.weight !== null && set.weight > 0) {
+      if (set.setType !== 'warmup' && set.reps !== null && set.reps > 0 && set.weight !== null && set.weight > 0) {
         volume += set.reps * toLbs(set.weight, set.weightUnit);
       }
     }

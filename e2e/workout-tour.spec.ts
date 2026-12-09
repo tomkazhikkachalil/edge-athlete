@@ -272,6 +272,45 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
       await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await shot('38-training-history');
     });
+
+    // ── M. A routine with weights (Dec 9 2026): its tile on the start screen, then the preview with two finished workouts.
+    await attempt('routine preview', async () => {
+      const doneAt = new Date().toISOString();
+      const done = (n: number, reps: number, weight: number) => ({ setNumber: n, reps, weight, weightUnit: 'lbs', durationSeconds: null, distance: null, distanceUnit: null, completedAt: doneAt, media: [] });
+      const plan = (reps: number, weight: number) => ({ reps, weight, weightUnit: 'lbs', durationSeconds: null });
+      const made = await api.post('/api/workout-routines', { data: { name: 'Push day', weightsMode: 'weights', exercises: [
+        { name: 'Bench Press', exerciseKey: 'bench_press', category: 'strength', notes: null, targetSets: 3, sets: [plan(5, 100), plan(5, 100), plan(5, 100)] },
+        { name: 'Overhead Press', exerciseKey: 'overhead_press', category: 'strength', notes: null, targetSets: 2, sets: [plan(8, 60), plan(8, 60)] },
+      ] } });
+      expect(made.ok(), await readErrorBody(made)).toBe(true);
+      const routineId = (await made.json()).routine.id as string;
+      const made2: string[] = [];
+      try {
+        for (const bench of [100, 105]) {
+          const started = await api.post('/api/workouts', { data: { mode: 'live', routineId } });
+          expect(started.ok(), await readErrorBody(started)).toBe(true);
+          const s = (await started.json()).session;
+          made2.push(s.id);
+          expect((await api.put(`/api/workouts/${s.id}/entries`, { data: { savedAt: savedAfter(s), exercises: [
+            { name: 'Bench Press', exerciseKey: 'bench_press', category: 'strength', notes: null, sets: [done(1, 5, bench), done(2, 5, bench), done(3, 5, bench)] },
+            { name: 'Overhead Press', exerciseKey: 'overhead_press', category: 'strength', notes: null, sets: [done(1, 8, 60), done(2, 8, 60)] },
+          ] } })).ok()).toBe(true);
+          expect((await api.patch(`/api/workouts/${s.id}`, { data: { finish: {}, decided: true } })).ok()).toBe(true);
+        }
+        await page.goto('/app/workout/start');
+        await expect(page.locator('[data-workout-start-screen]')).toBeVisible();
+        await expect(page.getByText('Push day', { exact: true }).first()).toBeVisible();
+        await shot('39-start-screen-routine-tile');
+        await page.goto(`/app/workout/routine/${routineId}`);
+        await expect(page.locator('[data-routine-preview="ready"]')).toBeVisible({ timeout: 20_000 });
+        await shot('40-routine-preview', { full: true });
+        await page.getByRole('button', { name: /Bench Press/ }).first().click();
+        await shot('41-routine-preview-row-open', { full: true });
+      } finally {
+        for (const id of made2) await api.delete(`/api/workouts/${id}`).catch(() => undefined);
+        await api.delete(`/api/workout-routines/${routineId}`).catch(() => undefined);
+      }
+    });
   } finally {
     if (postId) await api.delete(`/api/posts?postId=${postId}`).catch(() => undefined);
     if (workoutId) await api.delete(`/api/workouts/${workoutId}`).catch(() => undefined);

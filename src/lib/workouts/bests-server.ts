@@ -18,12 +18,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { exerciseRefOf } from '@/lib/workout-config';
 import type { EntryExercise, EntrySet } from './entries';
 import type { ExerciseSession } from './exercise-list';
+import { setExtrasOfRow } from './set-fields';
 import { TESTED_MAX_SOURCES, testedMaxSessions, type TestedMaxRow } from './tested-max';
 
 const PAGE = 1000;
 const MAX_ROWS = 20_000;
 const SELECT =
-  'id, name, exercise_key, exercise_ref, position, client_id, category, session:workout_sessions!inner ( id, title, started_at, status, profile_hidden_at, share_decided_at ), sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, completed_at )';
+  'id, name, exercise_key, exercise_ref, position, client_id, category, session:workout_sessions!inner ( id, title, started_at, status, profile_hidden_at, share_decided_at ), sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, completed_at, set_type, rir, missed_reps )';
 
 interface Row {
   id: string;
@@ -33,7 +34,7 @@ interface Row {
   client_id: string | null;
   category: EntryExercise['category'];
   session: { id: string; title: string | null; started_at: string };
-  sets: Array<{ set_number: number; reps: number | null; weight: number | null; weight_unit: EntrySet['weightUnit']; duration_seconds: number | null; distance: number | null; distance_unit: EntrySet['distanceUnit']; completed_at: string | null }> | null;
+  sets: Array<{ set_number: number; reps: number | null; weight: number | null; weight_unit: EntrySet['weightUnit']; duration_seconds: number | null; distance: number | null; distance_unit: EntrySet['distanceUnit']; completed_at: string | null; set_type?: string | null; rir?: number | null; missed_reps?: number | null }> | null;
 }
 
 export interface ExerciseReadOptions {
@@ -66,7 +67,7 @@ export async function readExerciseSessions(admin: SupabaseClient, profileId: str
         notes: null,
         sets: [...(r.sets ?? [])]
           .sort((a, b) => a.set_number - b.set_number)
-          .map(s => ({ setNumber: s.set_number, reps: s.reps, weight: s.weight, weightUnit: s.weight_unit, durationSeconds: s.duration_seconds, distance: s.distance, distanceUnit: s.distance_unit, completedAt: s.completed_at, media: [] })),
+          .map(s => ({ setNumber: s.set_number, reps: s.reps, weight: s.weight, weightUnit: s.weight_unit, durationSeconds: s.duration_seconds, distance: s.distance, distanceUnit: s.distance_unit, completedAt: s.completed_at, media: [], ...setExtrasOfRow(s) })), // 336: the type (a warm up is no best), the rating and the missed reps
       };
       const entry = bySession.get(r.session.id) ?? { id: r.session.id, startedAt: r.session.started_at, title: r.session.title || 'Workout', exercises: [], order: [] };
       entry.order.push({ position: r.position, exercise });

@@ -92,6 +92,7 @@ export function bestsOf(exercises: readonly EntryExercise[]): Map<string, Exerci
     let volume = 0;
     const hold = isHoldExercise(ex);
     for (const s of ex.sets) {
+      if (s.setType === 'warmup') continue; // 336: a warm up is never a best
       if (hold && s.durationSeconds !== null && s.durationSeconds > 0) b.duration = max(b.duration, s.durationSeconds);
       const reps = s.reps !== null && s.reps > 0 ? s.reps : null;
       const lbs = s.weight !== null && s.weight > 0 ? toLbs(s.weight, s.weightUnit) : null;

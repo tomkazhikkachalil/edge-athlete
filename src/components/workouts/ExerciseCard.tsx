@@ -14,6 +14,16 @@ import { fetchStoredMediaFile } from '@/lib/workouts/set-media-file';
 import { EXERCISE_MAP, type ExerciseInputMode } from '@/lib/workout-config';
 import type { EntryExercise, EntrySet, SetMedia } from '@/lib/workouts/entries';
 import { emptyEntrySet, MAX_SETS_PER_EXERCISE, MAX_MEDIA_PER_SET } from '@/lib/workouts/entries';
+import { copyOfSet } from '@/lib/workouts/set-fields';
+import { cycleSetType, SET_TYPE_NAME, setKeyLabels } from '@/lib/workouts/set-types';
+import { lastForSets, lastLabel, type LastSet } from '@/lib/workouts/last-time';
+import { exerciseIdOf } from '@/lib/workouts/prs';
+import { isLiftExercise, rangeOfExercise } from '@/lib/workouts/live-rules';
+import { MAX_SUGGESTION_REPS, missedNote, OVER_12_NOTE, ratedNote, RIR_KEYS, rirLabel, targetLine } from '@/lib/workouts/rir';
+import { useWorkoutLive } from './WorkoutLiveContext';
+import { faBullseye } from '@/lib/icons/fa/bullseye';
+import { faChildReaching } from '@/lib/icons/fa/child-reaching';
+import MusclePicker from './ui/MusclePicker';
 import { useToast } from '../Toast';
 import { MediaEditor, warmEditorChunk } from '@/components/media-editor';
 import CaptureInputs from '@/components/media/CaptureInputs';
@@ -64,12 +74,23 @@ interface SetRowProps {
   /** The clip's PLACE in the stash record, with the set number (PR 4); the stable id first since 260. */
   exerciseName: string;
   exerciseClientId: string;
-  /** In a superset / circuit the row is a ROUND: "R1" (PR 3). */
-  roundLabel?: boolean;
+  /** What the set's key shows (set-types.ts `setKeyLabels`): its number, "R2" for a round, or W / D / F. */
+  label: string;
+  /** Task C1: the same set of the last session, when there is one. */
+  last: LastSet | null;
+  /** Task D: a lift in a live workout — rated, and suggested for. */
+  rated: boolean;
+  /** The "Reps left" strip is open under this set. */
+  stripOpen: boolean;
+  onStrip: (open: boolean) => void;
+  /** A calibration's first set cannot be rated 5+; its second has its weight locked. */
+  calibrationSet?: 1 | 2;
+  /** "Over 12 reps, no suggestion" is said only when suggestions are on. */
+  suggesting: boolean;
 }
 
 
-function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exerciseClientId, roundLabel = false }: SetRowProps) {
+function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exerciseClientId, label, last, rated, stripOpen, onStrip, calibrationSet, suggesting }: SetRowProps) {
   const { showError } = useToast();
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -91,6 +112,18 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
   }, [set]);
   const patch = (partial: Partial<EntrySet>) => onChange({ ...set, ...partial });
   const done = set.completedAt !== null;
+  // Task D: the well is gold while it still holds the weight the app put there.
+  const suggested = !done && typeof set.suggestedWeight === 'number' && set.weight === set.suggestedWeight;
+  const missed = set.missedReps ?? 0;
+  const canRate = rated && done && set.setType !== 'warmup' && missed === 0 && (set.weight ?? 0) > 0;
+  const lastText = done ? null : lastLabel(last);
+  // The left notes: before the tick, last time and the suggestion; after it, the personal best.
+  const leftNotes: Array<{ key: string; text: string; tone?: 'gold' }> = [];
+  if (done && set.isPb) leftNotes.push({ key: 'pb', text: 'PB', tone: 'gold' });
+  if (lastText) leftNotes.push({ key: 'last', text: lastText });
+  if (suggested && set.suggestionReason) leftNotes.push({ key: 'suggested', text: `Suggested · ${set.suggestionReason.split(', ').slice(1).join(', ') || 'hold'}`, tone: 'gold' });
+  if (suggesting && rated && done && (set.reps ?? 0) > MAX_SUGGESTION_REPS) leftNotes.push({ key: 'over12', text: OVER_12_NOTE });
+  const restText = done && typeof set.restSeconds === 'number' && set.restSeconds > 0 ? `Rest ${formatElapsed(set.restSeconds)}` : null;
 
   // Per-set media (workout capture round, Oct 8 2026): a camera capture or a
   // library video ATTACHES AT ONCE as a tile — `pending:<localId>` in the
@@ -279,9 +312,17 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
         always fits one line even at 360px, where page+card padding leaves
         only ~300px for the whole row. */}
     <div className="flex items-start gap-1.5">
-      <span className="ea-mech-readout w-6 h-11 flex items-center justify-center text-sm shrink-0" style={{ color: 'var(--mech-label)' }}>
-        {roundLabel ? `R${set.setNumber}` : set.setNumber}
-      </span>
+      {/* C2: the set's number is a key, 28 × 44. A tap cycles normal → W → D → F; the athlete's choice sticks. */}
+      <button
+        type="button"
+        onClick={() => onChange(cycleSetType(set))}
+        className="ea-gym-typekey ea-mech-readout flex h-11 w-7 shrink-0 items-center justify-center rounded-[8px] text-sm"
+        data-set-type={set.setType ?? 'normal'}
+        data-set-key={label}
+        aria-label={`Set ${label}: ${set.setType ? SET_TYPE_NAME[set.setType] : 'normal set'}. Tap to change the type`}
+      >
+        {label}
+      </button>
 
       <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
         {(inputMode === 'reps_weight' || inputMode === 'reps_only') &&
@@ -289,8 +330,12 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
 
         {inputMode === 'reps_weight' && (
           /* The weight's well: the number, and its unit as the corner label — a key the full height of the well (lbs ↔ kg). */
-          <span className="ea-gym-well flex h-11 flex-1 min-w-[4.5rem] max-w-[6.5rem] items-stretch rounded-[10px]">
-            {numberInput(set.weight, v => patch({ weight: v, weightUnit: set.weightUnit ?? 'lbs' }), 'wt', 5000, '', null)}
+          <span
+            className="ea-gym-well flex h-11 flex-1 min-w-[4.5rem] max-w-[6.5rem] items-stretch rounded-[10px]"
+            data-set-suggested={suggested ? set.suggestedWeight : undefined}
+            data-set-weight-locked={calibrationSet === 2 ? '' : undefined}
+          >
+            {numberInput(set.weight, v => { if (calibrationSet !== 2) patch({ weight: v, weightUnit: set.weightUnit ?? 'lbs' }); }, 'wt', 5000, '', null)}
             <button
               type="button"
               onClick={() => patch({ weightUnit: set.weightUnit === 'kg' ? 'lbs' : 'kg' })}
@@ -422,8 +467,53 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
       </button>
     </div>
     {/* The rest this set took (the redesign, Dec 8 2026): shown on the live screen only — never on a post. */}
-    {done && typeof set.restSeconds === 'number' && set.restSeconds > 0 && (
-      <p className="ea-mech-micro mr-8 mt-0.5 text-right" data-set-rest={set.restSeconds}>Rest {formatElapsed(set.restSeconds)}</p>
+    {(leftNotes.length > 0 || restText || (rated && done && (missed > 0 || typeof set.rir === 'number' || canRate))) && (
+      <div className="ml-[34px] mr-8 mt-0.5 flex min-h-[16px] items-center justify-between gap-2" data-set-notes="">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+          {leftNotes.map(note => (
+            <span key={note.key} className="ea-mech-micro inline-flex items-center gap-1" style={note.tone === 'gold' ? { color: 'var(--mech-gold-text)' } : undefined} data-set-note={note.key}>
+              {note.key === 'pb' && <span className="ea-gym-lamp" data-tone="gold" aria-hidden="true" />}
+              {note.text}
+            </span>
+          ))}
+        </span>
+        <span className="ea-mech-micro flex shrink-0 items-center gap-1 text-right">
+          {/* Task D: the rating (a tap reopens the strip), or the missed reps (never rated). */}
+          {rated && done && missed > 0 && <span data-set-missed={missed}>{missedNote(missed)}</span>}
+          {canRate && (
+            <button type="button" onClick={() => onStrip(!stripOpen)} className="ea-mech-micro -my-3 inline-flex min-h-[44px] items-center underline-offset-2" style={typeof set.rir === 'number' ? undefined : { textDecoration: 'underline' }} aria-expanded={stripOpen} data-set-rir={typeof set.rir === 'number' ? set.rir : ''}>
+              {typeof set.rir === 'number' ? ratedNote(set.rir) : 'Reps left?'}
+            </button>
+          )}
+          {restText && (rated && done && (missed > 0 || canRate)) && <span aria-hidden="true">·</span>}
+          {restText && <span data-set-rest={set.restSeconds ?? undefined}>{restText}</span>}
+        </span>
+      </div>
+    )}
+    {/* Task D: "Reps left" — six keys under the set; one tap saves and closes. Skipping is allowed. */}
+    {canRate && stripOpen && (
+      <div className="ea-gym-well ml-[34px] mr-8 mt-1 rounded-[12px] p-2" role="group" aria-label="Reps left" data-set-rir-strip="">
+        <p className="ea-mech-micro mb-1.5">Reps left{calibrationSet === 1 ? ' · 0 to 4 to calibrate' : ''}</p>
+        <div className="flex gap-1.5">
+          {RIR_KEYS.map(k => (
+            <button
+              key={k}
+              type="button"
+              disabled={calibrationSet === 1 && k === 5}
+              aria-pressed={set.rir === k}
+              onClick={() => {
+                patch({ rir: k });
+                onStrip(false);
+              }}
+              className="ea-gym-seg ea-gym-key ea-mech-readout h-11 min-w-0 flex-1 rounded-[10px] text-sm disabled:opacity-40"
+              data-set-rir-key={k}
+            >
+              {rirLabel(k)}
+            </button>
+          ))}
+        </div>
+        {calibrationSet === 1 && <p className="mt-1.5 text-xs" style={{ color: 'var(--mech-label)' }}>5+ is too far from failure to calibrate. Use a heavier set.</p>}
+      </div>
     )}
 
     {/* Media thumbnails for this set */}
@@ -526,13 +616,29 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
   // (Oct 17 2026: an effect keyed on the draft re-selected the whole text after
   // every keystroke, so each letter replaced the last).
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [pickingMuscles, setPickingMuscles] = useState(false);
   const commitRename = () => {
     const next = (renaming ?? '').trim().slice(0, 80);
     setRenaming(null);
     if (next && next !== exercise.name) onChange({ ...exercise, name: next });
   };
 
+  // Tasks C and D: what the live screen knows about this exercise.
+  const liveCtx = useWorkoutLive();
+  const lift = isLiftExercise(exercise);
+  const rated = liveCtx.live && lift;
+  const labels = setKeyLabels(exercise.sets, !!grouped);
+  const lasts = lastForSets(liveCtx.live ? liveCtx.last[exerciseIdOf(exercise)] : undefined, exercise.sets);
+  const range = rangeOfExercise(exercise);
+  const targetReps = exercise.sets.find(s => s.setType !== 'warmup' && typeof s.targetReps === 'number')?.targetReps ?? null;
+  const calibration = liveCtx.calibration?.clientId === exercise.clientId ? liveCtx.calibration : null;
+  // The "Reps left" strip opens under the set that was just ticked, and closes when it is rated or another set is ticked.
+  const [strip, setStrip] = useState<number | null>(null);
+
   const updateSet = (index: number, next: EntrySet) => {
+    const before = exercise.sets[index];
+    if (rated && next.completedAt && !before?.completedAt) setStrip(index);
+    else if (!next.completedAt && before?.completedAt && strip === index) setStrip(null);
     const sets = exercise.sets.map((s, i) => (i === index ? next : s));
     onChange({ ...exercise, sets });
   };
@@ -554,7 +660,7 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
     // Clone copies reps/weight (the common case) but never media — a new
     // set's clip is its own
     const clone: EntrySet = previous
-      ? { ...previous, setNumber: exercise.sets.length + 1, completedAt: null, media: [] }
+      ? { ...copyOfSet(previous), setNumber: exercise.sets.length + 1, completedAt: null, media: [], restSeconds: null }
       : emptySet(1);
     onChange({ ...exercise, sets: [...exercise.sets, clone] });
   };
@@ -607,10 +713,52 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
           items={[
             { key: 'rename', label: 'Rename', icon: faPen, onSelect: () => setRenaming(exercise.name), testId: 'exercise-menu-rename' },
             ...(grouped ? [{ key: 'ungroup-one', label: 'Remove from group', icon: faObjectUngroup, onSelect: grouped.onRemoveFromGroup, testId: 'exercise-menu-remove-from-group' }] : []),
+            // Task D: the calibration test — a lift in a live workout, on its own (not in a superset), once per workout, never for a supervised profile.
+            ...(rated && !grouped && liveCtx.startCalibration ? [{ key: 'calibrate', label: 'Calibrate', icon: faBullseye, onSelect: () => liveCtx.startCalibration?.(exercise.clientId), testId: 'exercise-menu-calibrate' }] : []),
+            // Task E1: the athlete's own muscles for this exercise (strength work only — a run is not sets for the legs).
+            ...(exercise.category !== 'cardio' && exercise.category !== 'mobility' ? [{ key: 'muscles', label: 'Set muscles', icon: faChildReaching, onSelect: () => setPickingMuscles(true), testId: 'exercise-menu-muscles' }] : []),
             { key: 'delete', label: 'Delete exercise', icon: faTrash, tone: 'danger', onSelect: onDelete, testId: 'exercise-menu-delete' },
           ]}
         />
       </div>
+
+      {/* Task D: the target under a lift's name — "5 reps · 2 to 4 left". */}
+      {rated && (
+        <p className="ea-mech-micro -mt-1.5 mb-2" data-exercise-target="">{targetLine(targetReps, range)}</p>
+      )}
+      {pickingMuscles && <MusclePicker exercise={exercise} onChange={onChange} onClose={() => setPickingMuscles(false)} />}
+      {calibration && (
+        <div className="ea-gym-well ea-gym-ring-gold mb-2 rounded-[12px] p-3" role="status" data-calibration={calibration.stage}>
+          <div className="flex items-start gap-2">
+            <span className="ea-gym-lamp mt-1.5" data-tone={calibration.stage === 'done' && calibration.result?.pass ? 'good' : 'gold'} aria-hidden="true" />
+            <div className="min-w-0 flex-1 text-sm">
+              {calibration.stage === 'set1' && (
+                <>
+                  <p className="font-semibold">Calibration · set {labels[calibration.first] ?? ''}</p>
+                  <p style={{ color: 'var(--mech-label)' }}>Do a normal set of 12 reps or fewer, tick it, and pick how many reps you had left (0 to 4).</p>
+                </>
+              )}
+              {(calibration.stage === 'set2' || calibration.stage === 'saving') && (
+                <>
+                  <p className="font-semibold">Calibration · set {labels[calibration.second] ?? ''}: to failure</p>
+                  <p style={{ color: 'var(--mech-label)' }}>Same weight. Go until you cannot do another rep, type the reps you got, and tick it.</p>
+                  <p className="mt-1 font-semibold" style={{ color: 'var(--mech-gold-text)' }} data-calibration-safety="">Spotter or safety bars</p>
+                </>
+              )}
+              {calibration.stage === 'done' && calibration.result && (
+                <>
+                  <p className="font-semibold" data-calibration-result={calibration.result.pass ? 'pass' : 'fail'}>{calibration.result.pass ? 'Suggestions on' : 'Keep logging, try again next session'}</p>
+                  <p style={{ color: 'var(--mech-label)' }}>You guessed {calibration.result.guessed} reps and did {calibration.result.did}.</p>
+                </>
+              )}
+              {calibration.error && <p className="mt-1" style={{ color: 'var(--mech-bad-text)' }} role="alert">{calibration.error}</p>}
+            </div>
+            <button type="button" onClick={liveCtx.endCalibration} className="ea-gym-key min-h-[44px] shrink-0 rounded-full px-3 text-sm font-semibold" data-calibration-close="">
+              {calibration.stage === 'done' ? 'Done' : 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {showNotes && (
         <input
@@ -633,7 +781,13 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
             uploads={uploads}
             exerciseName={exercise.name}
             exerciseClientId={exercise.clientId}
-            roundLabel={!!grouped}
+            label={labels[index]}
+            last={lasts[index]}
+            rated={rated}
+            stripOpen={strip === index}
+            onStrip={open => setStrip(open ? index : null)}
+            suggesting={liveCtx.training.suggestionsEnabled}
+            {...(calibration && calibration.stage !== 'done' && (index === calibration.first || index === calibration.second) ? { calibrationSet: index === calibration.first ? 1 as const : 2 as const } : {})}
           />
         ))}
       </div>

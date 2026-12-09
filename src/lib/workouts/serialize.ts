@@ -3,8 +3,9 @@
  */
 
 import { ensureClientIds, type EntryExercise, type EntrySet, type ExerciseGroupKind, type SetMedia } from './entries';
+import { exerciseExtrasOfRow, setExtrasOfRow, type ExerciseExtraRow, type SetExtraRow } from './set-fields';
 
-export interface ServerSetRow {
+export interface ServerSetRow extends SetExtraRow {
   set_number: number;
   reps: number | null;
   weight: number | null;
@@ -18,7 +19,7 @@ export interface ServerSetRow {
   rest_seconds?: number | null;
 }
 
-export interface ServerExerciseRow {
+export interface ServerExerciseRow extends ExerciseExtraRow {
   name: string;
   exercise_key: string | null;
   category: 'strength' | 'cardio' | 'mobility' | 'other';
@@ -73,6 +74,7 @@ export function serverToEntries(session: ServerWorkoutSession): EntryExercise[] 
     groupId: exercise.group_id ?? null,
     groupKind: exercise.group_kind ?? null,
     groupRounds: exercise.group_rounds ?? null,
+    ...exerciseExtrasOfRow(exercise),
     sets: [...(exercise.sets ?? [])]
       .sort((a, b) => a.set_number - b.set_number)
       .map(
@@ -87,6 +89,7 @@ export function serverToEntries(session: ServerWorkoutSession): EntryExercise[] 
           completedAt: set.completed_at,
           media: Array.isArray(set.media) ? set.media : [],
           restSeconds: set.rest_seconds ?? null,
+          ...setExtrasOfRow(set),
         })
       ),
   }))) as EntryExercise[];

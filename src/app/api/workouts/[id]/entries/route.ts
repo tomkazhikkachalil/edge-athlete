@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { validateEntriesPayload } from '@/lib/workouts/entries';
+import { exerciseExtraColumns, setExtraColumns } from '@/lib/workouts/set-fields';
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { entriesWriteIsStale, entriesWriteStampsActivity } from '@/lib/workouts/entries-stale';
@@ -133,6 +134,7 @@ export async function PUT(
             group_id: exercise.groupId ?? null,
             group_kind: exercise.groupKind ?? null,
             group_rounds: exercise.groupRounds ?? null,
+            ...exerciseExtraColumns(exercise),
           }))
         )
         .select('id, position');
@@ -157,6 +159,7 @@ export async function PUT(
           completed_at: set.completedAt,
           media: set.media,
           rest_seconds: set.restSeconds ?? null,
+          ...setExtraColumns(set),
         }))
       );
 

@@ -5,6 +5,8 @@
 
 import type { EntryExercise, EntrySet, SetMedia } from './entries';
 import { exerciseRefOf } from '@/lib/workout-config';
+import { workSets } from './set-fields';
+import { muscleSets, type MuscleCount } from './muscles';
 
 const KG_TO_LBS = 2.20462;
 
@@ -33,6 +35,12 @@ export interface WorkoutSummary {
   avgRestS?: number | null;
   /** The supersets and circuits, in order, with the rounds every member completed. */
   groups?: Array<{ groupId: string; kind: 'superset' | 'circuit'; rounds: number; completed: number; names: string[] }>;
+  /** 336 (Task C): how many sets were personal bests when ticked. */
+  pbCount?: number;
+  /** 336: the exercises (by name, in order) that had one. */
+  pbExercises?: string[];
+  /** 336 (Task E): hard sets per muscle, highest first — only when an exercise has muscle tags. */
+  muscles?: MuscleCount[];
 }
 
 /** A set with something in it (reps, weight, a time or a distance above 0). Rest is never data. */
@@ -56,15 +64,22 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
   let totalVolumeLbs = 0;
   let topLine: string | null = null;
   let topWeightLbs = 0;
+  let pbCount = 0;
+  const pbExercises: string[] = [];
   const perExerciseBest: WorkoutSummary['perExerciseBest'] = {};
 
   for (const exercise of exercises) {
     let maxWeightLbs: number | null = null;
     let maxReps: number | null = null;
 
-    for (const set of exercise.sets) {
+    // 336: a warm up is not work — it is left out of the count, the volume, the top set and the bests.
+    for (const set of workSets(exercise.sets)) {
       if (!setHasData(set)) continue;
       totalSets++;
+      if (set.isPb && set.completedAt) {
+        pbCount += 1;
+        if (!pbExercises.includes(exercise.name)) pbExercises.push(exercise.name);
+      }
 
       if (set.reps !== null && set.reps > 0 && (maxReps === null || set.reps > maxReps)) {
         maxReps = set.reps;
@@ -109,7 +124,7 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
   for (const exercise of exercises) {
     let volume = 0;
     for (const set of exercise.sets) {
-      if (set.weight !== null && set.weight > 0 && set.reps !== null && set.reps > 0) volume += set.reps * toLbs(set.weight, set.weightUnit);
+      if (set.setType !== 'warmup' && set.weight !== null && set.weight > 0 && set.reps !== null && set.reps > 0) volume += set.reps * toLbs(set.weight, set.weightUnit);
       if (typeof set.restSeconds === 'number' && set.restSeconds > 0) {
         restSeconds += set.restSeconds;
         restCount += 1;
@@ -134,6 +149,8 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
     i = j;
   }
 
+  const muscles = muscleSets(exercises);
+
   return {
     exerciseCount: exercises.length,
     totalSets,
@@ -145,6 +162,9 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
     restCount,
     avgRestS: restCount > 0 ? Math.round(restSeconds / restCount) : null,
     groups,
+    // Only when there is one: a summary without a best keeps the keys it always had.
+    ...(pbCount > 0 ? { pbCount, pbExercises } : {}),
+    ...(muscles.length > 0 ? { muscles } : {}),
   };
 }
 
@@ -197,7 +217,7 @@ export function formatSetLine(set: EntrySet): string {
  * weight's unit is written only for kg (lbs is the unmarked default).
  */
 export function exerciseSummaryLine(sets: EntrySet[]): string {
-  const done = sets.filter(setHasData);
+  const done = workSets(sets).filter(setHasData); // 336: warm ups are not in the line
   if (done.length === 0) return '—';
   const n = done.length;
   const weightOf = (s: EntrySet) => `${s.weight}${s.weightUnit === 'kg' ? ' kg' : ''}`;
@@ -288,5 +308,11 @@ export function buildWorkoutStatsData(input: {
     ...(input.summary.perExerciseVolume && input.summary.perExerciseVolume.length > 1
       ? { per_exercise_volume_lbs: input.summary.perExerciseVolume.map(v => ({ name: v.name, volume_lbs: v.volumeLbs })) }
       : {}),
+    // 336 (Task C): personal bests — ONLY when there is one, so every older post keeps its shape.
+    ...(input.summary.pbCount && input.summary.pbCount > 0
+      ? { pb_count: input.summary.pbCount, pb_exercises: input.summary.pbExercises ?? [] }
+      : {}),
+    // 336 (Task E): hard sets per muscle — ONLY when there are any.
+    ...(input.summary.muscles && input.summary.muscles.length > 0 ? { muscles: input.summary.muscles.map(m => ({ group: m.group, sets: m.sets })) } : {}),
   };
 }

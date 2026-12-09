@@ -1,0 +1,200 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
+import { applyLiveRules, isLiftExercise, rangeOfExercise, type LiveRuleContext } from '../workouts/live-rules';
+import { lastForSets, lastLabel, lastTimeByExercise } from '../workouts/last-time';
+import { cannotEnable, DEFAULT_TRAINING_SETTINGS, settingsOfRow, validateSettingsPatch } from '../workouts/training-settings';
+import { previewRows, startWithOptions, suggestedFill, suggestionFor, type RoutineSession } from '../workouts/routine-preview';
+import { routineToEntries, type RoutineExercise, type WorkoutRoutine } from '../workouts/routines';
+
+// The gym redesign, Tasks C and D (Dec 9 2026): what the app does to a live
+// workout's sets as they are logged, "Last time", the settings, "Suggested".
+
+const at = (s: number) => new Date(Date.UTC(2026, 11, 9, 10, 0, s)).toISOString();
+const set = (n: number, reps: number | null, weight: number | null, extra: Partial<EntrySet> = {}): EntrySet => ({ ...emptyEntrySet(n), reps, weight, weightUnit: weight === null ? null : 'lbs', ...extra });
+const ex = (name: string, key: string | null, sets: EntrySet[], category: EntryExercise['category'] = 'strength'): EntryExercise => ({ clientId: `c-${name}`, name, exerciseKey: key, category, notes: null, sets });
+const ON: LiveRuleContext = { planned: false, isLift: true, range: { min: 2, max: 4 }, supervised: false, suggestionsEnabled: true, calibrated: true, weightStep: null };
+const root = (f: string) => fs.readFileSync(path.join(process.cwd(), f), 'utf8');
+
+describe('the live rules (live-rules.ts)', () => {
+  it('a lift is reps and a weight; a custom exercise is one unless it is cardio or mobility', () => {
+    expect(isLiftExercise(ex('Bench Press', 'bench_press', []))).toBe(true);
+    expect(isLiftExercise(ex('Pull-Ups', 'pull_ups', []))).toBe(false);
+    expect(isLiftExercise(ex('Plank', 'plank', [], 'mobility'))).toBe(false);
+    expect(isLiftExercise(ex('Run', 'run', [], 'cardio'))).toBe(false);
+    expect(isLiftExercise(ex('Sled Push', null, [], 'other'))).toBe(true);
+    expect(isLiftExercise(ex('My stretch', null, [], 'mobility'))).toBe(false);
+    expect(rangeOfExercise(ex('Squat', 'squat', []))).toEqual({ min: 2, max: 4 });
+    expect(rangeOfExercise(ex('Sled Push', null, []))).toEqual({ min: 0, max: 2 });
+  });
+
+  it('a rating puts the suggestion in the next unticked set; the reason is stored; nothing else moves', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) }), set(2, 5, 100), set(3, 5, 100)]);
+    const next = { ...prev, sets: [{ ...prev.sets[0], rir: 5 }, prev.sets[1], prev.sets[2]] };
+    const out = applyLiveRules(prev, next, ON);
+    expect(out.sets[1]).toMatchObject({ weight: 105, suggestedWeight: 105, suggestionReason: '5+ left, up 4%' });
+    expect(out.sets[2]).toBe(prev.sets[2]);
+    // Run again with nothing new: nothing is suggested twice.
+    expect(applyLiveRules(out, out, ON)).toBe(out);
+  });
+
+  it('no suggestion in learning mode, for a supervised profile, over 12 reps, or unrated — the rating is still kept', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) }), set(2, 5, 100)]);
+    const rated = { ...prev, sets: [{ ...prev.sets[0], rir: 5 }, prev.sets[1]] };
+    for (const ctx of [{ ...ON, suggestionsEnabled: false }, { ...ON, calibrated: false }, { ...ON, supervised: true }]) {
+      const out = applyLiveRules(prev, rated, ctx);
+      expect(out.sets[0].rir).toBe(5);
+      expect(out.sets[1].suggestedWeight).toBeUndefined();
+    }
+    const high = ex('Bench Press', 'bench_press', [set(1, 15, 100, { completedAt: at(0) }), set(2, 15, 100)]);
+    expect(applyLiveRules(high, { ...high, sets: [{ ...high.sets[0], rir: 5 }, high.sets[1]] }, ON).sets[1].suggestedWeight).toBeUndefined();
+  });
+
+  it('missed reps: scored as 0, never rated, tagged F, and the next set is suggested at once', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 8, 85, { targetReps: 8 }), set(2, 8, 85, { targetReps: 8 })]);
+    const next = { ...prev, sets: [{ ...prev.sets[0], reps: 7, completedAt: at(0), rir: 3 }, prev.sets[1]] };
+    const out = applyLiveRules(prev, next, ON);
+    expect(out.sets[0]).toMatchObject({ missedReps: 1, setType: 'failure' });
+    expect(out.sets[0].rir).toBeUndefined();
+    expect(out.sets[1]).toMatchObject({ weight: 75, suggestedWeight: 75, suggestionReason: 'Missed 1, down 12%' });
+  });
+
+  it('unticking a set clears its rating, its missed reps and its PB; typing over a suggested weight removes the suggestion', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 4, 100, { completedAt: at(0), missedReps: 1, isPb: true, setType: 'failure', targetReps: 5 }), set(2, 5, 95, { suggestedWeight: 95, suggestionReason: 'x' })]);
+    const unticked = applyLiveRules(prev, { ...prev, sets: [{ ...prev.sets[0], completedAt: null }, prev.sets[1]] }, ON);
+    expect(Object.keys(unticked.sets[0])).not.toEqual(expect.arrayContaining(['rir', 'missedReps', 'isPb', 'setType']));
+    const typed = applyLiveRules(prev, { ...prev, sets: [prev.sets[0], { ...prev.sets[1], weight: 110 }] }, ON);
+    expect(typed.sets[1].suggestedWeight).toBeUndefined();
+    expect(typed.sets[1].suggestionReason).toBeUndefined();
+    expect(typed.sets[1].weight).toBe(110);
+  });
+
+  it('a calibration pair is rated but never suggested from or to; a non-lift is never rated', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) }), set(2, 5, 100), set(3, 5, 100)]);
+    const next = { ...prev, sets: [{ ...prev.sets[0], rir: 0 }, prev.sets[1], prev.sets[2]] };
+    const out = applyLiveRules(prev, next, { ...ON, calibrating: [0, 1] });
+    expect(out.sets[1].suggestedWeight).toBeUndefined();
+    expect(out.sets[2].suggestedWeight).toBeUndefined();
+    const hold = ex('Plank', 'plank', [{ ...emptyEntrySet(1), durationSeconds: 45, completedAt: at(0), rir: 2 }], 'mobility');
+    expect(applyLiveRules(undefined, hold, { ...ON, isLift: false }).sets[0].rir).toBeUndefined();
+  });
+
+  it('the screen runs them for a live workout only, then the personal bests; a routine start tags its warm ups and carries the target', () => {
+    const screen = root('src/components/workouts/WorkoutEditorScreen.tsx');
+    expect(screen).toMatch(/if \(effectiveMode !== 'live'\) \{\s*mutate\(exercises\.map/);
+    expect(screen).toMatch(/patched = applyLiveRules\(prev, patched, \{/);
+    expect(screen).toMatch(/mutate\(liveHistory \? \[\.\.\.markPbs\(list, liveHistory\.marks\)\] : list\)/);
+    // "Ticking a set never starts the rest timer" is unchanged: the only rest write on a tick is the one that CLEARS a running rest.
+    expect(screen.match(/rest: REST_IDLE/g)?.length).toBeGreaterThan(0);
+    expect(root('src/app/api/workouts/route.ts')).toMatch(/autoTagSets\(e\.sets, \{ planned: true \}\)/);
+    const seeded = routineToEntries([{ name: 'Bench Press', exerciseKey: 'bench_press', category: 'strength', notes: null, targetSets: 2, sets: [{ reps: 5, weight: 100, weightUnit: 'lbs', durationSeconds: null }, { reps: null, weight: null, weightUnit: null, durationSeconds: null }] }], () => 'id');
+    expect(seeded[0].sets[0].targetReps).toBe(5);
+    expect(Object.keys(seeded[0].sets[1])).not.toContain('targetReps');
+  });
+});
+
+describe('"Last time" (C1)', () => {
+  const sessions = [
+    { startedAt: '2026-12-01T10:00:00.000Z', exercises: [ex('Bench Press', 'bench_press', [set(1, 10, 45, { setType: 'warmup' }), set(2, 5, 95), set(3, 5, 95)])] },
+    { startedAt: '2026-12-05T10:00:00.000Z', exercises: [ex('Bench Press', 'bench_press', [set(1, 5, 100, { rir: 3 }), set(2, 4, 100, { missedReps: 1 }), set(3, null, null)]), ex('Plank', 'plank', [{ ...emptyEntrySet(1), durationSeconds: 45 }], 'mobility'), ex('Pull-Ups', 'pull_ups', [set(1, 12, null)])] },
+  ];
+  const last = lastTimeByExercise(sessions);
+
+  it('the newest session that had the exercise; only sets that carry something; by slot', () => {
+    expect(last.bench_press.at).toBe('2026-12-05T10:00:00.000Z');
+    expect(last.bench_press.sets).toEqual([
+      { slot: '1', reps: 5, weight: 100, weightUnit: 'lbs', durationSeconds: null, rir: 3 },
+      { slot: '2', reps: 4, weight: 100, weightUnit: 'lbs', durationSeconds: null, missedReps: 1 },
+    ]);
+    // Today has a warm up first: the working sets still line up with last time's working sets.
+    const today = [set(1, 10, 45, { setType: 'warmup' }), set(2, 5, 100), set(3, 5, 100), set(4, 5, 100)];
+    expect(lastForSets(last.bench_press, today).map(lastLabel)).toEqual([null, 'Last 5 × 100', 'Last 4 × 100', null]);
+    expect(lastForSets(undefined, today)).toEqual([null, null, null, null]);
+  });
+
+  it('the label: weight × reps, reps alone, a hold; kg is written', () => {
+    expect(lastLabel(last.plank.sets[0])).toBe('Last 0:45');
+    expect(lastLabel(last.pull_ups.sets[0])).toBe('Last 12');
+    expect(lastLabel({ slot: '1', reps: 5, weight: 60, weightUnit: 'kg', durationSeconds: null })).toBe('Last 5 × 60 kg');
+    expect(lastLabel(null)).toBeNull();
+  });
+});
+
+describe('the reps-left settings (training_settings, 336)', () => {
+  it('defaults: off, uncalibrated; a supervised profile reads as off whatever the row says', () => {
+    expect(settingsOfRow(null, false)).toEqual(DEFAULT_TRAINING_SETTINGS);
+    const row = { suggestions_enabled: true, rir_calibrated: true, rir_calibration_error: 1, rir_calibration_session: 's', weight_step: '2.5' };
+    expect(settingsOfRow(row, false)).toEqual({ suggestionsEnabled: true, calibrated: true, calibrationError: 1, calibrationSession: 's', weightStep: 2.5, supervised: false });
+    expect(settingsOfRow(row, true).suggestionsEnabled).toBe(false);
+    // On without a passed calibration is not on.
+    expect(settingsOfRow({ suggestions_enabled: true, rir_calibrated: false }, false).suggestionsEnabled).toBe(false);
+    expect(cannotEnable(settingsOfRow(row, true))).toBe('supervised');
+    expect(cannotEnable(settingsOfRow(null, false))).toBe('uncalibrated');
+    expect(cannotEnable(settingsOfRow(row, false))).toBeNull();
+  });
+
+  it('what a PATCH may carry', () => {
+    expect(validateSettingsPatch({ suggestionsEnabled: false })).toEqual({ ok: true, patch: { suggestionsEnabled: false } });
+    expect(validateSettingsPatch({ weightStep: 2.5 })).toEqual({ ok: true, patch: { weightStep: 2.5 } });
+    expect(validateSettingsPatch({ weightStep: null })).toEqual({ ok: true, patch: { weightStep: null } });
+    for (const bad of [{}, null, { weightStep: 0 }, { weightStep: 500 }, { suggestionsEnabled: 'yes' }, { rir_calibrated: true }]) expect(validateSettingsPatch(bad).ok).toBe(false);
+  });
+
+  it('the table is the service role\'s only, and the route decides: a supervised profile and an uncalibrated account are refused', () => {
+    const migration = root('database/migrations/336_workout_set_fields.sql');
+    expect(migration).toMatch(/REVOKE ALL ON TABLE public\.training_settings FROM PUBLIC, anon, authenticated;/);
+    const route = root('src/app/api/settings/training/route.ts');
+    expect(route).toMatch(/getServerAuth\(request, \{ limit: 'settings-write' \}\)/);
+    expect(route).toMatch(/if \(current\.supervised\) return NextResponse\.json\(\{ error: CANNOT_ENABLE_TEXT\.supervised \}, \{ status: 403/);
+    expect(route).toMatch(/current\.calibrationSession === c\.sessionId/);
+    expect(route).toMatch(/const why = cannotEnable\(current\);/);
+    // The SERVER scores the calibration; the client's own verdict is never taken.
+    expect(route).toMatch(/calibrationResult\(Number\(c\.set1Reps\), Number\(c\.rir\), Number\(c\.set2Reps\)\)/);
+    expect(route).not.toMatch(/c\.pass|body\.pass/);
+  });
+});
+
+describe('"Suggested" between sessions (D6, D9)', () => {
+  const planned = (reps: number | null, weight: number | null) => ({ reps, weight, weightUnit: weight === null ? null : ('lbs' as const), durationSeconds: null });
+  const bench: RoutineExercise = { name: 'Bench Press', exerciseKey: 'bench_press', category: 'strength', notes: null, targetSets: 3, sets: [planned(5, 100), planned(5, 100), planned(5, 100)] };
+  const pulls: RoutineExercise = { name: 'Pull-Ups', exerciseKey: 'pull_ups', category: 'strength', notes: null, targetSets: 1, sets: [planned(8, null)] };
+  const routine: WorkoutRoutine = { id: 'r', name: 'Push', weightsMode: 'weights', exercises: [bench, pulls], createdAt: 'a', updatedAt: 'b' };
+  const last: RoutineSession = { id: 's', startedAt: '2026-12-05T10:00:00.000Z', exercises: [
+    ex('Bench Press', 'bench_press', [set(1, 10, 45, { setType: 'warmup', completedAt: at(0) }), set(2, 5, 100, { completedAt: at(60), rir: 3 }), set(3, 5, 100, { completedAt: at(120), rir: 5 })]),
+    ex('Pull-Ups', 'pull_ups', [set(1, 9, null, { completedAt: at(200) })]),
+  ] };
+
+  it('the option is offered only when suggestions are on: first for a routine with weights, last for one saved empty', () => {
+    expect(startWithOptions('weights', true)).toEqual(['suggested', 'saved', 'last', 'empty']);
+    expect(startWithOptions('empty', true)).toEqual(['empty', 'last', 'suggested']);
+    expect(startWithOptions('weights')).toEqual(['saved', 'last', 'empty']);
+  });
+
+  it('rules 1 to 6 on the last RATED set of the exercise in the previous workout', () => {
+    expect(suggestionFor(bench, last)).toEqual({ from: 100, unit: 'lbs', weight: 105, percent: 4, rir: 5, missedReps: 0, reason: '5+ left, up 4%' });
+    expect(suggestionFor(pulls, last)).toBeNull(); // bodyweight
+    expect(suggestionFor(bench, undefined)).toBeNull();
+    expect(suggestionFor(bench, { ...last, exercises: [ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) })])] })).toBeNull(); // nothing rated
+    expect(suggestionFor(bench, last, 10)?.weight).toBe(100); // a 10 lb step: 104 rounds to 100
+  });
+
+  it('the fill: last time\'s sets with the working sets at the suggested weight; the warm up keeps its weight; the rest are "Last"', () => {
+    const out = suggestedFill(routine.exercises, last);
+    expect(out.exercises[0].sets).toEqual([planned(10, 45), planned(5, 105), planned(5, 105)]);
+    expect(out.exercises[1].sets).toEqual([planned(9, null)]);
+    expect(out.notes.map(n => n?.weight ?? null)).toEqual([105, null]);
+    // No session: the saved routine, nothing suggested.
+    expect(suggestedFill(routine.exercises, undefined)).toEqual({ exercises: routine.exercises, notes: [null, null] });
+  });
+
+  it('the preview: Start shows the suggested weight, the open row the ratings and the reason line', () => {
+    const rows = previewRows(routine, [last], 'suggested');
+    expect(rows[0].start).toBe('105');
+    expect(rows[0].lastSets).toEqual(['10 × 45', '5 × 100 · 3 left', '5 × 100 · 5+ left']);
+    expect(rows[0].reason).toBe('Target 2 to 4 left · 5+ on last set, up 4% to 105');
+    expect(rows[1].start).toBe('9');
+    expect(rows[1].reason).toBeUndefined();
+    expect(previewRows(routine, [last], 'saved')[0].start).toBe('100');
+  });
+});
