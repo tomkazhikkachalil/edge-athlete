@@ -11,7 +11,7 @@ type Admin = SupabaseClient<any, 'public', any>;
 
 /** The set columns the preview reads. No media, no rest: neither is shown there. (A new per-set column the preview needs is added HERE.) */
 const ROUTINE_SESSION_SELECT =
-  'id, started_at, exercises:workout_exercises ( name, exercise_key, category, position, notes, client_id, group_id, group_kind, group_rounds, sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, completed_at ) )';
+  'id, started_at, exercises:workout_exercises ( name, exercise_key, category, position, notes, client_id, group_id, group_kind, group_rounds, primary_muscles, secondary_muscles, sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, completed_at, set_type, set_type_manual, is_pb, rir, missed_reps, suggested_weight, suggestion_reason, target_reps ) )';
 
 /** The routine's finished workouts, newest first, and how many there are in all. A read error is an empty history, said in the log. */
 export async function readRoutineSessions(admin: Admin, profileId: string, routineId: string, limit: number = PREVIEW_SESSIONS): Promise<{ sessions: RoutineSession[]; total: number }> {

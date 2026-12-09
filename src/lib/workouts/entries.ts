@@ -17,6 +17,7 @@
 import { isUuid } from '@/lib/uuid';
 import { isBlurHash } from '@/lib/media/blur';
 import { newId } from '@/lib/ids';
+import { validateExerciseExtras, validateSetExtras, type ExerciseExtras, type SetExtras } from './set-fields';
 
 export interface SetMedia {
   url: string;
@@ -27,7 +28,8 @@ export interface SetMedia {
   blurHash?: string;
 }
 
-export interface EntrySet {
+/** A set. Since 336 it also carries `SetExtras` (type, PB, reps left, suggestion, target reps): all optional, omitted at their defaults. */
+export interface EntrySet extends SetExtras {
   setNumber: number;
   reps: number | null;
   weight: number | null;
@@ -47,7 +49,7 @@ export const GROUP_KINDS = ['superset', 'circuit'] as const;
 /** Rounds of a group: the routines' target_sets cap (079), ONE number everywhere. */
 export const MAX_GROUP_ROUNDS = 10;
 
-export interface EntryExercise {
+export interface EntryExercise extends ExerciseExtras {
   /** The STABLE id (260): minted once by the editor, carried through every save. */
   clientId: string;
   name: string;
@@ -251,6 +253,11 @@ function validateSet(raw: unknown, index: number): { ok: true; set: EntrySet } |
   if (s.restSeconds !== undefined && !nullOr(s.restSeconds, v => isFiniteInRange(v, 0, 86400))) {
     return { ok: false, error: `Set ${index + 1}: rest out of range` };
   }
+  // 336: type, PB, reps left, suggestion, target reps — optional, defaults omitted (set-fields.ts).
+  const extras = validateSetExtras(s);
+  if (!extras.ok) {
+    return { ok: false, error: `Set ${index + 1}: ${extras.error}` };
+  }
   return {
     ok: true,
     set: {
@@ -264,6 +271,7 @@ function validateSet(raw: unknown, index: number): { ok: true; set: EntrySet } |
       completedAt: (s.completedAt as string | null) ?? null,
       media: mediaResult.media,
       restSeconds: typeof s.restSeconds === 'number' ? Math.round(s.restSeconds) : null,
+      ...extras.extras,
     },
   };
 }
@@ -324,6 +332,11 @@ export function validateEntriesPayload(
       return { ok: false, error: `Exercise ${i + 1}: too many sets (max ${MAX_SETS_PER_EXERCISE})` };
     }
 
+    const exerciseExtras = validateExerciseExtras(ex);
+    if (!exerciseExtras.ok) {
+      return { ok: false, error: `Exercise ${i + 1}: ${exerciseExtras.error}` };
+    }
+
     const sets: EntrySet[] = [];
     for (let j = 0; j < ex.sets.length; j++) {
       const result = validateSet(ex.sets[j], j);
@@ -343,6 +356,7 @@ export function validateEntriesPayload(
       groupId: typeof ex.groupId === 'string' ? ex.groupId : null,
       groupKind: GROUP_KINDS.includes(ex.groupKind as ExerciseGroupKind) ? (ex.groupKind as ExerciseGroupKind) : null,
       groupRounds: typeof ex.groupRounds === 'number' ? Math.floor(ex.groupRounds) : null,
+      ...exerciseExtras.extras,
     });
   }
 

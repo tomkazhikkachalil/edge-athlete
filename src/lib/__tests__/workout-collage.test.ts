@@ -120,8 +120,9 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
   });
   it('item 2: an untimed workout shows two tiles and no "Not timed" — the post and the summary alike', () => {
     const post = read('src/components/workouts/WorkoutPostCard.tsx');
-    expect(post).toMatch(/durationSeconds === null \? 'grid-cols-2' : 'grid-cols-3'/);
-    expect(post).toMatch(/\{durationSeconds !== null && \(/);
+    // Task C3 (Dec 9 2026): a post with a personal best has a third readout whether or not it was timed.
+    expect(post).toMatch(/durationSeconds === null && pbCount === 0 \? 'grid-cols-2' : 'grid-cols-3'/);
+    expect(post).toMatch(/\) : durationSeconds !== null && \(/);
     expect(post).not.toMatch(/Not timed/);
     const flow = read('src/components/workouts/FinishFlow.tsx');
     expect(flow).toMatch(/durationSeconds === null \? 'grid-cols-2' : 'grid-cols-3'/);
@@ -141,7 +142,7 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     expect(items).toMatch(/exerciseMediaIdAt\(item\.exercise, i\)/);
     expect(items).not.toMatch(/data-post-set-bubbles|data-post-set-slot|SetImageStack|items-stretch/);
     // A set is a LINE in the bubble — no background, no border of its own.
-    expect(items).toMatch(/<p key=\{set\.setNumber\} className="truncate text-xs leading-5 text-tertiary" data-post-set-row=\{set\.setNumber\}>/);
+    expect(items).toMatch(/<p key=\{set\.setNumber\} className="truncate text-xs leading-5 text-tertiary" data-post-set-row=\{set\.setNumber\} data-post-set-type=\{set\.setType \?\? undefined\}>/);
     const strip = read('src/components/workouts/ExerciseMediaStrip.tsx');
     expect(strip).toMatch(/const SHOWN_WIDE = 3;/);
     expect(strip).toMatch(/w-16 h-16 shrink-0 rounded-lg overflow-hidden/);

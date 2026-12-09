@@ -129,7 +129,9 @@ describe('the screen', () => {
     for (const fn of ['addRound', 'addToGroup', 'deleteRound', 'makeGroup', 'removeFromGroup', 'removeGroup', 'setRounds', 'ungroup']) expect(editor, fn).toMatch(new RegExp(`\\b${fn}\\(`));
     const card = read('src/components/workouts/ExerciseCard.tsx');
     expect(card).toMatch(/grouped\.onDeleteRound\(index\)/);
-    expect(card).toMatch(/roundLabel \? `R\$\{set\.setNumber\}` : set\.setNumber/);
+    // Task C2 (Dec 9 2026): the row's label comes from set-types.ts — "R2" for a round, a letter for a typed set.
+    expect(card).toMatch(/const labels = setKeyLabels\(exercise\.sets, !!grouped\);/);
+    expect(read('src/lib/workouts/set-types.ts')).toMatch(/return round \? `R\$\{s\.setNumber\}` : String\(n\);/);
     const group = read('src/components/workouts/ExerciseGroupCard.tsx');
     expect(group).toMatch(/data-group-round=\{current\}/);
     expect(group).toMatch(/data-group-add-round=""/);

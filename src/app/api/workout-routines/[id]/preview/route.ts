@@ -3,6 +3,7 @@ import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { ROUTINE_SELECT, serverToRoutine, type ServerRoutineRow } from '@/lib/workouts/routines';
 import { readRoutineSessions } from '@/lib/workouts/routine-server';
+import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
@@ -39,9 +40,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Routine not found' }, { status: 404, headers: NO_STORE });
     }
 
-    const { sessions, total } = await readRoutineSessions(supabase, user.id, id);
+    // Task D: whether "Suggested" is offered (suggestions on, never a supervised profile), and the athlete's weight step.
+    const [{ sessions, total }, training] = await Promise.all([readRoutineSessions(supabase, user.id, id), readTrainingSettings(supabase, user.id)]);
     return NextResponse.json(
-      { routine: serverToRoutine(row as unknown as ServerRoutineRow), sessions, sessionCount: total },
+      { routine: serverToRoutine(row as unknown as ServerRoutineRow), sessions, sessionCount: total, suggestions: training.suggestionsEnabled, weightStep: training.weightStep },
       { headers: NO_STORE }
     );
   } catch (error) {

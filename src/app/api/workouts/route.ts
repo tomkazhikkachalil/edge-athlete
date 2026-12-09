@@ -4,10 +4,14 @@ import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { validateEntriesPayload, type EntryExercise } from '@/lib/workouts/entries';
+import { exerciseExtraColumns, setExtraColumns } from '@/lib/workouts/set-fields';
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
-import { lastFill } from '@/lib/workouts/routine-preview';
+import { lastFill, suggestedFill, type ExerciseSuggestion } from '@/lib/workouts/routine-preview';
+import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
+import { autoTagSets } from '@/lib/workouts/set-types';
+import { isLiftExercise } from '@/lib/workouts/live-rules';
 import { readRoutineSessions } from '@/lib/workouts/routine-server';
 import {
   resolveEventRoutine,
@@ -89,6 +93,7 @@ async function insertSessionEntries(
         group_id: exercise.groupId ?? null,
         group_kind: exercise.groupKind ?? null,
         group_rounds: exercise.groupRounds ?? null,
+        ...exerciseExtraColumns(exercise),
       }))
     )
     .select('id, position');
@@ -112,6 +117,7 @@ async function insertSessionEntries(
       completed_at: set.completedAt,
       media: set.media,
       rest_seconds: set.restSeconds ?? null,
+      ...setExtraColumns(set),
     }))
   );
 
@@ -239,10 +245,14 @@ export async function POST(request: NextRequest) {
       }
       // 335: "Start with" — what the wells are prefilled with for THIS workout. It never changes the routine.
       // 'saved' | 'empty' read the routine's own sets; 'last' takes the sets of the routine's previous workout (B3).
-      if (body.startWith !== undefined && body.startWith !== 'last' && !ROUTINE_FILLS.includes(body.startWith)) {
+      // 336 (Task D): 'suggested' is 'last' with each lift moved by rules 1 to 6 from its last rated set — only when the
+      // athlete's suggestions are on (never for a supervised profile); otherwise it starts as 'last'.
+      if (body.startWith !== undefined && body.startWith !== 'last' && body.startWith !== 'suggested' && !ROUTINE_FILLS.includes(body.startWith)) {
         return NextResponse.json({ error: 'Invalid startWith' }, { status: 400 });
       }
       const fill: RoutineFill = body.startWith === 'empty' ? 'empty' : 'saved';
+      // "Suggested": per plan exercise, the suggestion that moved its weight (the wells it filled read as suggested).
+      let suggestionNotes: Array<ExerciseSuggestion | null> = [];
 
       // One live session at a time: 409 with the open one — however old it
       // is (Drafts round: nothing finishes at read time; the reopen prompt
@@ -294,9 +304,16 @@ export async function POST(request: NextRequest) {
         routineId = own.id;
         // "Start with: Last": the same exercises, each with what was done in this routine's previous workout
         // (lastFill keeps the saved sets for an exercise that workout skipped, and all of them when there is none).
-        if (body.startWith === 'last') {
+        if (body.startWith === 'last' || body.startWith === 'suggested') {
           const { sessions } = await readRoutineSessions(supabase, user.id, own.id, 1);
-          plan = { name: own.name, exercises: lastFill(own.exercises, sessions[0]) };
+          const training = body.startWith === 'suggested' ? await readTrainingSettings(supabase, user.id) : null;
+          if (training?.suggestionsEnabled) {
+            const suggested = suggestedFill(own.exercises, sessions[0], training.weightStep);
+            plan = { name: own.name, exercises: suggested.exercises };
+            suggestionNotes = suggested.notes;
+          } else {
+            plan = { name: own.name, exercises: lastFill(own.exercises, sessions[0]) };
+          }
         }
       }
 
@@ -363,7 +380,13 @@ export async function POST(request: NextRequest) {
 
       if (plan) {
         // Copy-on-start: materialize the plan's exercises — each set prefilled from the routine's planned set (335), never ticked
-        const seeded = routineToEntries(plan.exercises, undefined, fill);
+        // 336 (Task C2): the leading warm ups are tagged at the start, from the weights the wells were given.
+        const seeded = routineToEntries(plan.exercises, undefined, fill)
+          .map((e, i) => {
+            const note = suggestionNotes[i];
+            return note ? { ...e, sets: e.sets.map(s => (s.weight === note.weight ? { ...s, suggestedWeight: note.weight, suggestionReason: note.reason } : s)) } : e;
+          })
+          .map(e => (isLiftExercise(e) ? { ...e, sets: [...autoTagSets(e.sets, { planned: true })] } : e));
         const result = await insertSessionEntries(supabase, session.id, user.id, seeded);
         if (!result.ok) {
           reportRouteError(`Routine start failed at ${result.step}:`, result.error);

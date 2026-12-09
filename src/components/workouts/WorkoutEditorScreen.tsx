@@ -37,7 +37,14 @@ import { FinishSummary, PreviewStep } from './FinishFlow';
 import ConfirmModal from '../ConfirmModal';
 import { useToast } from '../Toast';
 import { SLOW_DOWN_MESSAGE, retryAfterMs } from '@/lib/rate-limit-retry';
-import { ensureClientIds, MAX_EXERCISES, type EntryExercise } from '@/lib/workouts/entries';
+import { emptyEntrySet, ensureClientIds, MAX_EXERCISES, MAX_SETS_PER_EXERCISE, type EntryExercise, type EntrySet } from '@/lib/workouts/entries';
+import { copyOfSet } from '@/lib/workouts/set-fields';
+import { applyLiveRules, isLiftExercise, rangeOfExercise } from '@/lib/workouts/live-rules';
+import { markPbs, type PbMarks } from '@/lib/workouts/pb';
+import type { LastTime } from '@/lib/workouts/last-time';
+import { MAX_SUGGESTION_REPS, type CalibrationResult } from '@/lib/workouts/rir';
+import { DEFAULT_TRAINING_SETTINGS, type TrainingSettings } from '@/lib/workouts/training-settings';
+import { WorkoutLiveContext, type CalibrationState, type WorkoutLive } from './WorkoutLiveContext';
 import { isTimed, workoutElapsedS } from '@/lib/workouts/timing';
 import { readGroupView, readTimerHidden, writeGroupView, writeTimerHidden } from '@/lib/workouts/timer-prefs';
 import ActionMenu from '@/components/ActionMenu';
@@ -179,6 +186,10 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   };
   // Longest-hold records (Stopwatch additions, Oct 23 2026): the athlete's bests BEFORE this session, read once when a live session mounts, so the bar's Save to set can say "New PR".
   const [historyBests, setHistoryBests] = useState<ReadonlyMap<string, ExerciseBests> | null>(null);
+  // Tasks C and D (Dec 9 2026): what a set must beat to light "PB", the last session's sets per exercise, the reps-left settings. Null until the read lands: no lamp is lit on a guess.
+  const [liveHistory, setLiveHistory] = useState<{ marks: Record<string, PbMarks>; last: Record<string, LastTime> } | null>(null);
+  const [training, setTraining] = useState<TrainingSettings>(DEFAULT_TRAINING_SETTINGS);
+  const [calibration, setCalibration] = useState<CalibrationState | null>(null);
   const liveSessionId = effectiveMode === 'live' && session ? session.id : null;
   useEffect(() => {
     if (!liveSessionId) return;
@@ -187,8 +198,12 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       try {
         const res = await fetch(`/api/workouts/prs?exclude=${liveSessionId}`, { credentials: 'include' });
         if (!res.ok) return;
-        const data = (await res.json()) as { bests?: Record<string, ExerciseBests> };
-        if (!cancelled) setHistoryBests(new Map(Object.entries(data.bests ?? {})));
+        const data = (await res.json()) as { bests?: Record<string, ExerciseBests>; marks?: Record<string, PbMarks>; last?: Record<string, LastTime>; training?: TrainingSettings };
+        if (cancelled) return;
+        setHistoryBests(new Map(Object.entries(data.bests ?? {})));
+        // Tasks C and D: the same one read carries the PB marks, "Last time" and the reps-left settings.
+        setLiveHistory({ marks: data.marks ?? {}, last: data.last ?? {} });
+        if (data.training) setTraining(data.training);
       } catch {
         /* the pill is a nicety; the Finish reads the records again */
       }
@@ -409,6 +424,29 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     [draftId, scheduleSync]
   );
 
+  /** The calibration's two sets are in: the SERVER scores them (one attempt per workout) and answers with the settings. */
+  const calibrationSessionId = session?.id ?? null;
+  const saveCalibration = useCallback(async (cal: CalibrationState, set1Reps: number, rir: number, set2Reps: number) => {
+    const retry = 'The calibration was not saved. Untick the set and tick it again.';
+    try {
+      const res = await fetch('/api/settings/training', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ calibration: { sessionId: calibrationSessionId, set1Reps, rir, set2Reps } }),
+      });
+      const body = (await res.json().catch(() => null)) as { settings?: TrainingSettings; result?: CalibrationResult; error?: string } | null;
+      if (!res.ok || !body?.result || !body.settings) {
+        setCalibration({ ...cal, stage: 'set2', error: body?.error || retry });
+        return;
+      }
+      setTraining(body.settings);
+      setCalibration({ ...cal, stage: 'done', result: body.result, error: undefined });
+    } catch {
+      setCalibration({ ...cal, stage: 'set2', error: retry });
+    }
+  }, [calibrationSessionId]);
+
   /** Every exercise edit (a single or a group member): a set completed while a
    *  rest runs — or is held — takes the rest's seconds (rest.ts), then the rest clears. */
   const handleExerciseChange = useCallback(
@@ -426,10 +464,81 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         }
       }
       setLastEditedClientId(clientId);
-      mutate(exercises.map(e => (e.clientId === clientId ? patched : e)));
+      if (effectiveMode !== 'live') {
+        mutate(exercises.map(e => (e.clientId === clientId ? patched : e)));
+        return;
+      }
+      // Tasks C and D: the live rules for this exercise (live-rules.ts), then the calibration pair, then the personal bests of the whole workout.
+      const cal = calibration && calibration.clientId === clientId && calibration.stage !== 'done' ? calibration : null;
+      patched = applyLiveRules(prev, patched, {
+        planned: fromRoutineId !== null,
+        isLift: isLiftExercise(patched),
+        range: rangeOfExercise(patched),
+        supervised: training.supervised,
+        suggestionsEnabled: training.suggestionsEnabled,
+        calibrated: training.calibrated,
+        weightStep: training.weightStep,
+        ...(cal ? { calibrating: [cal.first, cal.second] } : {}),
+      });
+      if (cal) {
+        const first = patched.sets[cal.first];
+        const second = patched.sets[cal.second];
+        if (!first || !second) setCalibration(null);
+        else if (cal.stage === 'set1' && first.completedAt && typeof first.rir === 'number') {
+          if ((first.reps ?? 0) < 1 || (first.reps ?? 0) > MAX_SUGGESTION_REPS) setCalibration({ ...cal, error: 'Calibrate on a set of 1 to 12 reps. Untick it, change the reps and try again.' });
+          else {
+            // Set 2: the same weight, locked; the reps are what the athlete gets.
+            patched = { ...patched, sets: patched.sets.map((st, i) => (i === cal.second ? { ...st, weight: first.weight, weightUnit: first.weightUnit, reps: null } : st)) };
+            setCalibration({ clientId, first: cal.first, second: cal.second, stage: 'set2' });
+          }
+        } else if (cal.stage === 'set2' && second.completedAt && typeof first.rir === 'number' && first.reps !== null && second.reps !== null) {
+          setCalibration({ ...cal, stage: 'saving', error: undefined });
+          void saveCalibration(cal, first.reps, first.rir, second.reps);
+        }
+      }
+      const list = exercises.map(e => (e.clientId === clientId ? patched : e));
+      mutate(liveHistory ? [...markPbs(list, liveHistory.marks)] : list);
     },
-    [exercises, effectiveMode, timers, draftId, mutate]
+    [exercises, effectiveMode, timers, draftId, mutate, calibration, fromRoutineId, training, liveHistory, saveCalibration]
   );
+  /** "Calibrate" in a lift's menu: its next two unticked sets become the pair (a set is added when there is only one). */
+  const startCalibration = (clientId: string) => {
+    const target = exercises.find(e => e.clientId === clientId);
+    if (!target) return;
+    let sets: EntrySet[] = target.sets;
+    let first = sets.findIndex(s => !s.completedAt);
+    if (first === -1) first = sets.length;
+    while (sets.length < first + 2 && sets.length < MAX_SETS_PER_EXERCISE) {
+      const previous = sets[sets.length - 1];
+      sets = [...sets, previous ? { ...copyOfSet(previous), setNumber: sets.length + 1, completedAt: null, media: [], restSeconds: null } : emptyEntrySet(1)];
+    }
+    if (sets.length < first + 2 || sets[first + 1].completedAt) {
+      showError('Calibration needs two sets in a row', 'Add a set at the end of this exercise and try again.');
+      return;
+    }
+    // The pair is rated, never suggested to and never "missed": no target, no suggestion, no type on either.
+    const bare = (s: EntrySet): EntrySet => {
+      const copy = { ...s };
+      delete copy.targetReps;
+      delete copy.suggestedWeight;
+      delete copy.suggestionReason;
+      delete copy.setType;
+      // "Both calibration sets are saved as normal sets": marked as the athlete's choice, so auto tagging leaves them alone.
+      copy.setTypeManual = true;
+      return copy;
+    };
+    sets = sets.map((s, i) => (i === first || i === first + 1 ? bare(s) : s));
+    mutate(exercises.map(e => (e.clientId === clientId ? { ...e, sets } : e)));
+    setCalibration({ clientId, first, second: first + 1, stage: 'set1' });
+  };
+  const liveContext: WorkoutLive = {
+    live: effectiveMode === 'live' && phase === 'editing',
+    last: liveHistory?.last ?? {},
+    training,
+    calibration,
+    startCalibration: effectiveMode === 'live' && !!session && !training.supervised && training.calibrationSession !== session.id && !calibration ? startCalibration : null,
+    endCalibration: () => setCalibration(null),
+  };
   const saveStopwatch = useCallback(
     (target: SetTarget, elapsedMs: number) => {
       const nowIso = new Date().toISOString();
@@ -1167,6 +1276,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       </div>
 
       {/* Exercises */}
+      <WorkoutLiveContext.Provider value={liveContext}>
       <div className="space-y-3">
         {renderItems(exercises).map(item =>
           item.type === 'single' ? (
@@ -1236,6 +1346,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
           </button>
         </div>
       </div>
+      </WorkoutLiveContext.Provider>
       </div>
 
       {live && (

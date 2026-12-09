@@ -85,10 +85,12 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
     }
   };
 
-  const readout = (value: string | number, label: string) => (
-    <div className="min-w-0 px-1 text-center">
-      <div className="ea-mech-readout truncate text-lg">{value}</div>
-      <div className="ea-mech-micro leading-[13px]">{label}</div>
+  // Task C3 (Dec 9 2026): sets that were personal bests when ticked — present only on posts that have one.
+  const pbCount = typeof statsData.pb_count === 'number' && statsData.pb_count > 0 ? Math.floor(statsData.pb_count) : 0;
+  const readout = (value: string | number, label: string, gold = false) => (
+    <div className="min-w-0 px-1 text-center" style={gold ? { color: 'var(--mech-gold-text)' } : undefined}>
+      <div className="ea-mech-readout truncate text-lg" style={gold ? { color: 'inherit' } : undefined}>{value}</div>
+      <div className="ea-mech-micro leading-[13px]" style={gold ? { color: 'inherit' } : undefined}>{label}</div>
     </div>
   );
   // The number alone in the well, its unit in the label: a third of a phone's card cannot hold "12,450 lbs".
@@ -98,7 +100,13 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
     <div className="ea-mech ea-gym ea-gym-panel mb-2 overflow-hidden rounded-2xl" data-post-workout-card="">
       {/* Collapsed summary — all from denormalized stats_data */}
       <div className="px-4 pb-3 pt-4">
-        <p className="break-words text-[22px] font-bold leading-7">{title}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="min-w-0 break-words text-[22px] font-bold leading-7">{title}</p>
+          {/* With a personal best the third readout is theirs: the duration moves up here. */}
+          {pbCount > 0 && durationSeconds !== null && (
+            <span className="ea-mech-readout shrink-0 text-xs" style={{ color: 'var(--mech-label)' }} data-post-workout-duration="">{formatDuration(durationSeconds)}</span>
+          )}
+        </div>
         {topLine && (
           <p className="mt-0.5 truncate text-sm">
             <span className="ea-mech-micro mr-1.5" style={{ color: 'var(--mech-gold-text)' }}>Top set</span>
@@ -134,10 +142,12 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
         )}
 
         {/* One well, three readouts. Oct 21 2026 (item 2): an untimed workout posts no time — two, no placeholder. */}
-        <div className={`ea-gym-well mt-3 grid items-center rounded-[14px] py-3 ${durationSeconds === null ? 'grid-cols-2' : 'grid-cols-3'}`} data-post-workout-tiles={durationSeconds === null ? 'untimed' : 'timed'}>
+        <div className={`ea-gym-well mt-3 grid items-center rounded-[14px] py-3 ${durationSeconds === null && pbCount === 0 ? 'grid-cols-2' : 'grid-cols-3'}`} data-post-workout-tiles={durationSeconds === null ? 'untimed' : 'timed'}>
           {readout(volume.value, volume.unit ? `Volume · ${volume.unit}` : 'Volume')}
           {readout(totalSets, `Sets · ${exerciseCount} ${exerciseCount === 1 ? 'exercise' : 'exercises'}`)}
-          {durationSeconds !== null && (
+          {pbCount > 0 ? (
+            <div data-post-workout-pbs={pbCount}>{readout(pbCount, pbCount === 1 ? 'Personal best' : 'Personal bests', true)}</div>
+          ) : durationSeconds !== null && (
             readout(formatDuration(durationSeconds), 'Duration')
           )}
         </div>

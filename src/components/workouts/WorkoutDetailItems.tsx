@@ -9,6 +9,7 @@ import GroupDetailCard from './GroupDetailCard';
 import ExerciseMediaStrip from './ExerciseMediaStrip';
 import ExerciseName from './ExerciseName';
 import { exerciseSummaryLine, formatSetLine } from '@/lib/workouts/summary';
+import { SET_TYPE_NAME, setSlots } from '@/lib/workouts/set-types';
 import { renderItems } from '@/lib/workouts/groups';
 import { exerciseMedia, exerciseMediaIdAt, workoutCollageItems } from '@/lib/workouts/collage';
 import type { EntryExercise } from '@/lib/workouts/entries';
@@ -61,7 +62,8 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
   // The post's "Sets" list (the gym redesign, Dec 8 2026, A6): with `lines`, each exercise (or group) is ONE line —
   // its name, a compact summary — that opens the per-set view below it (the same card as ever: sets, clips, rounds).
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
-  const line = (key: string, name: string, summary: string, body: ReactElement) => {
+  const hasPb = (list: ReadonlyArray<{ sets: ReadonlyArray<{ isPb?: boolean }> }>) => list.some(e => e.sets.some(s => s.isPb === true));
+  const line = (key: string, name: string, summary: string, body: ReactElement, pb = false) => {
     if (!lines) return body;
     const isOpen = openLines.has(key);
     const flip = () => setOpenLines(prev => {
@@ -72,7 +74,11 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
     return (
       <div key={key} className="ea-gym-line" data-post-set-line-open={isOpen ? 'true' : 'false'}>
         <button type="button" onClick={flip} aria-expanded={isOpen} className="flex min-h-[44px] w-full items-center gap-3 py-1 text-left text-sm" data-post-set-line={key}>
-          <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="min-w-0 truncate font-semibold">{name}</span>
+            {/* Task C3: a gold "PB" beside each exercise that set one. */}
+            {pb && <span className="ea-gym-tag shrink-0" data-tone="gold" data-post-set-line-pb="">PB</span>}
+          </span>
           <span className="ea-mech-readout shrink-0 text-sm">{summary}</span>
           <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
@@ -87,7 +93,8 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
         `g:${item.group.groupId}`,
         `${item.group.kind === 'superset' ? 'Superset' : 'Circuit'} · ${item.group.members.map(m => m.name).join(', ')}`,
         `${item.group.rounds} ${item.group.rounds === 1 ? 'round' : 'rounds'}`,
-        <GroupDetailCard key={item.group.groupId} kind={item.group.kind} rounds={item.group.rounds} members={item.group.members} tone={tone} onOpenMedia={open} />
+        <GroupDetailCard key={item.group.groupId} kind={item.group.kind} rounds={item.group.rounds} members={item.group.members} tone={tone} onOpenMedia={open} />,
+        hasPb(item.group.members)
       ) : line(`e:${item.index}`, item.exercise.name, exerciseSummaryLine(item.exercise.sets),
         <div key={item.index} className={`rounded-lg border ${cardClass} p-2`} data-post-exercise-card="">
           {onOpenExercise ? (
@@ -115,11 +122,17 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
                   className={`flex-1 min-w-0 rounded-lg px-2.5 py-1.5 ${bubbleClass} ${media.length > 0 ? 'min-h-16' : ''}`}
                   data-post-sets-bubble={item.exercise.sets.length}
                 >
-                  {item.exercise.sets.map(set => (
-                    <p key={set.setNumber} className="truncate text-xs leading-5 text-tertiary" data-post-set-row={set.setNumber}>
-                      <span className="text-faint">Set {set.setNumber}</span> · {formatSetLine(set)}
-                    </p>
-                  ))}
+                  {item.exercise.sets.map((set, i) => {
+                    // Task C2: a warm up is not numbered ("Warm up"); the working sets count from 1; a drop set and a set to failure say so.
+                    const working = setSlots(item.exercise.sets)[i];
+                    return (
+                      <p key={set.setNumber} className="truncate text-xs leading-5 text-tertiary" data-post-set-row={set.setNumber} data-post-set-type={set.setType ?? undefined}>
+                        <span className="text-faint">{set.setType === 'warmup' ? 'Warm up' : `Set ${working}`}</span> · {formatSetLine(set)}
+                        {set.setType && set.setType !== 'warmup' && <span className="text-faint"> · {SET_TYPE_NAME[set.setType]}</span>}
+                        {set.isPb && <span className="font-bold" style={{ color: 'var(--mech-gold-text)' }} data-post-set-pb=""> · PB</span>}
+                      </p>
+                    );
+                  })}
                 </div>
                 {media.length > 0 && (
                   <ExerciseMediaStrip media={media} name={item.exercise.name} onOpen={i => open(exerciseMediaIdAt(item.exercise, i))} />
@@ -127,7 +140,8 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
               </div>
             );
           })()}
-        </div>
+        </div>,
+        hasPb([item.exercise])
       ))}
       {/* Portalled: a fixed layer inside a card is caught by any transformed
           ancestor (the feed card), and the body's end sits above the post

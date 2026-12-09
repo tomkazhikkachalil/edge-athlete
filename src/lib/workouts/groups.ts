@@ -14,6 +14,7 @@
 
 import { emptyEntrySet, MAX_GROUP_ROUNDS, type EntryExercise, type EntrySet, type ExerciseGroupKind } from './entries';
 import { setHasData, toLbs } from './summary';
+import { copyOfSet } from './set-fields';
 
 export const GROUP_DEFAULT_ROUNDS = 3;
 export const GROUP_LABEL: Readonly<Record<ExerciseGroupKind, string>> = { superset: 'Superset', circuit: 'Circuit' };
@@ -178,7 +179,7 @@ export function addRound(exercises: ReadonlyArray<EntryExercise>, groupId: strin
   return exercises.map(e => {
     if (e.groupId !== groupId) return e;
     const previous = e.sets[e.sets.length - 1];
-    const clone: EntrySet = previous ? { ...previous, setNumber: e.sets.length + 1, completedAt: null, media: [], restSeconds: null } : emptyEntrySet(1);
+    const clone: EntrySet = previous ? { ...copyOfSet(previous), setNumber: e.sets.length + 1, completedAt: null, media: [], restSeconds: null } : emptyEntrySet(1);
     return { ...e, groupRounds: rounds, sets: [...e.sets, clone] };
   });
 }
@@ -252,7 +253,7 @@ export function groupVolumeLbs(members: ReadonlyArray<EntryExercise>): number {
   let volume = 0;
   for (const m of members) {
     for (const s of m.sets) {
-      if (s.weight !== null && s.weight > 0 && s.reps !== null && s.reps > 0) volume += s.reps * toLbs(s.weight, s.weightUnit);
+      if (s.setType !== 'warmup' && s.weight !== null && s.weight > 0 && s.reps !== null && s.reps > 0) volume += s.reps * toLbs(s.weight, s.weightUnit);
     }
   }
   return Math.round(volume);

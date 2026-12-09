@@ -276,7 +276,9 @@ export function routineToEntries(exercises: RoutineExercise[], mint: () => strin
         if (!planned) return emptyEntrySet(i + 1);
         const keep = fill === 'saved';
         const weight = keep ? planned.weight : null;
-        return { ...emptyEntrySet(i + 1), reps: planned.reps, weight, weightUnit: weight === null ? null : (planned.weightUnit ?? 'lbs'), durationSeconds: keep ? planned.durationSeconds : null };
+        // 336 (Task D): the planned reps are also the set's TARGET — kept when the reps well is typed over, so missed reps can be counted.
+        const target = typeof planned.reps === 'number' && planned.reps > 0 ? { targetReps: planned.reps } : {};
+        return { ...emptyEntrySet(i + 1), reps: planned.reps, weight, weightUnit: weight === null ? null : (planned.weightUnit ?? 'lbs'), durationSeconds: keep ? planned.durationSeconds : null, ...target };
       }),
       groupId,
       groupKind: groupId ? (exercise.groupKind ?? null) : null,

@@ -189,7 +189,8 @@ describe('source pins — rounds as a swipe', () => {
       const src = read(f);
       expect(src, f).toMatch(/renderItems\(/);
       expect(src, f).toMatch(/<GroupDetailCard key=\{item\.group\.groupId\}/);
-      expect(src, f).toMatch(/<span className="text-faint">Set \{set\.setNumber\}<\/span>/);
+      // Task C2 (Dec 9 2026): a warm up is not numbered; the working sets count from 1 (set-types.ts setSlots).
+      expect(src, f).toMatch(/<span className="text-faint">\{set\.setType === 'warmup' \? 'Warm up' : `Set \$\{working\}`\}<\/span>/);
       expect(src, f).not.toMatch(/exercise\.groupId \? 'Round' : 'Set'/);
     }
     const detail = read('src/components/workouts/GroupDetailCard.tsx');

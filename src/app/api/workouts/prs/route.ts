@@ -5,6 +5,9 @@ import { isUuid } from '@/lib/uuid';
 import { readBestsSources } from '@/lib/workouts/bests-server';
 import { sessionBests } from '@/lib/workouts/exercise-list';
 import { foldBests, workoutUnit } from '@/lib/workouts/prs';
+import { pbMarksOf } from '@/lib/workouts/pb';
+import { lastTimeByExercise } from '@/lib/workouts/last-time';
+import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
 
 /**
  * GET /api/workouts/prs[?exclude=<sessionId>] — the signed-in athlete's
@@ -49,8 +52,18 @@ export async function GET(request: NextRequest) {
       }
     }
     const earlier = read.sessions.filter(s => s.id !== exclude && (before === null || Date.parse(s.startedAt) < before));
+    // The gym redesign, Tasks C and D (Dec 9 2026): the live screen reads this route ONCE when a workout opens, so what
+    // it needs per exercise rides here — no second request: the marks a set must beat to light "PB" (a tested max raises
+    // the bar here too), the sets of the last workout that had the exercise ("Last 5 × 100"), and the reps-left settings.
+    const workouts = earlier.filter(s => !s.tested);
     return NextResponse.json(
-      { bests: Object.fromEntries(foldBests(earlier.map(sessionBests))), unit: workoutUnit(earlier.filter(s => !s.tested).flatMap(s => s.exercises)) },
+      {
+        bests: Object.fromEntries(foldBests(earlier.map(sessionBests))),
+        unit: workoutUnit(workouts.flatMap(s => s.exercises)),
+        marks: pbMarksOf(earlier),
+        last: lastTimeByExercise(workouts),
+        training: await readTrainingSettings(admin, user.id),
+      },
       { headers: NO_STORE }
     );
   } catch (error) {

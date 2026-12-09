@@ -61,7 +61,7 @@ export function useStartWorkout(enabled: boolean) {
     setRoutinesReload(k => k + 1);
   };
 
-  const start = async (routineId: string | null = null, opts: { title?: string; timed?: boolean; startWith?: 'saved' | 'last' | 'empty' } = {}) => {
+  const start = async (routineId: string | null = null, opts: { title?: string; timed?: boolean; startWith?: 'saved' | 'last' | 'empty' | 'suggested' } = {}) => {
     if (starting) return;
     setStarting(true);
     try {

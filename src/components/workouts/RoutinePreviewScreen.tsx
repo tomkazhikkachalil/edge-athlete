@@ -45,6 +45,9 @@ interface PreviewData {
   routine: WorkoutRoutine;
   sessions: RoutineSession[];
   sessionCount: number;
+  /** Task D: the athlete's weight suggestions are on ("Suggested" is offered), and their weight step. */
+  suggestions?: boolean;
+  weightStep?: number | null;
 }
 
 type Load = { state: 'loading' } | { state: 'missing' } | { state: 'error' } | { state: 'ready'; data: PreviewData };
@@ -89,11 +92,12 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
   const data = load.state === 'ready' ? load.data : null;
   const routine = data?.routine ?? null;
   const sessions = useMemo(() => data?.sessions ?? [], [data]);
-  const options = routine ? startWithOptions(routine.weightsMode) : [];
+  const options = routine ? startWithOptions(routine.weightsMode, data?.suggestions === true) : [];
+  const weightStep = data?.weightStep ?? null;
   const chosen: StartWith = startWith && options.includes(startWith) ? startWith : options[0] ?? 'saved';
   const bars = useMemo(() => volumeBars(sessions), [sessions]);
   const selected = bars.find(b => b.id === selectedBar) ?? bars[bars.length - 1] ?? null;
-  const rows = useMemo(() => (routine ? previewRows(routine, sessions, chosen) : []), [routine, sessions, chosen]);
+  const rows = useMemo(() => (routine ? previewRows(routine, sessions, chosen, weightStep) : []), [routine, sessions, chosen, weightStep]);
   const diff = useMemo(() => (routine ? routineDiff(routine, sessions[0]) : null), [routine, sessions]);
 
   const writeExercises = useCallback(async (exercises: RoutineExercise[]): Promise<boolean> => {
@@ -308,6 +312,10 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
                       </div>
                     ) : (
                       <p className="mt-1 text-xs" style={{ color: 'var(--mech-label)' }}>Not done in the last session.</p>
+                    )}
+                    {/* Task D: why "Suggested" starts where it does. */}
+                    {row.reason && data.suggestions && (
+                      <p className="mt-2 text-xs font-semibold" style={{ color: 'var(--mech-gold-text)' }} data-routine-row-reason="">{row.reason}</p>
                     )}
                     {row.history.length > 0 && (
                       <>
