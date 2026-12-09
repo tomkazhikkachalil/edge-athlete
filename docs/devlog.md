@@ -1,5 +1,15 @@
 # Development Log
 
+## December 9, 2026 (03:16) — Family console: the last rules without an end-to-end test
+
+**What.** `e2e/family-last-rules.spec.ts` (tests only): "who's taking them" asks about a timed event in three hours and not about an all-day one; a group made of managed kids only holds nobody, asks no guardian to join, and neither guardian can read it or sees it in their list, while the athlete reads it herself; a managed athlete's golf round still publishes when she posts it with Posts at Together (the kept exception of Aug 20 2026), while an ordinary post of hers at the same level waits.
+
+**Correction to the earlier lists.** The co-chat sweep at Together already has its test (`family-console-v2`, the co-chat test: an existing one-to-one chat with an adult becomes a co-chat when the level is saved).
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without a test:** the screen states only (a failed save rolling back, six athletes, long names, dark theme).
+
 ## December 9, 2026 (02:58) — Family console: Comments and Chats with kids, level by level
 
 **What.** `e2e/family-levels.spec.ts` (tests only). Comments: Together holds the comment and bells the guardian for review; Heads up publishes and tells the guardian once; Their own publishes and tells nobody. Chats with kids: a new kid's first message is held at Together (the guardian is told, the contact is listed as held); at Heads up it goes through and the kid is on the guardian's list; at Their own it goes through and kids are not listed, except one still held. Never a co-chat request and never the "new adult" heads up for a kid.
