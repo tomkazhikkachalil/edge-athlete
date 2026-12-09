@@ -3,7 +3,8 @@ import { invalidate } from '@/lib/net/query-cache';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flag, Hourglass, Layers, MoreVertical, Pause, Play, Plus, Repeat, Timer } from 'lucide-react';
+import { Flag, Layers, MoreVertical, Pause, Play, Plus, Repeat, Timer } from 'lucide-react';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import ExerciseCard, { SET_MEDIA_EDITOR_CONFIG } from './ExerciseCard';
 import { AddVideoLink } from '@/components/videos/VideoCards';
 import LiveClock from './LiveClock';
@@ -154,6 +155,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const [timed, setTimed] = useState<boolean>(session ? isTimed(session) : true);
   const [clock, setClock] = useState<{ pausedSeconds: number; pausedAt: string | null }>({ pausedSeconds: session?.paused_seconds ?? 0, pausedAt: session?.paused_at ?? null });
   const [timerHidden, setTimerHidden] = useState<boolean>(() => readTimerHidden());
+  const isDesktop = useIsDesktop();
   // Rounds as a swipe (Oct 13 2026): how every group on this device shows its rounds.
   const [groupView, setGroupView] = useState<GroupView>(() => readGroupView());
   const changeGroupView = (next: GroupView) => {
@@ -1000,23 +1002,84 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     );
   }
 
+  const live = effectiveMode === 'live' && !!session;
+  // A large screen (the redesign, Dec 8 2026): two columns — the clock, the Rest key, the Stopwatch key and Finish
+  // sit in a panel on the right, in place of the pinned bottom bar. Each control is rendered ONCE, here or there.
+  const sideLayout = live && isDesktop;
+
+  /* The clock well: the clock, the workout's total rest under it, Pause inside it on the right. */
+  const clockWell = live && session ? (
+    <div className="ea-gym-well flex h-[60px] min-w-0 flex-1 items-center gap-2 rounded-[14px] pl-4 pr-2" data-workout-timer={!timed ? 'off' : timerHidden ? 'hidden' : clock.pausedAt ? 'paused' : 'running'}>
+      <div className="min-w-0 flex-1">
+        {timed && !timerHidden && <LiveClock startedAt={session.started_at} pausedSeconds={clock.pausedSeconds} pausedAt={clock.pausedAt} />}
+        {timed && timerHidden && <span className="ea-mech-micro block" data-workout-timer-hidden="">Timer hidden</span>}
+        {!timed && <span className="ea-mech-micro block" data-workout-untimed="">Not timed</span>}
+        {/* The total rest, under the clock (Tom, Oct 22 2026; inside the well since the redesign): the workout's time read against how much of it was rest. */}
+        {restTotal > 0 && (
+          <span className="ea-mech-micro block truncate" data-workout-rest-total={restTotal} title="Total rest this workout">
+            Rest {formatElapsed(restTotal)}
+          </span>
+        )}
+        {/* Autosave is silent (Tom): a message only when a save fails. */}
+        {syncState === 'error' && <span className="block truncate text-xs" style={{ color: 'var(--mech-warn-text)' }} data-workout-save-error="">Offline — kept locally</span>}
+      </div>
+      {timed && !timerHidden && (
+        /* Start/Pause inside the well (Tom): a pause stops the clock, never the workout. */
+        <button
+          type="button"
+          onClick={() => void patchClock(clock.pausedAt ? { resume: { at: new Date().toISOString() } } : { pause: { at: new Date().toISOString() } }, clock.pausedAt ? 'Could not resume the timer' : 'Could not pause the timer')}
+          disabled={clockBusy}
+          aria-pressed={!!clock.pausedAt}
+          aria-label={clock.pausedAt ? 'Resume the timer' : 'Pause the timer'}
+          data-workout-pause={clock.pausedAt ? 'paused' : 'running'}
+          data-tone="plain"
+          className="ea-gym-key inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+        >
+          {clock.pausedAt ? <Play className="w-4 h-4" aria-hidden="true" /> : <Pause className="w-4 h-4" aria-hidden="true" />}
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  const finishButton = (
+    <button
+      type="button"
+      onClick={effectiveMode === 'live' ? finishLive : effectiveMode === 'review' ? doneReview : saveManual}
+      disabled={finishing}
+      className={`ea-gym-cta flex shrink-0 items-center justify-center gap-2 rounded-[14px] px-5 text-base font-bold ${live ? 'h-[60px]' : 'min-h-[44px]'} ${sideLayout ? 'w-full' : ''}`}
+    >
+      {finishing ? (
+        <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" aria-hidden="true" />
+      ) : (
+        <Flag className="w-4 h-4" aria-hidden="true" />
+      )}
+      {finishing && uploads.pendingCount > 0
+        ? `Saving ${uploads.pendingCount} ${uploads.pendingCount === 1 ? 'clip' : 'clips'}…`
+        : effectiveMode === 'live' ? 'Finish' : effectiveMode === 'review' ? 'Done' : 'Save Workout'}
+    </button>
+  );
+
   return (
-    <div className={`max-w-md mx-auto px-4 ${effectiveMode === 'live' ? 'ea-bar-clearance' : 'pb-28'}`}>
-      {/* Sticky header: timer / manual fields + finish */}
-      <div className="sticky top-0 z-10 bg-canvas pt-4 pb-3 border-b border-border mb-4">
-        <div className="flex items-center gap-2 mb-3">
+    <>
+    <div className="ea-mech ea-gym min-h-screen" data-workout-editor-layout={sideLayout ? 'side' : 'bar'}>
+    <div className={`mx-auto px-4 ${sideLayout ? 'grid max-w-5xl grid-cols-[minmax(0,1fr)_300px] items-start gap-6 pb-12' : `max-w-md ${effectiveMode === 'live' ? 'ea-bar-clearance' : 'pb-28'}`}`}>
+      <div className="min-w-0">
+      {/* Sticky header: the title and the menu; the clock and Finish under them (in the side panel on a large screen). */}
+      <div className="sticky top-0 z-10 pt-4 pb-3 mb-4" style={{ backgroundColor: 'var(--mech-page)', boxShadow: '0 1px 0 var(--gym-ring)' }}>
+        <div className={`flex items-center gap-2 ${sideLayout ? '' : 'mb-3'}`}>
           <input
             type="text"
             value={title}
             onChange={e => updateTitle(e.target.value.slice(0, 120))}
             placeholder="Workout title (e.g. Push Day)"
             aria-label="Workout title"
-            className="flex-1 min-w-0 px-3 py-2 border border-border-strong rounded-lg text-base font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="ea-gym-panel h-11 flex-1 min-w-0 rounded-[14px] px-3 text-base font-semibold"
           />
           {/* The house menu (ActionMenu): portalled, never clipped by the sticky header. */}
           <ActionMenu
             ariaLabel="Workout options"
             triggerTestAttr="workout-menu"
+            triggerClassName="ea-gym-key shrink-0"
             trigger={<MoreVertical className="w-5 h-5" aria-hidden="true" />}
             items={[
               ...(effectiveMode === 'live' && session
@@ -1033,47 +1096,16 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
           />
         </div>
 
-        {/* flex-wrap: at 320px the date + duration inputs and the shrink-0
-            Save Workout button cannot share one line, and without wrapping the
-            button was pushed ~19px past the container (3px past the viewport,
-            producing a horizontally scrolling page). */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {effectiveMode === 'live' && session ? (
-            <div className="flex items-center gap-3 min-w-0" data-workout-timer={!timed ? 'off' : timerHidden ? 'hidden' : clock.pausedAt ? 'paused' : 'running'}>
-              {timed && !timerHidden && (
-                <>
-                  <LiveClock startedAt={session.started_at} pausedSeconds={clock.pausedSeconds} pausedAt={clock.pausedAt} />
-                  {/* Start/Pause beside the timer (Tom): a pause stops the clock, never the workout. */}
-                  <button
-                    type="button"
-                    onClick={() => void patchClock(clock.pausedAt ? { resume: { at: new Date().toISOString() } } : { pause: { at: new Date().toISOString() } }, clock.pausedAt ? 'Could not resume the timer' : 'Could not pause the timer')}
-                    disabled={clockBusy}
-                    aria-pressed={!!clock.pausedAt}
-                    aria-label={clock.pausedAt ? 'Resume the timer' : 'Pause the timer'}
-                    data-workout-pause={clock.pausedAt ? 'paused' : 'running'}
-                    className="ea-interactive inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-border-strong text-primary disabled:opacity-50"
-                  >
-                    {clock.pausedAt ? <Play className="w-4 h-4" aria-hidden="true" /> : <Pause className="w-4 h-4" aria-hidden="true" />}
-                  </button>
-                </>
-              )}
-              {timed && timerHidden && <span className="text-xs text-muted" data-workout-timer-hidden="">Timer hidden</span>}
-              {!timed && <span className="text-xs text-muted" data-workout-untimed="">Not timed</span>}
-              {/* The total rest, right of the clock (Tom, Oct 22 2026): so the workout's time can be read against how much of it was rest. */}
-              {restTotal > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold tabular-nums text-secondary whitespace-nowrap" data-workout-rest-total={restTotal} title="Total rest this workout">
-                  <Hourglass className="w-3.5 h-3.5" aria-hidden="true" />
-                  Rest {formatElapsed(restTotal)}
-                </span>
-              )}
-              {/* Autosave is silent (Tom): a message only when a save fails. */}
-              {syncState === 'error' && <span className="text-xs text-amber-600 dark:text-amber-400" data-workout-save-error="">Offline — kept locally</span>}
-            </div>
-          ) : effectiveMode === 'review' ? (
+        {/* Live: the clock well and Finish share ONE row at every width (the redesign's layout fix — Finish used to drop
+            to a second row at 375 px once the rest total appeared). The other modes keep flex-wrap: at 320 px the date +
+            duration inputs and the Save Workout button cannot share one line. */}
+        {!sideLayout && (
+        <div className={`flex items-center justify-between gap-3 ${live ? '' : 'flex-wrap'}`}>
+          {live ? clockWell : effectiveMode === 'review' ? (
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center gap-1.5 text-brand-fg-strong">
                 <Timer className="w-5 h-5" aria-hidden="true" />
-                <span className="text-2xl font-bold tabular-nums">
+                <span className="ea-mech-readout text-2xl" style={{ color: 'inherit' }}>
                   {formatElapsed(session?.duration_seconds ?? 0)}
                 </span>
               </div>
@@ -1086,7 +1118,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
               )}
               {/* Videos (297): the session's full recording is a YouTube link — the owner's door, on review. */}
               {session && <AddVideoLink href={`/videos/new?workoutSessionId=${encodeURIComponent(session.id)}`} label="Full session (YouTube)" className="text-xs" />}
-              {syncState === 'error' && <span className="text-xs text-amber-600 dark:text-amber-400">Offline — kept locally</span>}
+              {syncState === 'error' && <span className="text-xs" style={{ color: 'var(--mech-warn-text)' }}>Offline — kept locally</span>}
             </div>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
@@ -1095,7 +1127,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
                 value={manualDate}
                 onChange={e => setManualDate(e.target.value)}
                 max={localDayKey(new Date())}
-                className="px-2 py-2 border border-border-strong rounded-lg text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="ea-gym-well h-11 rounded-[10px] px-2 text-base"
                 aria-label="Workout date"
               />
               <input
@@ -1106,28 +1138,15 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
                 value={manualDurationMin}
                 onChange={e => setManualDurationMin(e.target.value === '' ? '' : Number(e.target.value))}
                 placeholder="min"
-                className="w-20 px-2 py-2 border border-border-strong rounded-lg text-sm text-center focus:outline-none focus:ring-2 focus:ring-violet-500"
+                className="ea-gym-well h-11 w-20 rounded-[10px] px-2 text-base text-center"
                 aria-label="Duration in minutes"
               />
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={effectiveMode === 'live' ? finishLive : effectiveMode === 'review' ? doneReview : saveManual}
-            disabled={finishing}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-brand text-white rounded-lg font-bold text-sm hover:bg-brand-hover transition-colors disabled:opacity-60 shrink-0"
-          >
-            {finishing ? (
-              <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" aria-hidden="true" />
-            ) : (
-              <Flag className="w-4 h-4" aria-hidden="true" />
-            )}
-            {finishing && uploads.pendingCount > 0
-              ? `Saving ${uploads.pendingCount} ${uploads.pendingCount === 1 ? 'clip' : 'clips'}…`
-              : effectiveMode === 'live' ? 'Finish' : effectiveMode === 'review' ? 'Done' : 'Save Workout'}
-          </button>
+          {finishButton}
         </div>
+        )}
       </div>
 
       {/* Exercises */}
@@ -1166,8 +1185,8 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         )}
 
         {exercises.length === 0 && (
-          <div className="text-center py-10 border border-dashed border-border-strong rounded-xl">
-            <p className="text-sm text-muted">
+          <div className="ea-gym-dashed text-center py-10 rounded-2xl">
+            <p className="text-sm" style={{ color: 'var(--mech-label)' }}>
               {effectiveMode === 'live'
                 ? 'Timer is running — add your first exercise.'
                 : effectiveMode === 'review'
@@ -1181,36 +1200,48 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
           type="button"
           onClick={() => openAdd({ kind: 'single' })}
           disabled={exercises.length >= MAX_EXERCISES}
-          className="w-full flex items-center justify-center gap-2 py-3.5 bg-surface border-2 border-dashed border-violet-300 dark:border-violet-700 text-brand-fg-strong rounded-xl font-bold text-base hover:bg-brand-soft transition-colors disabled:opacity-50"
+          className="ea-gym-dashed w-full flex min-h-[52px] items-center justify-center gap-2 rounded-2xl font-bold text-base disabled:opacity-50"
+          aria-label="Add Exercise"
+          data-workout-add-exercise=""
         >
-          <Plus className="w-5 h-5" />
-          Add Exercise
+          <Plus className="w-5 h-5" aria-hidden="true" />
+          Exercise
         </button>
         {/* PR 3: a superset or a circuit — several exercises picked at once (groups.ts). */}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => openAdd({ kind: 'superset' })} disabled={exercises.length >= MAX_EXERCISES - 1} className="ea-interactive flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3 text-sm font-semibold text-primary disabled:opacity-50" data-workout-add-group="superset">
-            <Layers className="w-4 h-4 text-brand-fg-strong" aria-hidden="true" />
-            Add superset
+          <button type="button" onClick={() => openAdd({ kind: 'superset' })} disabled={exercises.length >= MAX_EXERCISES - 1} className="ea-gym-key flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold" aria-label="Add superset" data-workout-add-group="superset">
+            <Layers className="ea-mech-icon w-4 h-4" aria-hidden="true" />
+            Superset
           </button>
-          <button type="button" onClick={() => openAdd({ kind: 'circuit' })} disabled={exercises.length >= MAX_EXERCISES - 1} className="ea-interactive flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3 text-sm font-semibold text-primary disabled:opacity-50" data-workout-add-group="circuit">
-            <Repeat className="w-4 h-4 text-brand-fg-strong" aria-hidden="true" />
-            Add circuit
+          <button type="button" onClick={() => openAdd({ kind: 'circuit' })} disabled={exercises.length >= MAX_EXERCISES - 1} className="ea-gym-key flex min-h-[44px] items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold" aria-label="Add circuit" data-workout-add-group="circuit">
+            <Repeat className="ea-mech-icon w-4 h-4" aria-hidden="true" />
+            Circuit
           </button>
         </div>
       </div>
+      </div>
 
-      {effectiveMode === 'live' && session && (
-        <WorkoutControls
-          exercises={exercises}
-          rest={timers.rest}
-          onRest={(rest: RestTimer) => persistTimers({ rest })}
-          stopwatch={timers.stopwatch}
-          onStopwatch={(stopwatch: Stopwatch) => persistTimers({ stopwatch })}
-          lastEditedClientId={lastEditedClientId}
-          onSaveStopwatch={saveStopwatch}
-          historyBests={historyBests}
-        />
+      {live && (
+        /* One place in the tree at every width (the keys keep their state when the window is resized across 1024 px):
+           a pinned bar on a phone, the right column's panel on a large screen. */
+        <div className={sideLayout ? 'sticky top-4 pt-4' : 'contents'}>
+          <WorkoutControls
+            exercises={exercises}
+            rest={timers.rest}
+            onRest={(rest: RestTimer) => persistTimers({ rest })}
+            stopwatch={timers.stopwatch}
+            onStopwatch={(stopwatch: Stopwatch) => persistTimers({ stopwatch })}
+            lastEditedClientId={lastEditedClientId}
+            onSaveStopwatch={saveStopwatch}
+            historyBests={historyBests}
+            layout={sideLayout ? 'side' : 'bar'}
+            header={sideLayout ? clockWell : undefined}
+            footer={sideLayout ? finishButton : undefined}
+          />
+        </div>
       )}
+    </div>
+    </div>
 
       <AddExerciseSheet
         isOpen={addSheetOpen}
@@ -1238,6 +1269,6 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       />
 
       {discardModal}
-    </div>
+    </>
   );
 }

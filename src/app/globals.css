@@ -1788,6 +1788,11 @@ html:has(.org-scope[data-theme="dark"]) body {
 }
 /* The small label's spacing is the redesign's (0.12em). */
 .ea-gym .ea-mech-micro { letter-spacing: 0.12em; }
+/* A well's corner label ("reps", "lbs", "min:sec"): the unit as it is written, tiny, never upper-cased. */
+.ea-gym .ea-mech-micro.ea-gym-corner { text-transform: none; letter-spacing: 0; font-size: 9px; line-height: 12px; }
+/* The rest target's chip: the selected ring while its panel is open. */
+.ea-gym-chip[data-chip-label]::after { content: attr(data-chip-label); font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 8px; line-height: 12px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mech-label); }
+.ea-gym-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--mech-selected-border), 0 0 0 3px var(--gym-halo); }
 /* Well: a recessed surface for an input or a readout. Key: a raised control. */
 .ea-gym-well { background-color: var(--mech-recess); box-shadow: var(--mech-recess-depth); color: var(--mech-text); }
 .ea-gym-well:focus-within { outline: 2px solid var(--mech-accent-light); outline-offset: 2px; }
@@ -1806,6 +1811,26 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-key[data-tone="gold"][aria-pressed="true"] { color: var(--mech-gold-text); box-shadow: inset 0 0 0 2px var(--mech-gold); }
 .ea-gym-dashed { border: 1.5px dashed var(--gym-ring); color: var(--mech-accent-light); transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease); }
 .ea-gym-dashed:active { transform: scale(0.97); }
+.ea-gym-outline { box-shadow: inset 0 0 0 1px var(--gym-ring); color: var(--mech-text); transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease); }
+.ea-gym-outline:not(:disabled):active { transform: scale(0.97); }
+/* The tick lamp: a key with a muted check; done, solid green with a dark check and a glow. */
+.ea-gym-tick { color: var(--mech-chevron); }
+.ea-gym-tick[data-set-done] { background-color: var(--mech-good); color: var(--mech-on-good); box-shadow: 0 0 12px var(--mech-good-glow); }
+/* The Rest key: it fills from the left toward the target. The phase is in
+ * `data-workout-rest-phase` (rest.ts restPhase) and always in the key's words
+ * too (the time): purple running, amber from 5 s before the target, red at
+ * it, flashing from 5 s past it (the caller's animate-pulse). */
+.ea-gym-rest { position: relative; overflow: hidden; background-color: var(--mech-key); color: var(--mech-text); box-shadow: var(--mech-key-depth); transition: transform 120ms var(--ea-ease); }
+.ea-gym-rest:active { transform: scale(0.97); }
+.ea-gym-rest > [data-rest-fill] { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background-color: var(--gym-primary); transition: width 1s linear; }
+.ea-gym-rest > [data-rest-face] { position: relative; }
+.ea-gym-rest[data-workout-rest-phase="running"] { background-color: var(--gym-primary-edge); color: #ffffff; box-shadow: inset 0 0 0 2px var(--mech-selected-border); }
+.ea-gym-rest[data-workout-rest-phase="warning"] { background-color: var(--mech-warn); color: var(--gym-on-gold); box-shadow: inset 0 0 0 2px var(--mech-warn); }
+.ea-gym-rest[data-workout-rest-phase="warning"] > [data-rest-fill] { background-color: var(--mech-warn); }
+.ea-gym-rest[data-workout-rest-phase="reached"], .ea-gym-rest[data-workout-rest-phase="overdue"] { background-color: var(--mech-bad); color: var(--gym-on-gold); box-shadow: inset 0 0 0 2px var(--mech-bad); }
+.ea-gym-rest[data-workout-rest-phase="reached"] > [data-rest-fill], .ea-gym-rest[data-workout-rest-phase="overdue"] > [data-rest-fill] { background-color: var(--mech-bad); }
+/* A key that is on (the stopwatch running): the accent fill. */
+.ea-gym-key[data-on] { background-color: var(--gym-primary); color: #ffffff; }
 /* Selected: the tile, the drum's band, a preset key. */
 .ea-gym-key[aria-checked="true"], .ea-gym-key[aria-pressed="true"]:not([data-tone]), .ea-gym-selected {
   background-color: var(--gym-selected-bg);

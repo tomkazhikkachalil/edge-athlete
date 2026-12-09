@@ -41,18 +41,23 @@ test('rest attaches to the completed set, a held rest to the next; the stopwatch
     const restBtn = page.locator('[data-workout-rest]');
     const clockRow = page.locator('[data-workout-timer]');
     await expect(page.locator('[data-workout-rest-total]')).toHaveCount(0);
+    // The Rest key's phase colours in the light theme (globals.css: --gym-primary-edge, --mech-warn, --mech-bad).
+    const PURPLE = 'rgb(76, 29, 149)';
+    const AMBER = 'rgb(217, 138, 0)';
+    const RED = 'rgb(240, 58, 58)';
 
     // The colour (Oct 22 2026): purple from the start — never red — then yellow
     // five seconds before the 7 s target, red at it, flashing red five after.
     await restBtn.click();
     await expect(restBtn).toHaveAttribute('data-workout-rest', 'running');
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'running');
-    await expect(restBtn).toHaveClass(/bg-brand/);
-    await expect(restBtn).not.toHaveClass(/bg-red-600|bg-amber-400/);
+    // The redesign (Dec 8 2026): the phase paints the key (the QA account is on the light theme) and the key fills toward the target.
+    await expect(restBtn).toHaveCSS('background-color', PURPLE);
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'warning', { timeout: 4_000 });
-    await expect(restBtn).toHaveClass(/bg-amber-400/);
+    await expect(restBtn).toHaveCSS('background-color', AMBER);
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'reached', { timeout: 7_000 });
-    await expect(restBtn).toHaveClass(/bg-red-600/);
+    await expect(restBtn).toHaveCSS('background-color', RED);
+    expect(await restBtn.locator('[data-rest-fill]').evaluate(el => (el as HTMLElement).style.width)).toBe('100%');
     await expect(restBtn).not.toHaveClass(/animate-pulse/);
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'overdue', { timeout: 7_000 });
     await expect(restBtn).toHaveClass(/animate-pulse/);
@@ -60,7 +65,9 @@ test('rest attaches to the completed set, a held rest to the next; the stopwatch
     await restBtn.click();
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'idle');
     await expect(restBtn).toHaveAttribute('data-workout-rest', 'held');
-    await expect(restBtn).not.toHaveClass(/bg-red-600|bg-amber-400|bg-brand|animate-pulse/);
+    await expect(restBtn).not.toHaveClass(/animate-pulse/);
+    for (const colour of [PURPLE, AMBER, RED]) await expect(restBtn).not.toHaveCSS('background-color', colour);
+    expect(await restBtn.locator('[data-rest-fill]').evaluate(el => (el as HTMLElement).style.width)).toBe('0%');
     const total = page.locator('[data-workout-rest-total]');
     await expect(total).toBeVisible();
     const firstTotal = Number(await total.getAttribute('data-workout-rest-total'));
@@ -85,7 +92,8 @@ test('rest attaches to the completed set, a held rest to the next; the stopwatch
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'running');
     await page.waitForTimeout(2_200);
     await expect(restBtn).toHaveAttribute('data-workout-rest-phase', 'running');
-    await expect(restBtn).toHaveClass(/bg-brand/);
+    await expect(restBtn).toHaveCSS('background-color', PURPLE);
+    expect(await restBtn.locator('[data-rest-fill]').evaluate(el => (el as HTMLElement).style.width)).toBe('100%');
     await bench.getByRole('button', { name: 'Mark set complete' }).first().click();
     await expect(restBtn).toHaveAttribute('data-workout-rest', 'idle');
     // Each later rest is added to the total.
@@ -259,7 +267,7 @@ test('a lift-only workout: the stopwatch aims at the first open bench set, saves
   }
 });
 
-// Desktop twin (Oct 13 2026): the bar's clearance holds at 1280 too — the stopwatch open, a rest running.
+// Desktop twin (Oct 13 2026): the open stopwatch and a running rest never cover the Add buttons at 1280 either.
 test('the open stopwatch never covers the Add buttons on a large screen', async ({ page }) => {
   test.setTimeout(120_000);
   const api = await apiAs('state.json');
@@ -280,8 +288,15 @@ test('the open stopwatch never covers the Add buttons on a large screen', async 
     await page.mouse.wheel(0, 5000);
     await page.waitForTimeout(400);
     const [addBox, barBox] = await Promise.all([page.locator('[data-workout-add-group="circuit"]').boundingBox(), bar.boundingBox()]);
-    expect(addBox && barBox && addBox.y + addBox.height <= barBox.y + 1, 'the content clears the bar on desktop').toBe(true);
+    // The redesign (Dec 8 2026): on a large screen the controls are a panel in the right column, never a bar over the
+    // content — the open stopwatch sits BESIDE the list, so the Add buttons are clear of it at any scroll position.
+    await expect(bar).toHaveAttribute('data-workout-controls-layout', 'side');
+    expect(addBox && barBox && addBox.x + addBox.width <= barBox.x + 1, 'the controls sit beside the content on desktop').toBe(true);
     await expect(page.locator('[data-workout-add-group="circuit"]')).toBeVisible();
+    // The clock, Finish and the open stopwatch are all in that panel, and it stays on screen while the list scrolls.
+    await expect(bar.locator('[data-workout-timer]')).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Finish' })).toBeInViewport();
+    await expect(bar.locator('[data-workout-stopwatch-panel]')).toBeInViewport();
   } finally {
     if (workoutId) await api.delete(`/api/workouts/${workoutId}`);
     await api.dispose();

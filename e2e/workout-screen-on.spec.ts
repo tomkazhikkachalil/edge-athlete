@@ -118,7 +118,8 @@ test('a long exercise name ends in "…"; a tap shows it whole, a tap elsewhere 
     expect((await long.boundingBox())!.height, 'the whole name wraps onto more lines').toBeGreaterThan(cutHeight * 1.5);
 
     // A tap elsewhere closes it; so does a second tap on the name.
-    await page.locator('[data-exercise-card]').last().locator('..').click({ position: { x: 4, y: 4 } });
+    // (8, 8): inside the card's 16 px rounded corner — a point at (4, 4) is outside the curve and hits the page behind.
+    await page.locator('[data-exercise-card]').last().locator('..').click({ position: { x: 8, y: 8 } });
     await expect(long).toHaveAttribute('data-exercise-name-state', 'cut');
     await long.click();
     await expect(long).toHaveAttribute('data-exercise-name-state', 'open');

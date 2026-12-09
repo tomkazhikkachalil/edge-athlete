@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import SectionInfo from '@/components/SectionInfo';
 import { Award, ChevronDown, Hourglass, Pause, Play, RotateCcw, Save, Timer, X } from 'lucide-react';
 import { useToast } from '../Toast';
@@ -110,6 +110,11 @@ interface Props {
   onSaveStopwatch: (target: SetTarget, elapsedMs: number) => void;
   /** The athlete's bests before this session (the editor's one read) — a saved hold longer than its best is a New PR (Oct 23 2026); null while unknown. */
   historyBests?: ReadonlyMap<string, ExerciseBests> | null;
+  /** 'bar' (default): the pinned bottom bar. 'side' (a large screen, the redesign Dec 8 2026): a panel in the page's right column —
+   *  not fixed, so it publishes no bar height; `header` (the clock) sits above the keys, `footer` (Finish) under them. */
+  layout?: 'bar' | 'side';
+  header?: ReactNode;
+  footer?: ReactNode;
 }
 
 function useNow(active: boolean, intervalMs = 1000): number {
@@ -131,7 +136,7 @@ function useNow(active: boolean, intervalMs = 1000): number {
   return now;
 }
 
-export default function WorkoutControls({ exercises, rest, onRest, stopwatch, onStopwatch, lastEditedClientId, onSaveStopwatch, historyBests = null }: Props) {
+export default function WorkoutControls({ exercises, rest, onRest, stopwatch, onStopwatch, lastEditedClientId, onSaveStopwatch, historyBests = null, layout = 'bar', header, footer }: Props) {
   const { showNotice } = useToast();
   const [targetS, setTargetS] = useState<number | null>(() => readRestTarget());
   const [targetOpen, setTargetOpen] = useState(false);
@@ -154,12 +159,11 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
   const restS = restElapsedS(rest, now);
   const reached = restTargetReached(rest, targetS, now);
   const phase = restPhase(rest, targetS, now);
-  const restClass =
-    phase === 'running' ? 'bg-brand text-white'
-    : phase === 'warning' ? 'bg-amber-400 text-black'
-    : phase === 'reached' ? 'bg-red-600 text-white'
-    : phase === 'overdue' ? 'bg-red-600 text-white animate-pulse'
-    : 'ea-interactive border border-border-strong text-primary';
+  // The colours are the phase's (`.ea-gym-rest[data-workout-rest-phase]`, globals.css); only the flash is a class.
+  const restClass = phase === 'overdue' ? 'animate-pulse' : '';
+  // How far the key has filled: toward the target while it runs; full with the target Off, and from the target on.
+  const restFillPct = rest.startedAt === null ? 0 : targetS ? Math.min(100, Math.round((restS / targetS) * 100)) : 100;
+  const side = layout === 'side';
   // The alert, once per rest.
   const alertedForRef = useRef<number | null>(null);
   useEffect(() => {
@@ -175,7 +179,8 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
     const root = document.documentElement;
     const el = rootRef.current;
     if (!el) return;
-    const update = () => root.style.setProperty('--ea-workout-bar-h', `${el.offsetHeight}px`);
+    // In the side column the controls are in the page's flow: nothing is pinned, so there is no bar to clear.
+    const update = () => root.style.setProperty('--ea-workout-bar-h', side ? '0px' : `${el.offsetHeight}px`);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -183,7 +188,7 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
       ro.disconnect();
       root.style.removeProperty('--ea-workout-bar-h');
     };
-  }, []);
+  }, [side]);
 
   const swMs = stopwatchElapsedMs(stopwatch, now);
   const leadLeft = stopwatchLeadInLeftS(stopwatch, now);
@@ -275,11 +280,12 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
 
   return (
     <>
-      <div ref={rootRef} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]" data-workout-controls={rest.startedAt !== null ? 'resting' : rest.heldS !== null ? 'rest-held' : 'idle'}>
-        <div className="mx-auto max-w-md">
+      <div ref={rootRef} className={side ? 'ea-gym-panel rounded-2xl p-3' : 'ea-gym-bar fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]'} data-workout-controls={rest.startedAt !== null ? 'resting' : rest.heldS !== null ? 'rest-held' : 'idle'} data-workout-controls-layout={layout}>
+        <div className={side ? 'flex flex-col gap-3' : 'mx-auto max-w-md'}>
+          {side && header && <div className="flex">{header}</div>}
           {/* The rest target panel (Oct 22 2026): the stopwatch panel's recipe — always mounted, its height animates, inert while closed. */}
           <div
-            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${targetOpen ? 'max-h-[30rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
+            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${targetOpen ? 'max-h-[30rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
             aria-hidden={!targetOpen}
             data-workout-rest-target-open={targetOpen ? 'true' : 'false'}
           >
@@ -349,7 +355,7 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
           </div>
           {/* Always mounted; its height animates (max-height works on the iOS 15 floor) so the bar's measured height — and the clearance above it — slide rather than jump. */}
           <div
-            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${stopwatchOpen ? 'max-h-[28rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
+            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${stopwatchOpen ? 'max-h-[28rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
             aria-hidden={!stopwatchOpen}
             data-workout-stopwatch-open={stopwatchOpen ? 'true' : 'false'}
           >
@@ -439,8 +445,9 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
               )}
             </div>
           </div>
-          <div className="flex gap-2">
-            {/* Rest: a toggle; the number shows while resting or held; a long-press (or the chip) sets the target. */}
+          <div className={`flex gap-2 ${side ? 'flex-wrap' : ''}`}>
+            {/* Rest: a toggle; the number shows while resting or held; a long-press (or the chip) sets the target.
+                The key fills from the left toward the target (the redesign, Dec 8 2026); with the target Off it is full. */}
             <button
               type="button"
               onClick={() => onRest(rest.startedAt !== null ? stopRest(rest, Date.now()) : startRest(rest, Date.now()))}
@@ -449,27 +456,32 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
                 toggleTargetPanel();
               }}
               aria-pressed={rest.startedAt !== null}
-              className={`inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-base font-semibold ${restClass}`}
+              className={`ea-gym-rest inline-flex min-h-[56px] min-w-0 flex-1 items-center justify-center rounded-full px-3 text-base font-semibold ${restClass}`}
               data-workout-rest={rest.startedAt !== null ? 'running' : rest.heldS !== null ? 'held' : 'idle'}
               data-workout-rest-phase={phase}
             >
-              <Hourglass className="w-4 h-4" aria-hidden="true" />
-              {rest.startedAt !== null ? (
-                <span className="tabular-nums" data-workout-rest-time="">{formatElapsed(restS)}</span>
-              ) : rest.heldS !== null ? (
-                <span className="tabular-nums" data-workout-rest-time="">Rest {formatElapsed(rest.heldS)} · next set</span>
-              ) : (
-                'Rest'
-              )}
+              <span data-rest-fill="" style={{ width: `${restFillPct}%` }} aria-hidden="true" />
+              <span data-rest-face="" className="inline-flex min-w-0 items-center gap-2">
+                <Hourglass className="w-4 h-4 shrink-0" aria-hidden="true" />
+                {rest.startedAt !== null ? (
+                  <span className="ea-mech-readout" style={{ color: 'inherit' }} data-workout-rest-time="">{formatElapsed(restS)}</span>
+                ) : rest.heldS !== null ? (
+                  <span className="truncate tabular-nums" data-workout-rest-time="">Rest {formatElapsed(rest.heldS)} · next set</span>
+                ) : (
+                  'Rest'
+                )}
+              </span>
             </button>
-            <button type="button" onClick={toggleTargetPanel} aria-pressed={targetOpen} className={`inline-flex min-h-[52px] items-center justify-center rounded-xl border px-3 text-xs font-semibold ${targetOpen ? 'border-brand text-brand-fg-strong' : 'ea-interactive border-border-strong text-secondary'}`} aria-label="Rest target" data-workout-rest-target={targetS ?? 'off'}>
-              {targetS ? formatElapsed(targetS) : 'Target'}
+            <button type="button" onClick={toggleTargetPanel} aria-pressed={targetOpen} className="ea-gym-well ea-gym-chip inline-flex h-14 w-16 shrink-0 flex-col items-center justify-center rounded-[14px]" aria-label="Rest target" data-workout-rest-target={targetS ?? 'off'} data-chip-label="target">
+              {/* The chip's text is the time alone; its tiny "target" label is drawn from data-chip-label (globals.css). */}
+              <span className="ea-mech-readout text-sm">{targetS ? formatElapsed(targetS) : 'Off'}</span>
             </button>
-            <button type="button" onClick={toggleStopwatchPanel} aria-pressed={stopwatchOpen} className={`inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl px-3 text-base font-semibold ${stopwatch.runningSince !== null ? 'bg-brand text-white' : 'ea-interactive border border-border-strong text-primary'}`} data-workout-stopwatch={stopwatch.runningSince !== null ? 'running' : swMs > 0 ? 'stopped' : 'idle'}>
-              <Timer className="w-4 h-4" aria-hidden="true" />
-              {stopwatch.runningSince !== null || swMs > 0 ? <span className="tabular-nums" data-workout-stopwatch-button-time="">{leadLeft !== null ? String(leadLeft) : formatElapsed(swShownS)}</span> : 'Stopwatch'}
+            <button type="button" onClick={toggleStopwatchPanel} aria-pressed={stopwatchOpen} className={`ea-gym-key inline-flex min-h-[56px] min-w-0 items-center justify-center gap-2 rounded-full px-4 text-base font-semibold ${side ? 'w-full' : 'flex-1'}`} data-tone="plain" data-on={stopwatch.runningSince !== null ? '' : undefined} data-workout-stopwatch={stopwatch.runningSince !== null ? 'running' : swMs > 0 ? 'stopped' : 'idle'}>
+              <Timer className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {stopwatch.runningSince !== null || swMs > 0 ? <span className="ea-mech-readout" style={{ color: 'inherit' }} data-workout-stopwatch-button-time="">{leadLeft !== null ? String(leadLeft) : formatElapsed(swShownS)}</span> : 'Stopwatch'}
             </button>
           </div>
+          {side && footer}
         </div>
       </div>
 
