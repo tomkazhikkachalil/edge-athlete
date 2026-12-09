@@ -91,3 +91,27 @@ describe('co-managers: who is told, who sees what', () => {
     expect(activityLine('new_kind', 'Jordan', 'Maya')).toBe('Jordan made a change');
   });
 });
+
+describe('"both must agree" has no way around it (Dec 8 2026)', () => {
+  it('an action other than Controls waits only with the switch on and a second guardian', async () => {
+    const { actionNeedsAgreement } = await import('../managers');
+    expect(actionNeedsAgreement({ switchOn: true, guardianCount: 2 })).toBe(true);
+    expect(actionNeedsAgreement({ switchOn: true, guardianCount: 1 })).toBe(false);
+    expect(actionNeedsAgreement({ switchOn: false, guardianCount: 3 })).toBe(false);
+  });
+  it('every kind of request has its own words; the two older kinds read as before', async () => {
+    const { agreementWords } = await import('../managers');
+    expect(agreementWords({ unlock: true }, 'Alex', 'Maya').ask).toBe("Alex wants to unlock Maya's account");
+    expect(agreementWords({ rows: { posts: 'their_own' } }, 'Alex', 'Maya').ask).toBe('Alex wants to give Maya more freedom');
+    expect(agreementWords({ rows: {} }, 'Alex', 'Maya').mineWaiting).toBe('Your change to Controls is waiting for the other guardian to agree.');
+    expect(agreementWords({ switchOff: true }, 'Alex', 'Maya').ask).toBe('Alex wants to turn off "both must agree" for Maya');
+    expect(agreementWords({ clubVerified: 'pre_approved' }, 'Alex', 'Maya').ask).toBe('Alex wants to pre-approve club coaches for Maya');
+    expect(agreementWords({ quietOff: true }, 'Alex', 'Maya').agreed).toBe("Maya's quiet hours are off");
+    expect(agreementWords({ removeGuardian: 'x', removeName: 'Jordan' }, 'Alex', 'Maya').ask).toBe("Alex wants to remove Jordan as Maya's guardian");
+    expect(agreementWords({ removeGuardian: 'x', removeName: 'Jordan' }, 'Alex', 'Maya', true).ask).toBe("Alex wants to remove you as Maya's guardian");
+    for (const change of [{ unlock: true }, { switchOff: true }, { clubVerified: 'pre_approved' as const }, { quietOff: true }, { removeGuardian: 'x' }, {}]) {
+      expect(agreementWords(change, 'Alex', 'Maya').detail).toContain('Nothing changes until you agree.');
+    }
+  });
+});
+

@@ -10,6 +10,7 @@ import { stateFromAction, type ConsentState } from './consent';
 import { formatDisplayName } from './formatters';
 import { agePresetChanges, type HouseholdPolicy } from './household-policy';
 import { orgIdOf, type OrgKindEmbed, orgKindOf, type OrgKind } from '@/lib/orgs/org-ref';
+import type { AgreementChange } from './family/managers';
 
 /** Queue items older than this get the amber "waiting N days" badge, and the
  *  48h cron nudge (PR 3) re-bells guardians past the same threshold — one
@@ -200,7 +201,7 @@ export type QueueItem =
       createdAt: string;
       requestedByName: string;
       /** The applyControls input being asked for, or `unlock` (328). */
-      change: { rows?: Record<string, string>; preset?: string; unlock?: boolean };
+      change: AgreementChange;
     }
   | {
       /** Club-verified adults (328): staff who joined a club the athlete is
@@ -497,7 +498,7 @@ export function buildQueueItems(
   photoConsentAsks: QueuePhotoConsentRow[] = [],
   controlAsks: Array<{ id: string; profileId: string; row: string; requestedLevel: string; createdAt: string }> = [],
   coChatRequests: Array<{ conversationId: string; athleteId: string; group: boolean; title: string; createdAt: string }> = [],
-  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }; createdAt: string }> = [],
+  agreements: Array<{ id: string; profileId: string; requestedByName: string; change: AgreementChange; createdAt: string }> = [],
   newCoaches: Array<{ athleteId: string; coachId: string; coachName: string; coachAvatarUrl: string | null; orgName: string; setting: 'ask' | 'pre_approved'; joinedAt: string }> = [],
   ridesNeeded: Array<{ athleteId: string; event: { id: string; title: string; starts_at: string }; state: { kind: string }; askTarget: { id: string; firstName: string } | null }> = [],
   liveRounds: Array<{ athleteId: string; roundId: string; title: string; startedAt: string; canWatch: boolean }> = []

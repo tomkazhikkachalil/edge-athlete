@@ -55,7 +55,7 @@ export async function GET(
       loosenNeedsBoth,
       guardianCount: guardians,
       agreement: agreements[0]
-        ? { id: agreements[0].id, requestedByName: agreements[0].requestedByName, mine: agreements[0].requestedBy === user.id, change: agreements[0].change, createdAt: agreements[0].createdAt }
+        ? { id: agreements[0].id, requestedByName: agreements[0].requestedByName, mine: agreements[0].requestedBy === user.id, aboutYou: agreements[0].change.removeGuardian === user.id, change: agreements[0].change, createdAt: agreements[0].createdAt }
         : null,
       recent: recent.map(r => ({ id: r.id, line: activityLine(r.kind, r.actorName, athleteName, r.detail), createdAt: r.createdAt })),
     }, { headers: NO_STORE });
@@ -95,6 +95,16 @@ export async function PATCH(
     if (body.loosenNeedsBoth !== undefined) {
       if (role !== 'guardian') return NextResponse.json({ error: 'Guardian access required' }, { status: 403 });
       if (typeof body.loosenNeedsBoth !== 'boolean') return NextResponse.json({ error: 'Invalid value' }, { status: 400 });
+      // Turning the switch OFF is itself a loosening (Dec 8 2026): with a
+      // second guardian it waits for them, or the switch protects nothing.
+      if (body.loosenNeedsBoth === false) {
+        const { waitsForOtherGuardian, requestAgreement } = await import('@/lib/family/managers-server');
+        if (await waitsForOtherGuardian(admin, profileId)) {
+          const agreement = await requestAgreement(admin, user.id, profileId, { switchOff: true }, []);
+          if (!agreement) return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500 });
+          return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id });
+        }
+      }
       const out = await setLoosenNeedsBoth(admin, user.id, profileId, body.loosenNeedsBoth);
       if (!out.ok) return NextResponse.json({ error: out.error }, { status: out.status }); // hardening-ok: crafted strings
       changed = true;

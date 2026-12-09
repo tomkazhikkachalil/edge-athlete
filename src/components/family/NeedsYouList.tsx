@@ -31,6 +31,8 @@ import {
   yesNoLabels,
 } from './queue-actions';
 import { BTN_BRAND_OUTLINE, BTN_GHOST, BTN_ICON, BTN_ICON_DANGER, BTN_PRIMARY, CARD, CARD_WARN, Lamp, RingAvatar, Segments } from './ui';
+import { agreementWords, type AgreementChange } from '@/lib/family/managers';
+import { useAuth } from '@/lib/auth';
 
 /** What the list needs to know about each athlete (from the roster). */
 export interface NeedsAthlete {
@@ -72,8 +74,9 @@ function inviteWhen(event: Extract<QueueItem, { kind: 'calendar_invite' }>['even
  * queue) but is honoured anyway.
  */
 /** "Posts to Heads up, Comments to Heads up", or the Quick set's name. */
-function agreementDetail(change: { rows?: Record<string, string>; preset?: string; unlock?: boolean }): string {
-  if (change.unlock) return 'The settings go back to how they were before the lock. Nothing changes until you agree.';
+function agreementDetail(change: AgreementChange, athlete: string, aboutViewer: boolean): string {
+  // Everything that is not a Controls change has its words in one place.
+  if (change.unlock || change.switchOff || change.removeGuardian || change.clubVerified || change.quietOff) return agreementWords(change, '', athlete, aboutViewer).detail;
   if (change.preset) return `Quick set: ${change.preset.charAt(0).toUpperCase()}${change.preset.slice(1)}. Nothing changes until you agree.`;
   const parts = Object.entries(change.rows ?? {})
     .filter(([row, level]) => isControlRow(row) && isControlLevel(level))
@@ -95,6 +98,8 @@ export default function NeedsYouList({
   onHandled: (key: string) => void;
   onError: (message: string) => void;
 }) {
+  // "…wants to remove YOU": the card reads differently for the one it is about.
+  const viewerId = useAuth().user?.id ?? null;
   // A set: two cards can be mid-action at once, and one finishing must not
   // re-enable the other.
   const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
@@ -251,7 +256,7 @@ export default function NeedsYouList({
               : item.kind === 'roster_invite'
               ? `${item.org.name} invited ${name} to its roster`
               : item.kind === 'control_agreement'
-              ? item.change.unlock ? `${item.requestedByName} wants to unlock ${name}'s account` : `${item.requestedByName} wants to give ${name} more freedom`
+              ? agreementWords(item.change, item.requestedByName, name, item.change.removeGuardian === viewerId).ask
               : item.kind === 'club_coach'
               ? `${item.coach.name} joined ${item.orgName} as staff`
               : item.kind === 'ride_needed'
@@ -273,7 +278,7 @@ export default function NeedsYouList({
               : item.kind === 'roster_invite'
               ? `You or ${name} can accept or decline.`
               : item.kind === 'control_agreement'
-              ? agreementDetail(item.change)
+              ? agreementDetail(item.change, name, item.change.removeGuardian === viewerId)
               : item.kind === 'ride_needed'
               ? `${new Date(item.event.starts_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Nobody is taking ${name} yet.`
               : item.kind === 'club_coach'

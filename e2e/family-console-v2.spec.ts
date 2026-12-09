@@ -961,6 +961,51 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
     res = await otherCtx.request.post(`/api/guardian/control-agreements/${waiting.agreementId}`, { data: { decision: 'agree' } });
     expect(res.status()).toBe(409);
 
+    // ── "Both must agree" has no way around it (Dec 8 2026). With the switch
+    // on, four more actions wait for the other guardian: nothing changes first.
+    const safetyUrl = `/api/guardian/athletes/${maya}/safety`;
+    const managersUrl = `/api/guardian/athletes/${maya}/managers`;
+    const agreeAs = async (c: typeof otherCtx, id: string, decision: 'agree' | 'not_yet') => c.request.post(`/api/guardian/control-agreements/${id}`, { data: { decision } });
+    // Turning the switch off.
+    res = await api.patch(managersUrl, { data: { loosenNeedsBoth: false } });
+    let asked = await res.json();
+    expect(asked).toMatchObject({ ok: true, waiting: true });
+    expect((await (await api.get(managersUrl)).json()).loosenNeedsBoth).toBe(true);
+    expect((await agreeAs(ctx, asked.agreementId, 'agree')).status()).toBe(403);
+    expect((await agreeAs(otherCtx, asked.agreementId, 'not_yet')).ok()).toBe(true);
+    expect((await (await api.get(managersUrl)).json()).loosenNeedsBoth).toBe(true);
+    // Pre-approving club coaches: waits, then lands when the other agrees.
+    res = await api.patch(safetyUrl, { data: { clubVerified: 'pre_approved' } });
+    asked = await res.json();
+    expect(asked).toMatchObject({ waiting: true, clubVerified: 'ask' });
+    expect((await agreeAs(otherCtx, asked.agreementId, 'agree')).ok()).toBe(true);
+    expect((await (await api.get(safetyUrl)).json()).clubVerified).toBe('pre_approved');
+    // Tightening back needs nobody.
+    res = await api.patch(safetyUrl, { data: { clubVerified: 'ask' } });
+    expect((await res.json()).waiting).toBeUndefined();
+    // Quiet hours: setting them needs nobody, turning them off waits.
+    res = await api.patch(safetyUrl, { data: { quiet: { start: '21:00', end: '07:00', tz: 'America/Toronto' } } });
+    expect((await res.json()).waiting).toBeUndefined();
+    res = await api.patch(safetyUrl, { data: { quiet: null } });
+    asked = await res.json();
+    expect(asked.waiting).toBe(true);
+    expect(asked.quiet).toMatchObject({ start: '21:00' });
+    expect((await agreeAs(otherCtx, asked.agreementId, 'agree')).ok()).toBe(true);
+    expect((await (await api.get(safetyUrl)).json()).quiet).toBeNull();
+    // Removing the other guardian: they are asked, in words about them.
+    const guardiansUrl = `/api/guardian/athletes/${maya}/guardians`;
+    const isGuardian = async (id: string) => ((await admin.from('profile_access').select('role').eq('profile_id', maya).eq('user_id', id).maybeSingle()).data?.role ?? null);
+    res = await api.delete(guardiansUrl, { data: { guardianUserId: other.id } });
+    asked = await res.json();
+    expect(asked).toMatchObject({ ok: true, waiting: true });
+    expect(await isGuardian(other.id)).toBe('guardian');
+    const removeCard = await otherCtx.newPage();
+    await removeCard.goto('/app/guardian');
+    await expect(removeCard.locator('[data-family-need="control_agreement"]')).toContainText('wants to remove you as Maya’s guardian'.replace('’', "'"));
+    await removeCard.close();
+    expect((await agreeAs(otherCtx, asked.agreementId, 'not_yet')).ok()).toBe(true);
+    expect(await isGuardian(other.id)).toBe('guardian');
+
     // ── Abilities off again: she is view only, and the queue is empty for her.
     res = await api.patch(`/api/guardian/athletes/${maya}/guardians`, { data: { userId: gran.id, abilities: [] } });
     expect(res.ok(), await res.text()).toBe(true);
@@ -1232,7 +1277,12 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     expect(await canView()).toBe(true);
 
     // ── Without the switch: the other guardian locks, a tap unlocks.
+    // Turning the switch off is itself a request: the other guardian agrees.
     res = await api.patch(`/api/guardian/athletes/${maya}/managers`, { data: { loosenNeedsBoth: false } });
+    expect(res.ok(), await res.text()).toBe(true);
+    const offAsk = await res.json();
+    expect(offAsk.waiting).toBe(true);
+    res = await otherCtx.request.post(`/api/guardian/control-agreements/${offAsk.agreementId}`, { data: { decision: 'agree' } });
     expect(res.ok(), await res.text()).toBe(true);
     res = await otherCtx.request.post(safety, { data: { action: 'lock' } });
     expect(res.ok(), await res.text()).toBe(true);

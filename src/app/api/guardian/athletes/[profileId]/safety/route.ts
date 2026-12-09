@@ -33,6 +33,16 @@ async function managed(profileId: string): Promise<boolean> {
 }
 const NOT_MANAGED = () => NextResponse.json({ error: 'Only a managed athlete has these settings.' }, { status: 409, headers: NO_STORE });
 
+/** With "both must agree" on and a second guardian: the request is sent and this is the answer. Otherwise null. */
+async function askOtherGuardian(profileId: string, actorId: string, change: { clubVerified?: 'pre_approved'; quietOff?: boolean }): Promise<NextResponse | null> {
+  const admin = getSupabaseAdmin();
+  const { waitsForOtherGuardian, requestAgreement } = await import('@/lib/family/managers-server');
+  if (!(await waitsForOtherGuardian(admin, profileId))) return null;
+  const agreement = await requestAgreement(admin, actorId, profileId, change, []);
+  if (!agreement) return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500, headers: NO_STORE });
+  return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id, ...(await payload(profileId, actorId)) }, { headers: NO_STORE });
+}
+
 async function payload(profileId: string, viewerId: string) {
   const admin = getSupabaseAdmin();
   const { readFamilySafety, readLock } = await import('@/lib/family/safety-server');
@@ -94,6 +104,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       result = await server.noteCoach(admin, user.id, profileId, body.coachNoted, body.clubVerified);
     } else if ('clubVerified' in body) {
       if (!isClubVerifiedSetting(body.clubVerified)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+      // Pre-approving is a loosening: it waits for the other guardian (Dec 8 2026).
+      if (body.clubVerified === 'pre_approved') {
+        const waiting = await askOtherGuardian(profileId, user.id, { clubVerified: 'pre_approved' });
+        if (waiting) return waiting;
+      }
       result = await server.setClubVerified(admin, user.id, profileId, body.clubVerified);
     } else if ('liveWatch' in body) {
       if (!isLiveWatch(body.liveWatch)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
@@ -106,6 +121,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       result = await server.setEmergencyInfo(admin, user.id, profileId, body.emergencyInfo);
     } else if ('quiet' in body) {
       if (body.quiet === null) {
+        // Turning quiet hours off is a loosening: it waits too.
+        const waiting = await askOtherGuardian(profileId, user.id, { quietOff: true });
+        if (waiting) return waiting;
         result = await server.setQuietHours(admin, user.id, profileId, null);
       } else {
         const q = (body.quiet ?? {}) as Record<string, unknown>;
