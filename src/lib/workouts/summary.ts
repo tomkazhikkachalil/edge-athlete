@@ -6,6 +6,7 @@
 import type { EntryExercise, EntrySet, SetMedia } from './entries';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { workSets } from './set-fields';
+import { muscleSets, type MuscleCount } from './muscles';
 
 const KG_TO_LBS = 2.20462;
 
@@ -38,6 +39,8 @@ export interface WorkoutSummary {
   pbCount?: number;
   /** 336: the exercises (by name, in order) that had one. */
   pbExercises?: string[];
+  /** 336 (Task E): hard sets per muscle, highest first — only when an exercise has muscle tags. */
+  muscles?: MuscleCount[];
 }
 
 /** A set with something in it (reps, weight, a time or a distance above 0). Rest is never data. */
@@ -146,6 +149,8 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
     i = j;
   }
 
+  const muscles = muscleSets(exercises);
+
   return {
     exerciseCount: exercises.length,
     totalSets,
@@ -159,6 +164,7 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
     groups,
     // Only when there is one: a summary without a best keeps the keys it always had.
     ...(pbCount > 0 ? { pbCount, pbExercises } : {}),
+    ...(muscles.length > 0 ? { muscles } : {}),
   };
 }
 
@@ -306,5 +312,7 @@ export function buildWorkoutStatsData(input: {
     ...(input.summary.pbCount && input.summary.pbCount > 0
       ? { pb_count: input.summary.pbCount, pb_exercises: input.summary.pbExercises ?? [] }
       : {}),
+    // 336 (Task E): hard sets per muscle — ONLY when there are any.
+    ...(input.summary.muscles && input.summary.muscles.length > 0 ? { muscles: input.summary.muscles.map(m => ({ group: m.group, sets: m.sets })) } : {}),
   };
 }

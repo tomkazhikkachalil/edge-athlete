@@ -22,6 +22,8 @@ import { isLiftExercise, rangeOfExercise } from '@/lib/workouts/live-rules';
 import { MAX_SUGGESTION_REPS, missedNote, OVER_12_NOTE, ratedNote, RIR_KEYS, rirLabel, targetLine } from '@/lib/workouts/rir';
 import { useWorkoutLive } from './WorkoutLiveContext';
 import { faBullseye } from '@/lib/icons/fa/bullseye';
+import { faChildReaching } from '@/lib/icons/fa/child-reaching';
+import MusclePicker from './ui/MusclePicker';
 import { useToast } from '../Toast';
 import { MediaEditor, warmEditorChunk } from '@/components/media-editor';
 import CaptureInputs from '@/components/media/CaptureInputs';
@@ -614,6 +616,7 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
   // (Oct 17 2026: an effect keyed on the draft re-selected the whole text after
   // every keystroke, so each letter replaced the last).
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [pickingMuscles, setPickingMuscles] = useState(false);
   const commitRename = () => {
     const next = (renaming ?? '').trim().slice(0, 80);
     setRenaming(null);
@@ -712,6 +715,8 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
             ...(grouped ? [{ key: 'ungroup-one', label: 'Remove from group', icon: faObjectUngroup, onSelect: grouped.onRemoveFromGroup, testId: 'exercise-menu-remove-from-group' }] : []),
             // Task D: the calibration test — a lift in a live workout, on its own (not in a superset), once per workout, never for a supervised profile.
             ...(rated && !grouped && liveCtx.startCalibration ? [{ key: 'calibrate', label: 'Calibrate', icon: faBullseye, onSelect: () => liveCtx.startCalibration?.(exercise.clientId), testId: 'exercise-menu-calibrate' }] : []),
+            // Task E1: the athlete's own muscles for this exercise (strength work only — a run is not sets for the legs).
+            ...(exercise.category !== 'cardio' && exercise.category !== 'mobility' ? [{ key: 'muscles', label: 'Set muscles', icon: faChildReaching, onSelect: () => setPickingMuscles(true), testId: 'exercise-menu-muscles' }] : []),
             { key: 'delete', label: 'Delete exercise', icon: faTrash, tone: 'danger', onSelect: onDelete, testId: 'exercise-menu-delete' },
           ]}
         />
@@ -721,6 +726,7 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
       {rated && (
         <p className="ea-mech-micro -mt-1.5 mb-2" data-exercise-target="">{targetLine(targetReps, range)}</p>
       )}
+      {pickingMuscles && <MusclePicker exercise={exercise} onChange={onChange} onClose={() => setPickingMuscles(false)} />}
       {calibration && (
         <div className="ea-gym-well ea-gym-ring-gold mb-2 rounded-[12px] p-3" role="status" data-calibration={calibration.stage}>
           <div className="flex items-start gap-2">
