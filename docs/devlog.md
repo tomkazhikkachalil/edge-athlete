@@ -1,5 +1,12 @@
 # Development Log
 
+## December 8, 2026 (21:46) — Family console, closing phase: public team pages (notes for the builder, the family side built)
+
+**What.** Tom: the website builder is being upgraded, so write down how the two connect and build the function. Spec section "Where the family console meets public sites" (seven points that connect today, three that were missing) and a pointer in `site-builder.md`. Built: `publicListingFor(admin, profileIds)` (`shown-masked` or `hidden`; hidden when the guardian set it or the account is locked), and the guardian's switch in the Safety panel, "On public team pages: Initials only / Not shown" (recorded in Recent, the athlete is told, showing again waits for the other guardian when "both must agree" is on).
+
+**Why.** A guardian had no say over a public roster and a lock did not reach public pages. **No public page reads the function yet**: the builder wires it in, and a unit test fails the day one does so the spec is updated with it.
+
+**Proof.** `npm run verify` exit 0 (7,500 tests). Staging, switch on, `mobile`: `e2e/family-public-listing.spec.ts` passes (switch on a phone, the card fits, the function's answers, Recent, the athlete's notice, lock and unlock). Not run: a switch-off run for this change (the route and panel are the redesign's), the two-guardian wait end to end (unit-tested words and rule only), webkit-mobile, android. Needs migration 333 on production before merge.
 ## December 8, 2026 (21:36) — Family console, closing phase: live limits per game, every sport
 
 **What.** Tom: "It can't be just golf. It's game specific." The two live settings are now one rule for every sport. A game the athlete starts is stamped by the database whatever its type (333). In a shared game (an event, a game someone else runs) the game stays as it is, and while it is live the athlete is left out for a viewer the setting does not allow: the event's field and groups, stat lines, a shared scorecard, Live Now. The athlete, their managers, the players in the same game and the people running it always see them. Live video follows the same setting. A hidden place stays off the card embedded in the feed and on a single post. An allowed fan or manager can open the athlete's own live game (was a 404). One reader (`liveLimitsFor`), one pure rule (`mayWatchLive`); all wording lost "round" and "course".

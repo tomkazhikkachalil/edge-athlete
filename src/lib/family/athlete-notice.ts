@@ -107,6 +107,10 @@ export function athleteNotice(kind: string, actor: string, detail: Record<string
       if (location) return { title: `The place of your live games: ${location}`, message: `Set by ${actor}. It applies to every sport, from your next game.`, actionUrl: SETTINGS };
       return { title: `${actor} changed your live game settings`, message: null, actionUrl: SETTINGS };
     }
+    case 'public_listing_changed':
+      return detail.setting === 'hidden'
+        ? { title: 'You are no longer shown on public team pages', message: `Set by ${actor}. Your team still sees you in the app.`, actionUrl: SETTINGS }
+        : { title: 'You are shown on public team pages again', message: `Set by ${actor}. First name and last initial only.`, actionUrl: SETTINGS };
     case 'emergency_changed':
       return detail.setting === 'during_events'
         ? { title: 'Coaches can see your emergency contact during events', message: `Set by ${actor}. Only the coach of that event, from an hour before to an hour after.`, actionUrl: SETTINGS }

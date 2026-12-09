@@ -320,6 +320,7 @@ async function applyAgreed(admin: Admin, agreement: AgreementRow): Promise<{ ok:
   if (change.switchOff) return setLoosenNeedsBoth(admin, requestedBy, profileId, false);
   if (change.clubVerified) return (await import('./safety-server')).setClubVerified(admin, requestedBy, profileId, change.clubVerified);
   if (change.quietOff) return (await import('./safety-server')).setQuietHours(admin, requestedBy, profileId, null);
+  if (change.publicListing) return (await import('./safety-server')).setPublicListing(admin, requestedBy, profileId, change.publicListing);
   if (change.removeGuardian) {
     const out = await removeManagerSeat(admin, requestedBy, profileId, change.removeGuardian);
     return { ok: out.ok };

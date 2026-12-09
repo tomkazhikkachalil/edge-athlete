@@ -17,6 +17,7 @@ import {
   type MembershipFacts,
   type QuietHours,
 } from './safety';
+import { publicListingOf, storedPublicListing, type PublicListing } from './public-listing';
 import { familyWatchAllows, hidesLocation, mayWatchLive, liveLocationOf, liveWatchOf, storedLocation, storedWatch, type LiveLocation, type LiveWatch } from './live';
 import { isEmergencySetting, type EmergencySetting } from './rides';
 import { guardianCount, readLoosenNeedsBoth, recordFamilyActivity, requestAgreement } from './managers-server';
@@ -138,20 +139,21 @@ export async function unlockAthlete(admin: Admin, actorId: string, profileId: st
 
 // ── Settings: club-verified adults, quiet hours ─────────────────────────────
 
-export interface FamilySafety { clubVerified: ClubVerifiedSetting; quiet: QuietHours | null; liveWatch: LiveWatch; liveLocation: LiveLocation; emergencyInfo: EmergencySetting }
+export interface FamilySafety { clubVerified: ClubVerifiedSetting; quiet: QuietHours | null; liveWatch: LiveWatch; liveLocation: LiveLocation; emergencyInfo: EmergencySetting; publicListing: PublicListing }
 
-const NO_SAFETY: FamilySafety = { clubVerified: 'ask', quiet: null, liveWatch: 'everyone', liveLocation: 'live', emergencyInfo: 'never' };
+const NO_SAFETY: FamilySafety = { clubVerified: 'ask', quiet: null, liveWatch: 'everyone', liveLocation: 'live', emergencyInfo: 'never', publicListing: 'masked' };
 
 /** NOT behind the switch: saved settings hold whatever build is serving. */
 export async function readFamilySafety(admin: Admin, profileId: string): Promise<FamilySafety> {
   try {
-    const { data } = await admin.from('athlete_family_settings').select('club_verified, quiet_start, quiet_end, quiet_tz, live_watch, live_location, emergency_info').eq('profile_id', profileId).maybeSingle();
+    const { data } = await admin.from('athlete_family_settings').select('club_verified, quiet_start, quiet_end, quiet_tz, live_watch, live_location, emergency_info, public_listing').eq('profile_id', profileId).maybeSingle();
     return {
       clubVerified: isClubVerifiedSetting(data?.club_verified) ? data.club_verified : 'ask',
       quiet: parseQuietHours(data),
       liveWatch: liveWatchOf(data?.live_watch),
       liveLocation: liveLocationOf(data?.live_location),
       emergencyInfo: isEmergencySetting(data?.emergency_info) ? data.emergency_info : 'never',
+      publicListing: publicListingOf(data?.public_listing),
     };
   } catch {
     return NO_SAFETY;
@@ -331,6 +333,14 @@ export async function setLiveLocation(admin: Admin, actorId: string, profileId: 
   const result = await saveSettings(admin, actorId, profileId, { live_location: storedLocation(location) });
   if (!result.ok) return result;
   await recordFamilyActivity(admin, profileId, actorId, 'live_changed', { location });
+  return { ok: true };
+}
+
+/** How the athlete appears on public team pages (333). Read by the website builder through publicListingFor. */
+export async function setPublicListing(admin: Admin, actorId: string, profileId: string, listing: PublicListing): Promise<SafetyWrite> {
+  const result = await saveSettings(admin, actorId, profileId, { public_listing: storedPublicListing(listing) });
+  if (!result.ok) return result;
+  await recordFamilyActivity(admin, profileId, actorId, 'public_listing_changed', { setting: listing });
   return { ok: true };
 }
 
