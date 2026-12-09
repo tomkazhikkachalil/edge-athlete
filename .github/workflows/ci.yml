@@ -119,6 +119,9 @@ jobs:
       # Connected apps (mig 247, on staging since Oct 1 2026): a surface flag —
       # on here so the smoke build renders Settings → Connected apps.
       NEXT_PUBLIC_FEATURE_CONNECTED_APPS: '1'
+      # Family console redesign: on in Production since Dec 5 2026, so the
+      # smoke build matches it (the family routes answer, family-refusals arms).
+      NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2: '1'
       # Media-proxy token secret — throwaway for CI (signed+verified in-run).
       MEDIA_PROXY_SECRET: ci-media-proxy-secret-placeholder
     steps:

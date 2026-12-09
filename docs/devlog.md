@@ -1,5 +1,17 @@
 # Development Log
 
+## December 8, 2026 (18:57) — Bullet-proof round, PR 4a: every family door refuses an outsider; CI builds as Production does
+
+**What.** `e2e/family-refusals.spec.ts`: one table of 31 family routes, each tried signed out, as a stranger, as the athlete and as a helper with no abilities. Each must answer 401, 403 or 404, and a snapshot of the athlete's rows (profile settings, lock, seats, Controls, share cards) must be identical afterwards. Tagged `@smoke`. The CI smoke job now builds with `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1`, matching Production (on since Dec 5), so the family routes answer in CI instead of 404ing.
+
+**Why.** The Dec 7 audit: most family routes had no refusal test, and CI never built the redesign.
+
+**What the first run showed.** No hole. Three reads the athlete is allowed on their own account (`safety`, `controls`, `recap`: settings about them, no notes), and `age-preset` validates its body before it authenticates (a 400 to anyone, nothing read). Recorded in the test, not changed.
+
+**Proof.** Staging, switch on, `desktop`: `family-refusals` passes (1.7 min); the whole `@smoke` set 17 of 17 (3.7 min). Typecheck 0, lint 0.
+
+**Not done.** From the PR 4 list: the untested spec rules, the real handover end to end, UI states, a 320 px project.
+
 ## December 8, 2026 (10:41) — Bullet-proof round, PR 3a: the child is told, plainly (migration 332)
 
 **What.** Tom's decision: a managed athlete gets a short, calm notice for each thing a guardian does, and a banner while locked or in quiet hours. Notices are written from the one place family actions are already recorded (`recordFamilyActivity`), so nothing can be recorded for the adults and left unsaid to the child; the words are one pure function (`src/lib/family/athlete-notice.ts`). A banner (`ManagedBanner`, `GET /api/profile/managed-state`) on the feed, profile and Messages. Sign-in says "Password or PIN" and gives one neutral sentence when refused. A managed athlete no longer meets the adult wizard, the get-started card, the made-up email, the Delete door or "Start a club". Migration 332 adds one notification type (`family_notice`).
