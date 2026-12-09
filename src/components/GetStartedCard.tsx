@@ -79,7 +79,9 @@ export default function GetStartedCard({ onLogRound }: { onLogRound: () => void 
   // its kind, this device's dismissal), so the FIRST paint includes the card —
   // resolving — instead of waiting for the API's ~2 s (Oct 22 2026, Tom:
   // "reserve its space"; the rule is shouldReserveGetStarted).
-  const reserved = !!user && !closed && shouldReserveGetStarted({ createdAt: createdAtIso, userType, browserDismissed: deviceClosed }, now);
+  // Never for a managed athlete (Dec 8 2026): the steps are an adult's
+  // ("complete your profile", "find people"), and a guardian set this account up.
+  const reserved = !!user && !closed && profile?.supervision_state !== 'supervised' && shouldReserveGetStarted({ createdAt: createdAtIso, userType, browserDismissed: deviceClosed }, now);
 
   useEffect(() => {
     if (!user || !reserved) return;

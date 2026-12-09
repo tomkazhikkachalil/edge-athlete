@@ -23,6 +23,7 @@ import { faLock } from '@/lib/icons/fa/lock';
 
 export default function AccountSettings() {
   const { profile } = useAuth();
+  const managedAthlete = profile?.supervision_state === 'supervised';
   // The shared editor (EditProfileHost) — opened over Settings, in place.
   const editProfile = useEditProfile();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -82,7 +83,11 @@ export default function AccountSettings() {
                 <label className="block text-xs font-semibold text-muted uppercase tracking-wider mb-2">
                   Email Address
                 </label>
-                <p className="text-base font-medium text-primary">{profile?.email || (
+                {/* A managed athlete signs in with a username: the address on
+                    the row is a made-up placeholder, never shown (Dec 8 2026). */}
+                <p className="text-base font-medium text-primary" data-account-email="">{managedAthlete ? (
+                  <span className="text-secondary">None. You sign in with your username.</span>
+                ) : profile?.email || (
                   <span className="text-faint italic">Not set</span>
                 )}</p>
               </div>
@@ -214,8 +219,14 @@ export default function AccountSettings() {
       {/* The account's own data as a file (Nov 2 2026) — next to Delete, before it. */}
       <ExportDataCard />
 
-      {/* Danger Zone Section */}
-      <div className="border-t border-border pt-8">
+      {/* Danger Zone Section. A managed athlete cannot delete the account
+          (the route refuses), so the door is not shown: one line instead. */}
+      {managedAthlete && (
+        <p className="border-t border-border pt-8 text-sm text-secondary" data-account-managed-note="">
+          A guardian manages this account with you. Ask them if you want it closed.
+        </p>
+      )}
+      <div className={managedAthlete ? 'hidden' : 'border-t border-border pt-8'}>
         <div className="bg-red-50 dark:bg-red-950/40 border-2 border-red-200 dark:border-red-800 rounded-lg p-6">
           <div className="flex items-start gap-4">
             <div className="flex-shrink-0">

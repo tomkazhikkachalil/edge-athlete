@@ -7,6 +7,7 @@ import BrandBar from '@/components/BrandBar';
 import { supabase } from '@/lib/supabase';
 import FaIcon from '@/components/FaIcon';
 import { faSpinner } from '@/lib/icons/fa/spinner';
+import { passwordProblem, PASSWORD_RULE } from '@/lib/auth/password-rule';
 
 // Landing page for the Supabase password-recovery email link. The PKCE
 // browser client exchanges the ?code= in the URL for a session automatically;
@@ -61,8 +62,9 @@ export default function ResetPasswordPage() {
     if (submitting) return;
     setError(null);
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (password !== confirm) {
@@ -146,11 +148,13 @@ export default function ResetPasswordPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full px-3 py-3 sm:py-2 border border-border-strong rounded-md focus:outline-none focus:ring-2 focus:ring-violet-500 text-base text-primary"
-                    placeholder="At least 6 characters"
+                    placeholder="New password"
                     autoComplete="new-password"
-                    minLength={6}
+                    aria-describedby="password-rule"
+                    minLength={8}
                     required
                   />
+                  <p id="password-rule" className="mt-1 text-xs text-muted" data-password-rule="">{PASSWORD_RULE}</p>
                 </div>
                 <div>
                   <label htmlFor="confirm-password" className="block text-sm font-medium text-secondary mb-2">
@@ -164,7 +168,7 @@ export default function ResetPasswordPage() {
                     className="w-full px-3 py-3 sm:py-2 border border-border-strong rounded-md focus:outline-none focus:ring-2 focus:ring-violet-500 text-base text-primary"
                     placeholder="Repeat your new password"
                     autoComplete="new-password"
-                    minLength={6}
+                    minLength={8}
                     required
                   />
                 </div>

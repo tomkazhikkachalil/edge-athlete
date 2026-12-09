@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import SectionInfo from '@/components/SectionInfo';
 import { useAuth } from '@/lib/auth';
+import { passwordProblem, PASSWORD_RULE } from '@/lib/auth/password-rule';
 import { useToast } from '@/components/Toast';
 import { supabase } from '@/lib/supabase';
 import FaIcon from '@/components/FaIcon';
@@ -28,8 +29,11 @@ export default function SecuritySettings() {
     e.preventDefault();
     if (submitting || !user?.email) return;
 
-    if (newPassword.length < 6) {
-      showError('Weak password', 'New password must be at least 6 characters.');
+    // A managed athlete's login is a short password or a PIN (the server
+    // stores it its own way); everyone else meets the full rule.
+    const problem = supervised ? (newPassword.length < 6 && !/^\d{4,6}$/.test(newPassword) ? 'Use at least 6 characters, or a 4 to 6 digit PIN.' : null) : passwordProblem(newPassword);
+    if (problem) {
+      showError('Weak password', problem);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -123,9 +127,13 @@ export default function SecuritySettings() {
             onChange={e => setNewPassword(e.target.value)}
             className={inputClass}
             autoComplete="new-password"
-            minLength={6}
+            aria-describedby="password-rule"
+            minLength={supervised ? 4 : 8}
             required
           />
+          <p id="password-rule" className="mt-1 text-xs text-muted" data-password-rule="">
+            {supervised ? 'At least 6 characters, or a 4 to 6 digit PIN.' : PASSWORD_RULE}
+          </p>
         </div>
         <div>
           <label htmlFor="confirm-new-password" className="block text-sm font-medium text-secondary mb-1">
@@ -138,7 +146,7 @@ export default function SecuritySettings() {
             onChange={e => setConfirmPassword(e.target.value)}
             className={inputClass}
             autoComplete="new-password"
-            minLength={6}
+            minLength={supervised ? 4 : 8}
             required
           />
         </div>

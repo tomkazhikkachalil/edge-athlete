@@ -764,6 +764,21 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
           )}
         </div>
 
+        {/* A managed athlete's lever, in plain sight (SPEC screen 12, Dec 8
+            2026): the same confirm the menu row opens. */}
+        {viewerSupervised && (
+          <button
+            type="button"
+            onClick={() => setShowEscalateConfirm(true)}
+            aria-label="Show this to my guardian"
+            title="Show this to my guardian"
+            data-show-guardian=""
+            className="ea-icon-btn flex shrink-0 min-w-[44px] min-h-[44px] -my-2 items-center justify-center text-brand-fg"
+          >
+            <FaIcon icon={faShieldHalved} />
+          </button>
+        )}
+
         {/* Minimize to dock — desktop-only (the dock is lg+) */}
         {(
           <button

@@ -509,6 +509,10 @@ test('Family console v2, co-posting: Post with the athlete, the athlete OKs or d
     await kid.locator('[data-post-detail] [data-copost-request]').locator('[data-copost-decline]').click();
     await expect(kid.locator('[data-post-detail] [data-copost-declined]')).toBeVisible();
     expect((await statusOf(no))?.status).toBe('rejected');
+    // After a reload it is still HER no, never "Not approved by a guardian".
+    await kid.goto(`/feed?post=${(await statusOf(no))!.id}`);
+    await expect(kid.locator('[data-post-rejected="by-athlete"]').first()).toContainText('You said not this one');
+    await expect(kid.locator('[data-post-rejected="by-guardian"]')).toHaveCount(0);
     const { data: toldNo } = await admin.from('notifications').select('title').eq('user_id', parent.id).eq('type', 'copost_result').order('created_at', { ascending: false }).limit(1);
     expect(toldNo?.[0]?.title).toBe('Maya said not this one');
 
@@ -885,6 +889,9 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
 
     // ── Now she reviews: the queue shows her the post, she is told about the next one, she approves.
     expect(await queueKinds(granCtx)).toEqual(['approve_post']);
+    // The review screen loads the post for her too (it was empty for a helper).
+    const granPending = ((await (await granCtx.request.get('/api/guardian/pending-posts')).json()).posts as Array<{ id: string }>).map(p => p.id);
+    expect(granPending).toContain(first.id);
     await postAsMaya(`Helper test two ${n}`);
     expect(await bells(gran.id, 'post_pending_approval')).toBe(1);
     res = await granCtx.request.patch('/api/posts', { data: { postId: first.id, action: 'approve' } });
@@ -1152,6 +1159,11 @@ test('Family console v2, safety: quiet hours hold messages, pre-approved club co
     await page.waitForTimeout(800);
     await expect(lock).toHaveAttribute('data-family-lock', 'locked');
     expect((await admin.from('athlete_locks').select('profile_id').eq('profile_id', maya)).data).toHaveLength(1);
+    // Maya is told, plainly: the lock, and the quiet hours set earlier. Never a reason.
+    const told = async () => ((await admin.from('notifications').select('title, message').eq('user_id', maya).eq('type', 'family_notice').order('created_at')).data ?? []).map(r => r.title as string);
+    expect(await told()).toEqual(expect.arrayContaining(['Jordan locked your account', 'Jordan changed your Controls']));
+    expect((await told()).some(t => t.startsWith('Quiet hours are '))).toBe(true);
+    expect((await (await child.get('/api/profile/managed-state')).json()).locked).toEqual({ byFirstName: 'Jordan' });
     await noOverflow(page, 'locked');
     await shot(page, '14-locked');
     expect(await profileNow()).toEqual({ visibility: 'private', messaging_permission: 'nobody' });
@@ -1458,6 +1470,11 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     await page.goto(`/app/guardian/athlete/${maya}?tab=schedule`);
     const line = page.locator(`[data-ride-event="${eventId}"]`);
     await expect(line.locator('[data-family-ride-line]')).toHaveText('Alex is taking Maya');
+    // Maya sees who is taking her (only the taker's first name), and was told.
+    expect((await (await child.get(`/api/profile/rides?eventIds=${eventId}`)).json()).rides).toEqual({ [eventId]: 'Alex' });
+    expect((await (await ctx.request.get(`/api/profile/rides?eventIds=${eventId}`)).json()).rides).toEqual({});
+    const { data: rideNotices } = await admin.from('notifications').select('title').eq('user_id', maya).eq('type', 'family_notice');
+    expect((rideNotices ?? []).some(r => (r.title as string).startsWith('Alex is taking you'))).toBe(true);
     await line.getByRole('button', { name: 'I will' }).click();
     await expect(line.locator('[data-family-ride-line]')).toHaveText('You are taking Maya');
     await noOverflow(page, 'schedule with rides');

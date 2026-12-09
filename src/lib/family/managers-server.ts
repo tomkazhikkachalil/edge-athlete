@@ -36,6 +36,26 @@ export async function canManage(admin: Admin, userId: string, profileId: string,
   return managerCan(row, ability, !!row?.athleteSupervised);
 }
 
+/**
+ * The athletes whose held posts and comments this person may review: every
+ * athlete they are a guardian of, and every MANAGED athlete they hold a
+ * helper seat on with Approvals (Dec 8 2026: the review screen was empty for
+ * a helper, whose card in Needs you led to it).
+ */
+export async function reviewableAthleteIds(admin: Admin, userId: string): Promise<string[]> {
+  const { data, error } = await admin
+    .from('profile_access')
+    .select('profile_id, role, can_approvals')
+    .eq('user_id', userId)
+    .in('role', ['guardian', 'viewer']);
+  if (error) throw error;
+  const guardianOf = (data ?? []).filter(r => r.role === 'guardian').map(r => r.profile_id as string);
+  const helperOf = (data ?? []).filter(r => r.role === 'viewer' && r.can_approvals === true).map(r => r.profile_id as string);
+  if (helperOf.length === 0) return guardianOf;
+  const { data: managed } = await admin.from('profiles').select('id').in('id', helperOf).eq('supervision_state', 'supervised');
+  return [...new Set([...guardianOf, ...(managed ?? []).map(p => p.id as string)])];
+}
+
 /** The shared record. Best-effort: a failed write never fails the action it
  *  describes. Never put message or post content in `detail`. */
 export async function recordFamilyActivity(
@@ -50,6 +70,40 @@ export async function recordFamilyActivity(
     if (error) console.error('[managers] activity insert failed:', error);
   } catch (e) {
     console.error('[managers] activity insert failed:', e);
+  }
+  await tellAthlete(admin, profileId, actorId, kind, detail);
+}
+
+/**
+ * The athlete is told, plainly (Tom, Dec 8 2026): written from the same
+ * record as Recent, so no action is recorded for the adults and left unsaid
+ * to the child. The words are athlete-notice.ts. Best-effort; never for the
+ * athlete's own action, and only while they are managed.
+ */
+async function tellAthlete(admin: Admin, profileId: string, actorId: string | null, kind: ActivityKind, detail: Record<string, unknown>): Promise<void> {
+  try {
+    if (!actorId || actorId === profileId) return;
+    const { athleteNotice } = await import('./athlete-notice');
+    // Asked before any read: most kinds have no notice.
+    if (!athleteNotice(kind, 'x', detail)) return;
+    const [{ data: athlete }, actor] = await Promise.all([
+      admin.from('profiles').select('supervision_state').eq('id', profileId).maybeSingle(),
+      nameOf(admin, actorId),
+    ]);
+    if (athlete?.supervision_state !== 'supervised') return;
+    const notice = athleteNotice(kind, actor, detail);
+    if (!notice) return;
+    const { notifyUser } = await import('../guardian-notify');
+    await notifyUser(admin, profileId, {
+      type: 'family_notice',
+      title: notice.title,
+      message: notice.message,
+      actionUrl: notice.actionUrl,
+      actorId,
+      metadata: { kind },
+    });
+  } catch (e) {
+    console.error('[managers] athlete notice failed:', e);
   }
 }
 

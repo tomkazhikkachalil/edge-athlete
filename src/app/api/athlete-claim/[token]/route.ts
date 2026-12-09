@@ -10,6 +10,7 @@ import {
 } from '@/lib/athlete-claim';
 import { makeSyntheticEmail } from '@/lib/config/minors-config';
 import { reportRouteError } from '@/lib/observability/report';
+import { passwordProblem } from '@/lib/auth/password-rule';
 
 // ── /api/athlete-claim/[token] — stub-athlete handover (phase 1 R3) ─────────
 // GET = unauthenticated peek (uniform {valid:false} 404s; never the email).
@@ -85,12 +86,8 @@ export async function POST(
       if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 255) {
         return NextResponse.json({ error: 'A valid email is required' }, { status: 400 });
       }
-      if (password.length < 6) {
-        return NextResponse.json(
-          { error: 'Password must be at least 6 characters' },
-          { status: 400 }
-        );
-      }
+      const problem = passwordProblem(password);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
       const redeemed = await redeemAthleteClaimInvite(admin, token, null);
       if (!redeemed) {

@@ -18,14 +18,9 @@ export async function GET(request: NextRequest) {
     }
     const admin = getSupabaseAdmin();
 
-    const { data: accessRows, error: accessError } = await admin
-      .from('profile_access')
-      .select('profile_id')
-      .eq('user_id', user.id)
-      .eq('role', 'guardian');
-    if (accessError) throw accessError;
-
-    const managedIds = (accessRows ?? []).map(r => r.profile_id);
+    // Guardians, and helpers with Approvals (327).
+    const { reviewableAthleteIds } = await import('@/lib/family/managers-server');
+    const managedIds = await reviewableAthleteIds(admin, user.id);
     if (managedIds.length === 0) {
       return NextResponse.json({ comments: [] });
     }

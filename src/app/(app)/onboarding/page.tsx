@@ -72,8 +72,9 @@ export default function OnboardingPage() {
   // NOT while finishing — markOnboarded's refresh would otherwise let this
   // effect override finish()'s chosen destination with /athlete.
   useEffect(() => {
-    if (profile?.onboarded_at && !finishing) router.push('/athlete');
-  }, [profile?.onboarded_at, finishing, router]);
+    // A managed athlete is never walked through the adult wizard (Dec 8 2026).
+    if ((profile?.onboarded_at || profile?.supervision_state === 'supervised') && !finishing) router.push('/athlete');
+  }, [profile?.onboarded_at, profile?.supervision_state, finishing, router]);
 
   // Guardian rescue (097 funnel fix): anyone who lands here while already
   // managing athletes is a parent/guardian, not an athlete — parents who

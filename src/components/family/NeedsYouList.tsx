@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { isOptimizableImageSrc } from '@/lib/media/image-src';
 import ConfirmModal from '@/components/ConfirmModal';
-import { AGING_BADGE_MS, type QueueItem } from '@/lib/guardian-queue';
+import { AGING_BADGE_MS, needKey, type QueueItem } from '@/lib/guardian-queue';
 import { signalCopy } from '@/lib/risk-signals';
 import { isSetupGap } from '@/lib/family/needs-count';
 import { setupProgress } from '@/lib/family/athlete-ring';
@@ -91,10 +91,13 @@ export default function NeedsYouList({
   items: QueueItem[];
   athletes: NeedsAthlete[];
   nowMs: number;
-  onHandled: (id: string) => void;
+  /** Called with the card's `needKey`. */
+  onHandled: (key: string) => void;
   onError: (message: string) => void;
 }) {
-  const [acting, setActing] = useState('');
+  // A set: two cards can be mid-action at once, and one finishing must not
+  // re-enable the other.
+  const [acting, setActing] = useState<ReadonlySet<string>>(new Set());
   const [sendBack, setSendBack] = useState<Extract<QueueItem, { kind: 'approve_post' }> | null>(null);
   const [rejecting, setRejecting] = useState<Extract<QueueItem, { kind: 'approve_post' }> | null>(null);
   const [ageApply, setAgeApply] = useState<Extract<QueueItem, { kind: 'age_preset_prompt' }> | null>(null);
@@ -104,18 +107,24 @@ export default function NeedsYouList({
   const first = (item: QueueItem) => byId.get(item.athlete.id)?.firstName || item.athlete.name;
 
   const router = useRouter();
-  const run = async (id: string, work: () => Promise<void>) => {
-    setActing(id);
+  const run = async (item: QueueItem, work: () => Promise<void>) => {
+    const key = needKey(item);
+    if (acting.has(key)) return false;
+    setActing(prev => new Set(prev).add(key));
     onError('');
     try {
       await work();
-      onHandled(id);
+      onHandled(key);
       return true;
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
       return false;
     } finally {
-      setActing('');
+      setActing(prev => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
@@ -124,7 +133,8 @@ export default function NeedsYouList({
   return (
     <div className="flex flex-col gap-3" data-family-needs-list="">
       {items.map(item => {
-        const busy = acting === item.id;
+        const busy = acting.has(needKey(item));
+        const cardKey = needKey(item);
         const name = first(item);
         const late =
           'createdAt' in item && item.kind !== 'waiting_on_child' && item.kind !== 'copost_waiting' && nowMs - Date.parse(item.createdAt) >= AGING_BADGE_MS;
@@ -133,7 +143,7 @@ export default function NeedsYouList({
           const isPublic = byId.get(item.athlete.id)?.visibility === 'public';
           const reviewHref = `/app/guardian/review?athlete=${item.athlete.id}&item=${item.id}`;
           return (
-            <div key={item.id} className={`${CARD} flex flex-col gap-3 p-3.5`} data-family-need="approve_post">
+            <div key={cardKey} className={`${CARD} flex flex-col gap-3 p-3.5`} data-family-need="approve_post">
               <div className="flex items-center gap-2.5">
                 <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
                 <div className="min-w-0 flex-1">
@@ -197,7 +207,7 @@ export default function NeedsYouList({
                 <button
                   type="button"
                   disabled={busy || item.consentBlocked}
-                  onClick={() => run(item.id, () => decidePost(item.id, 'approve'))}
+                  onClick={() => run(item, () => decidePost(item.id, 'approve'))}
                   className={`${BTN_PRIMARY} flex-1`}
                 >
                   <FaIcon icon={faCheck} className="text-xs" />
@@ -211,7 +221,7 @@ export default function NeedsYouList({
         if (item.kind === 'release_comment') {
           return (
             <Link
-              key={item.id}
+              key={cardKey}
               href={`/app/guardian/review?athlete=${item.athlete.id}&item=${item.id}`}
               className={`${CARD} flex items-center gap-3 px-3.5 py-3`}
               data-family-need="release_comment"
@@ -277,7 +287,7 @@ export default function NeedsYouList({
               : 'Photos stay private to the team until you allow it. You can change this anytime.';
           const iconOnly = item.kind === 'follow_request';
           return (
-            <div key={item.id} className={`${CARD} flex flex-wrap items-center gap-3 px-3.5 py-3`} data-family-need={item.kind}>
+            <div key={cardKey} className={`${CARD} flex flex-wrap items-center gap-3 px-3.5 py-3`} data-family-need={item.kind}>
               <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-semibold text-primary">{title}</p>
@@ -289,17 +299,17 @@ export default function NeedsYouList({
               <div className="flex shrink-0 items-center gap-2">
                 {iconOnly ? (
                   <>
-                    <button type="button" aria-label={no} title={no} disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, false))} className={BTN_ICON}>
+                    <button type="button" aria-label={no} title={no} disabled={busy} onClick={() => run(item, () => decideYesNo(item, false))} className={BTN_ICON}>
                       <FaIcon icon={faXmark} />
                     </button>
-                    <button type="button" aria-label={yes} title={yes} disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, true))} className={`${BTN_PRIMARY} !w-11 !px-0`}>
+                    <button type="button" aria-label={yes} title={yes} disabled={busy} onClick={() => run(item, () => decideYesNo(item, true))} className={`${BTN_PRIMARY} !w-11 !px-0`}>
                       <FaIcon icon={faCheck} />
                     </button>
                   </>
                 ) : (
                   <>
                     {no && (
-                      <button type="button" disabled={busy} onClick={() => run(item.id, () => decideYesNo(item, false))} className={BTN_GHOST}>
+                      <button type="button" disabled={busy} onClick={() => run(item, () => decideYesNo(item, false))} className={BTN_GHOST}>
                         {no}
                       </button>
                     )}
@@ -307,7 +317,7 @@ export default function NeedsYouList({
                       type="button"
                       disabled={busy}
                       onClick={async () => {
-                        const done = await run(item.id, () => decideYesNo(item, true));
+                        const done = await run(item, () => decideYesNo(item, true));
                         // Co-chat: joining takes you into the chat.
                         if (done && item.kind === 'cochat_request') router.push(`/messages/${item.id}`);
                       }}
@@ -329,7 +339,7 @@ export default function NeedsYouList({
           const progress = setupProgress(a?.consentState ?? 'none', a?.hasLogin ?? false, item.athlete.id);
           const rejected = item.kind === 'consent_gap' && item.consentState === 'rejected';
           return (
-            <Link key={item.id} href={progress.next ? `${progress.next.href}${SETUP_QUERY}` : item.href} className={`${CARD_WARN} flex items-center gap-3 px-3.5 py-3`} data-family-need="setup">
+            <Link key={cardKey} href={progress.next ? `${progress.next.href}${SETUP_QUERY}` : item.href} className={`${CARD_WARN} flex items-center gap-3 px-3.5 py-3`} data-family-need="setup">
               <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
               <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="truncate text-sm font-semibold text-primary">
@@ -347,7 +357,7 @@ export default function NeedsYouList({
 
         if (item.kind === 'transfer_step') {
           return (
-            <Link key={item.id} href={item.href} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="transfer_step">
+            <Link key={cardKey} href={item.href} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="transfer_step">
               <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold text-primary">
@@ -362,7 +372,7 @@ export default function NeedsYouList({
 
         if (item.kind === 'age_preset_prompt') {
           return (
-            <div key={item.id} className={`${CARD} flex flex-wrap items-center gap-3 px-3.5 py-3`} data-family-need="age_preset_prompt">
+            <div key={cardKey} className={`${CARD} flex flex-wrap items-center gap-3 px-3.5 py-3`} data-family-need="age_preset_prompt">
               <RingAvatar src={item.athlete.avatarUrl} name={item.athlete.name} size={32} ring="none" />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-semibold text-primary">{name} is old enough for your older-athlete settings</p>
@@ -371,7 +381,7 @@ export default function NeedsYouList({
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <button type="button" disabled={busy} onClick={() => run(item.id, () => decideAgePreset(item, 'keep'))} className={BTN_GHOST}>
+                <button type="button" disabled={busy} onClick={() => run(item, () => decideAgePreset(item, 'keep'))} className={BTN_GHOST}>
                   Keep current
                 </button>
                 <button type="button" disabled={busy} onClick={() => setAgeApply(item)} className={BTN_PRIMARY}>
@@ -394,15 +404,15 @@ export default function NeedsYouList({
             </>
           );
           return item.canWatch ? (
-            <Link key={item.id} href={`/live/${item.id}`} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</Link>
+            <Link key={cardKey} href={`/live/${item.id}`} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</Link>
           ) : (
-            <div key={item.id} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</div>
+            <div key={cardKey} className={`${CARD} flex items-center gap-3 px-3.5 py-3`} data-family-need="athlete_live">{body}</div>
           );
         }
         if (item.kind === 'risk_signal') {
           const copy = signalCopy(item.signalKind, item.athlete.name);
           return (
-            <div key={item.id} className={`${CARD} flex flex-wrap items-center gap-3 !border-danger-border px-3.5 py-3`} data-family-need="risk_signal">
+            <div key={cardKey} className={`${CARD} flex flex-wrap items-center gap-3 !border-danger-border px-3.5 py-3`} data-family-need="risk_signal">
               <Lamp tone="danger" />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="text-sm font-semibold text-primary">{copy.title}</p>
@@ -416,7 +426,7 @@ export default function NeedsYouList({
                 <Link href={`/app/guardian/athlete/${item.athlete.id}?tab=controls`} className={`${BTN_GHOST} !border-danger-border !text-danger-fg`} data-family-signal-lock="">
                   Lock now
                 </Link>
-                <button type="button" disabled={busy} onClick={() => run(item.id, () => acknowledgeSignal(item))} className={BTN_GHOST}>
+                <button type="button" disabled={busy} onClick={() => run(item, () => acknowledgeSignal(item))} className={BTN_GHOST}>
                   Got it
                 </button>
               </div>
@@ -428,7 +438,7 @@ export default function NeedsYouList({
         // guardian can take it back.
         if (item.kind === 'copost_waiting') {
           return (
-            <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="copost_waiting">
+            <div key={cardKey} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="copost_waiting">
               <Lamp tone="warn" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-secondary">Waiting on {name}&rsquo;s OK</p>
@@ -443,7 +453,7 @@ export default function NeedsYouList({
 
         // waiting_on_child: the athlete's move. Shown so nothing vanishes.
         return (
-          <div key={item.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="waiting_on_child">
+          <div key={cardKey} className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-3.5 py-3" data-family-need="waiting_on_child">
             <Lamp tone="off" />
             <p className="text-sm text-tertiary">
               Sent back to {name}. Waiting on their edit
@@ -456,10 +466,10 @@ export default function NeedsYouList({
         <SendBackSheet
           key={sendBack.id}
           athleteName={first(sendBack)}
-          busy={acting === sendBack.id}
+          busy={acting.has(needKey(sendBack))}
           onCancel={() => setSendBack(null)}
           onSend={async note => {
-            const ok = await run(sendBack.id, () => decidePost(sendBack.id, 'request_changes', note));
+            const ok = await run(sendBack, () => decidePost(sendBack.id, 'request_changes', note));
             if (ok) setSendBack(null);
           }}
         />
@@ -473,7 +483,7 @@ export default function NeedsYouList({
         onConfirm={() => {
           const target = rejecting;
           setRejecting(null);
-          if (target) void run(target.id, () => decidePost(target.id, 'reject'));
+          if (target) void run(target, () => decidePost(target.id, 'reject'));
         }}
         onCancel={() => setRejecting(null)}
       />
@@ -486,7 +496,7 @@ export default function NeedsYouList({
         onConfirm={() => {
           const target = cancelling;
           setCancelling(null);
-          if (target) void run(target.id, () => cancelCoPost(target.id));
+          if (target) void run(target, () => cancelCoPost(target.id));
         }}
         onCancel={() => setCancelling(null)}
       />
@@ -502,7 +512,7 @@ export default function NeedsYouList({
         onConfirm={() => {
           const target = ageApply;
           setAgeApply(null);
-          if (target) void run(target.id, () => decideAgePreset(target, 'apply'));
+          if (target) void run(target, () => decideAgePreset(target, 'apply'));
         }}
         onCancel={() => setAgeApply(null)}
       />

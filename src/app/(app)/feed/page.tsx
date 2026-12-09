@@ -43,6 +43,8 @@ import { faTrophy } from '@/lib/icons/fa/trophy';
 import { faUserGroup } from '@/lib/icons/fa/user-group';
 import { faUsers } from '@/lib/icons/fa/users';
 import { sportIcon } from '@/lib/sports/sport-icons';
+import ManagedBanner from '@/components/family/ManagedBanner';
+import ManagedWithStrip from '@/components/family/ManagedWithStrip';
 
 /** A stable no-op for PostCard's unused onComment (the card is memo'd). */
 const noop = () => {};
@@ -588,6 +590,12 @@ export default function FeedPage() {
             {/* Feed scope lenses: All (global), Following (accepted follows
                 ∪ self — private posts included where the follow grants them),
                 My orgs (public posts from org peers) */}
+            {/* A managed athlete (Dec 8 2026): locked or in quiet hours is
+                said here, and who manages the account with them (screen 12).
+                Both render nothing for anyone else. Kept ABOVE the card
+                below, which needs its next sibling. */}
+            <ManagedBanner className="mb-4" />
+            <ManagedWithStrip className="mb-4" />
             {/* First-run checklist for new accounts — the day-one golfer's
                 guidance (self-hiding: age gate, dismissal, all-steps-done). */}
             <GetStartedCard onLogRound={() => openComposer(profileDefaultSport)} />

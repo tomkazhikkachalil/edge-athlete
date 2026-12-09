@@ -5,12 +5,12 @@
 // caller's own alerts, and the shared record. Inviting and removing people
 // stays in "Guardians and family" below it (the same requests as before).
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import {
   ABILITY_LABEL, ABILITY_LINE, ALERT_CHOICES, ALERT_LABEL, MANAGER_ABILITIES, roleWord, type AlertChoice, type ManagerAbility,
 } from '@/lib/family/managers';
-import { BTN_GHOST, BTN_PRIMARY, CARD, CARD_WARN, Eyebrow, RingAvatar } from './ui';
+import { BTN_GHOST, BTN_PRIMARY, CARD, CARD_WARN, Eyebrow, LoadFailed, loadFailed, RingAvatar } from './ui';
 
 export interface ManagerPerson {
   user_id: string;
@@ -29,7 +29,7 @@ interface ManagersData {
   alerts: AlertChoice;
   loosenNeedsBoth: boolean;
   guardianCount: number;
-  agreement: { id: string; requestedByName: string; mine: boolean; change: { rows?: Record<string, string>; preset?: string } } | null;
+  agreement: { id: string; requestedByName: string; mine: boolean; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean } } | null;
   recent: Array<{ id: string; line: string; createdAt: string }>;
 }
 
@@ -103,12 +103,15 @@ export default function ManagersPanel({
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/guardian/athletes/${athleteId}/managers`);
+      const res = await fetch(`/api/guardian/athletes/${athleteId}/managers`, { cache: 'no-store' });
       if (res.ok) setData(await res.json());
+      // 403 / 404 is an answer: the section stays hidden.
+      setFailed(!res.ok && loadFailed(res.status));
     } catch {
-      // The section simply stays hidden; the people list below still works.
+      setFailed(true);
     }
   }, [athleteId]);
   useEffect(() => {
@@ -116,8 +119,11 @@ export default function ManagersPanel({
     void load();
   }, [load]);
 
+  // A ref beside the state: two taps in one frame both read `busy` as false.
+  const sending = useRef(false);
   const send = async (url: string, method: string, body: unknown, fail: string): Promise<boolean> => {
-    if (busy) return false;
+    if (sending.current) return false;
+    sending.current = true;
     setBusy(true);
     try {
       const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -127,6 +133,7 @@ export default function ManagersPanel({
       showError('Not saved', e instanceof Error ? e.message : fail);
       return false;
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -144,7 +151,7 @@ export default function ManagersPanel({
     if (!data?.agreement) return;
     if (await send(`/api/guardian/control-agreements/${data.agreement.id}`, 'POST', { decision: agree ? 'agree' : 'not_yet' }, 'Could not record the decision')) {
       if (agree) {
-        showNotice('Agreed', `${firstName}'s Controls are updated.`);
+        showNotice('Agreed', data.agreement.change.unlock ? `${firstName}'s account is unlocked.` : `${firstName}'s Controls are updated.`);
         onControlsChanged?.();
       }
       load();
@@ -152,16 +159,17 @@ export default function ManagersPanel({
   };
 
   const setSwitch = async (on: boolean) => {
-    if (!data) return;
-    setData({ ...data, loosenNeedsBoth: on });
+    // Nothing is shown as changed for a tap that was never sent.
+    if (!data || sending.current) return;
+    setData(d => (d ? { ...d, loosenNeedsBoth: on } : d));
     if (!(await send(`/api/guardian/athletes/${athleteId}/managers`, 'PATCH', { loosenNeedsBoth: on }, 'Could not save the change'))) {
-      setData({ ...data, loosenNeedsBoth: !on });
+      setData(d => (d ? { ...d, loosenNeedsBoth: !on } : d));
     } else {
       load();
     }
   };
 
-  if (!data) return null;
+  if (!data) return failed ? <LoadFailed what="Managers and Recent" onRetry={() => void load()} className="mb-3" /> : null;
   const editable = data.isGuardian;
   // 6c: the whole record as a spreadsheet file. Guardians only (the route).
   const exportRecord = async () => {
@@ -191,11 +199,15 @@ export default function ManagersPanel({
       {data.agreement && (
         <div className={`${CARD_WARN} px-4 py-3`} data-family-agreement={data.agreement.mine ? 'mine' : 'theirs'}>
           {data.agreement.mine ? (
-            <p className="text-sm text-secondary">Your change to Controls is waiting for the other guardian to agree.</p>
+            <p className="text-sm text-secondary">
+              {data.agreement.change.unlock ? 'Your request to unlock the account is waiting for the other guardian to agree.' : 'Your change to Controls is waiting for the other guardian to agree.'}
+            </p>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-primary">
-                {data.agreement.requestedByName} wants to give {firstName} more freedom.
+                {data.agreement.change.unlock
+                  ? `${data.agreement.requestedByName} wants to unlock ${firstName}'s account.`
+                  : `${data.agreement.requestedByName} wants to give ${firstName} more freedom.`}
                 <span className="block text-xs font-normal text-muted">Nothing changes until you agree.</span>
               </p>
               <div className="flex shrink-0 gap-2">

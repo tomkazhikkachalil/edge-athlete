@@ -29,6 +29,7 @@ import { faDownload } from '@/lib/icons/fa/download';
 import { faEnvelope } from '@/lib/icons/fa/envelope';
 import { faLocationDot } from '@/lib/icons/fa/location-dot';
 import { faPeopleGroup } from '@/lib/icons/fa/people-group';
+import MyRideLine from '@/components/family/MyRideLine';
 
 // The event's home: full details, live guest list with per-person status,
 // the organizer's running tally, and the viewer's respond buttons. The
@@ -623,6 +624,8 @@ export default function EventDetailModal({
 
             {/* Family console (329): emergency info for this event's coach, inside
                 the event's window. Redesign builds only; hides itself otherwise. */}
+            {/* A managed athlete sees who is taking them (Dec 8 2026). */}
+            {!cancelled && <MyRideLine eventId={event.id} />}
             {!cancelled && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && <EmergencyInfoSection eventId={event.id} />}
 
             {/* Organizer controls */}

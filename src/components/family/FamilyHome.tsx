@@ -106,8 +106,11 @@ export default function FamilyHome() {
     if (!loading && initialAuthCheckComplete && !user) router.replace('/');
   }, [user, loading, initialAuthCheckComplete, router]);
 
+  // By person, not by object: sign-in can hand over two `user` objects for
+  // one person, and each one restarted this load.
+  const userId = user?.id ?? null;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let cancelled = false;
     (async () => {
       try {
@@ -129,7 +132,7 @@ export default function FamilyHome() {
     return () => {
       cancelled = true;
     };
-  }, [user, retryKey, refreshNeeds]);
+  }, [userId, retryKey, refreshNeeds]);
 
   const restoreAthlete = async (profileId: string) => {
     setRestoringId(profileId);
@@ -421,7 +424,7 @@ export default function FamilyHome() {
                     items={needs.items}
                     athletes={needsAthletes}
                     nowMs={nowMs}
-                    onHandled={needs.removeItem}
+                    onHandled={needs.removeNeed}
                     onError={setActionError}
                   />
                 </section>

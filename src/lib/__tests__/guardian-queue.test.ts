@@ -65,7 +65,7 @@ describe('buildQueueItems', () => {
     expect(unstamped.find(i => i.kind === 'transfer_step')).toBeUndefined();
   });
 
-  it('risk signals (Wave 7) shape after content, oldest first, roster-scoped', () => {
+  it('risk signals (Wave 7) sit at the very top (SPEC 2.8), oldest first, roster-scoped', () => {
     const items = buildQueueItems(
       [kid('a')],
       [post('p1', 'a', '2026-08-20T10:00:00Z')],
@@ -84,8 +84,8 @@ describe('buildQueueItems', () => {
         { id: 'rx', profile_id: 'stranger', kind: 'report_filed', created_at: '2026-08-29T09:00:00Z' },
       ]
     );
-    expect(items.map(i => i.id)).toEqual(['p1', 'r1', 'r2']);
-    const r1 = items[1];
+    expect(items.map(i => i.id)).toEqual(['r1', 'r2', 'p1']);
+    const r1 = items[0];
     expect(r1.kind).toBe('risk_signal');
     if (r1.kind === 'risk_signal') {
       expect(r1.signalKind).toBe('new_contact_burst');

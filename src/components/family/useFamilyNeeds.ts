@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '@/lib/auth';
 import { FEATURE_FLAGS } from '@/lib/features';
-import type { QueueItem } from '@/lib/guardian-queue';
+import { needKey, type QueueItem } from '@/lib/guardian-queue';
 
 /**
  * Family console (docs/specs/family-console.md): the guardian's "needs you"
@@ -39,13 +39,38 @@ function subscribe(listener: () => void) {
 const getSnapshot = () => state;
 const getServerSnapshot = () => EMPTY;
 
+/** One forced reload queued behind the request on the wire. */
+let queued: Promise<void> | null = null;
+let inflightStartedAt = 0;
+const FRESH_MS = 1000;
+
 async function load(userId: string, force: boolean): Promise<void> {
   if (state.userId !== userId) set({ ...EMPTY, userId });
-  if (inflight) return inflight;
+  if (inflight) {
+    // A request that left within the last second is as fresh as a new one
+    // (the page's own mount asks twice at once: the hook, then the screen).
+    if (!force || Date.now() - inflightStartedAt < FRESH_MS) return inflight;
+    // A refresh asked for NOW must not be answered by a request that left
+    // before whatever the caller just did (Dec 8 2026: a card was missing
+    // after an action because the older answer won). Wait, then ask again;
+    // every forced caller in the meantime shares that one new request.
+    if (!queued) {
+      queued = inflight.then(() => {
+        queued = null;
+        return run(userId);
+      });
+    }
+    return queued;
+  }
   if (!force && state.items && Date.now() - state.loadedAt < STALE_MS) return;
+  return run(userId);
+}
+
+function run(userId: string): Promise<void> {
+  inflightStartedAt = Date.now();
   inflight = (async () => {
     try {
-      const res = await fetch('/api/guardian/queue');
+      const res = await fetch('/api/guardian/queue', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (state.userId !== userId) return;
       if (res.ok) set({ userId, items: data.items ?? [], error: '', loadedAt: Date.now() });
@@ -66,17 +91,19 @@ export interface FamilyNeeds {
   loaded: boolean;
   error: string;
   refresh: () => Promise<void>;
-  /** Optimistic removal after an inline action. */
+  /** Optimistic removal after an inline action (a post or comment id: unique). */
   removeItem: (id: string) => void;
+  /** Optimistic removal of ONE card by its `needKey`. */
+  removeNeed: (key: string) => void;
 }
 
 export function useFamilyNeeds(): FamilyNeeds {
-  const { user, profile, managedProfiles } = useAuth();
+  const { user, profile, managedProfiles, isFamilyHelper } = useAuth();
   const userId = user?.id ?? null;
   const enabled =
     FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 &&
     !!userId &&
-    (managedProfiles.length > 0 || profile?.user_type === 'parent');
+    (managedProfiles.length > 0 || isFamilyHelper || profile?.user_type === 'parent');
   const snap = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
@@ -97,6 +124,11 @@ export function useFamilyNeeds(): FamilyNeeds {
     set({ ...state, items: state.items.filter(i => i.id !== id) });
   }, []);
 
+  const removeNeed = useCallback((key: string) => {
+    if (!state.items) return;
+    set({ ...state, items: state.items.filter(i => needKey(i) !== key) });
+  }, []);
+
   const mine = enabled && snap.userId === userId;
   return {
     enabled,
@@ -105,5 +137,6 @@ export function useFamilyNeeds(): FamilyNeeds {
     error: mine ? snap.error : '',
     refresh,
     removeItem,
+    removeNeed,
   };
 }

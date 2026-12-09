@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import SectionInfo from '@/components/SectionInfo';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -181,6 +181,12 @@ export default function GuardianAthletePage() {
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Counts the guardian's own changes. A load that started before a change
+  // must not put the older answer back over it (the iPhone "choice did not
+  // stick" race, Dec 7 2026: sign-in can hand this page two `user` objects
+  // for one person, and the second load landed on top of a fresh choice).
+  const edits = useRef(0);
+  const userId = user?.id ?? null;
   // ?contact= highlight for the escalation deep-link (Wave 3). Mount-only
   // window.location read — the feed ?create precedent, no Suspense wrap.
   const [highlightContactId, setHighlightContactId] = useState<string | null>(null);
@@ -346,16 +352,18 @@ export default function GuardianAthletePage() {
   }, [user, loading, initialAuthCheckComplete, router]);
 
   useEffect(() => {
-    if (!user || !profileId) return;
+    if (!userId || !profileId) return;
     let cancelled = false;
+    const editsAtStart = edits.current;
     (async () => {
       try {
-        const res = await fetch('/api/guardian/athletes');
+        const res = await fetch('/api/guardian/athletes', { cache: 'no-store' });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Could not load');
         if (cancelled) return;
         const found = (data.athletes ?? []).find((a: ConsoleAthlete) => a.id === profileId) ?? null;
-        setAthlete(found);
+        // Changed while this was on the wire: what is on screen is newer.
+        setAthlete(current => (current && edits.current !== editsAtStart ? current : found));
         setHouseholdPolicy(parseHouseholdPolicy(data.policy));
         setLoadError(false);
       } catch {
@@ -367,10 +375,10 @@ export default function GuardianAthletePage() {
     return () => {
       cancelled = true;
     };
-  }, [user, profileId, retryKey]);
+  }, [userId, profileId, retryKey]);
 
   useEffect(() => {
-    if (!user || !profileId) return;
+    if (!userId || !profileId) return;
     // Inlined cancellable IIFE (house pattern) — the async hop also keeps the
     // set-state-in-effect rule honest about no synchronous setState here.
     let cancelled = false;
@@ -388,16 +396,16 @@ export default function GuardianAthletePage() {
     return () => {
       cancelled = true;
     };
-  }, [user, profileId]);
+  }, [userId, profileId]);
 
   useEffect(() => {
-    if (!user || !profileId) return;
+    if (!userId || !profileId) return;
     // Async hop (house pattern) — keeps set-state-in-effect honest about no
     // synchronous setState on the effect path.
     (async () => {
       await Promise.all([refetchFans(), refetchTags(), refetchCalendar()]);
     })();
-  }, [user, profileId, refetchFans, refetchTags, refetchCalendar]);
+  }, [userId, profileId, refetchFans, refetchTags, refetchCalendar]);
 
   const openEditProfile = async () => {
     if (editLoading) return;
@@ -628,6 +636,7 @@ export default function GuardianAthletePage() {
   }) => {
     if (!athlete || saving) return;
     const before = athlete;
+    edits.current += 1;
     setAthlete({ ...athlete, ...patch });
     setSaving(true);
     try {
@@ -639,7 +648,9 @@ export default function GuardianAthletePage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not save the change');
     } catch (e) {
-      setAthlete(before);
+      // Only the fields this change touched go back.
+      const undo = Object.fromEntries(Object.keys(patch).map(k => [k, before[k as keyof typeof before]]));
+      setAthlete(a => (a ? { ...a, ...undo } : a));
       showError('Not saved', e instanceof Error ? e.message : 'Please try again');
     } finally {
       setSaving(false);
@@ -858,7 +869,7 @@ export default function GuardianAthletePage() {
                       firstName={athlete.first_name || 'them'}
                       part="lock"
                       canEdit
-                      onProfileChanged={patch => setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a))}
+                      onProfileChanged={patch => { edits.current += 1; setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a)); }}
                     />
                     <ControlsPanel
                       athleteId={athlete.id}
@@ -868,7 +879,7 @@ export default function GuardianAthletePage() {
                       canEdit
                       visibility={athlete.visibility}
                       messagingPermission={athlete.messaging_permission}
-                      onSafetyChanged={patch => setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a))}
+                      onSafetyChanged={patch => { edits.current += 1; setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a)); }}
                     />
                     <SafetyPanel athleteId={athlete.id} firstName={athlete.first_name || 'them'} part="rows" canEdit />
                     <TabHeading>Everyone else</TabHeading>

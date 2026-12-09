@@ -44,6 +44,7 @@ import FamilyMenuCard from '@/components/family/FamilyMenuCard';
 import ManagedWithStrip from '@/components/family/ManagedWithStrip';
 import { faBuilding } from '@/lib/icons/fa/building';
 import { faPlus } from '@/lib/icons/fa/plus';
+import ManagedBanner from '@/components/family/ManagedBanner';
 
 
 export default function AthleteProfilePage() {
@@ -342,6 +343,7 @@ export default function AthleteProfilePage() {
         <FamilyMenuCard className="lg:hidden mb-4" />
         {/* Phase 3 (screen 12): a managed athlete sees who manages the
             account with them. Renders nothing for anyone else. */}
+        <ManagedBanner className="mb-4" />
         <ManagedWithStrip className="mb-4" />
         {/* Profile Header Section */}
         <div className="bg-surface rounded-lg shadow-sm border border-border overflow-hidden mb-6 sm:mb-8">

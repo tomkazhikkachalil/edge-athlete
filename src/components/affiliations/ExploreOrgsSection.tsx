@@ -9,6 +9,7 @@ import type { OrgKind } from '@/lib/orgs/org-ref';
 import FaIcon from '@/components/FaIcon';
 import { faBuilding } from '@/lib/icons/fa/building';
 import { faTrophy } from '@/lib/icons/fa/trophy';
+import { useAuth } from '@/lib/auth';
 
 // Explore's org discovery section (connections PR B) — mirrors
 // ExploreCoursesSection: fully self-contained (own search box + near-me,
@@ -34,6 +35,9 @@ interface ExploreOrgsSectionProps {
 }
 
 export default function ExploreOrgsSection({ sportKey }: ExploreOrgsSectionProps) {
+  const { profile: viewerProfile } = useAuth();
+  // A managed athlete is not offered the organiser's doors (Dec 8 2026).
+  const managedAthlete = viewerProfile?.supervision_state === 'supervised';
   const [query, setQuery] = useState('');
   const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
   const [nearError, setNearError] = useState<string | null>(null);
@@ -201,7 +205,7 @@ export default function ExploreOrgsSection({ sportKey }: ExploreOrgsSectionProps
         </p>
       )}
 
-      <div className="mt-4 pt-3 border-t border-border-subtle flex flex-wrap gap-3">
+      <div className={managedAthlete ? 'hidden' : 'mt-4 pt-3 border-t border-border-subtle flex flex-wrap gap-3'}>
         <Link href="/league/start" className="inline-flex min-h-[44px] items-center text-sm text-brand-fg hover:text-brand-fg-strong">
           Start a league →
         </Link>

@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
       .select('role, granted_at, profiles!profile_access_profile_id_fkey(id, first_name, last_name, display_name, handle, avatar_url, dob, jurisdiction, sport, supervision_state, visibility, messaging_permission, comment_moderation, deletion_requested_at)')
       .eq('user_id', user.id)
       .in('role', ['guardian', 'viewer'])
-      .order('granted_at', { ascending: true });
+      .order('granted_at', { ascending: true })
+      .order('profile_id', { ascending: true });
     if (error) throw error;
 
     const readOnly = !(data ?? []).some(r => r.role === 'guardian');

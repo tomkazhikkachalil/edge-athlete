@@ -39,6 +39,16 @@ export async function DELETE(request: NextRequest) {
     const limited = await enforceRateLimitMany(request, ['write-general', 'account-delete'], { userId });
     if (limited) return limited;
 
+    // A managed athlete is told so BEFORE the password check (Dec 8 2026):
+    // their PIN is stored derived, so the check below would only ever answer
+    // "Invalid password". The same refusal as step 5, said first.
+    {
+      const { data: own } = await getSupabaseAdmin().from('profiles').select('supervision_state').eq('id', userId).maybeSingle();
+      if (own?.supervision_state === 'supervised') {
+        return NextResponse.json({ error: 'Your account is managed by your guardian. Ask them to make changes.' }, { status: 403 });
+      }
+    }
+
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: user.email,
       password,

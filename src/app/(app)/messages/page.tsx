@@ -16,6 +16,7 @@ import FaIcon from '@/components/FaIcon';
 import { faMessage } from '@/lib/icons/fa/message';
 import { faPlus } from '@/lib/icons/fa/plus';
 import { faSpinner } from '@/lib/icons/fa/spinner';
+import ManagedBanner from '@/components/family/ManagedBanner';
 
 function MessagesContent() {
   const router = useRouter();
@@ -71,6 +72,7 @@ function MessagesContent() {
           flex-shrink-0 border-r border-border flex flex-col min-h-0
           ${activeId ? 'hidden lg:flex lg:w-80' : 'w-full lg:w-80'}
         `}>
+          <ManagedBanner className="m-3 mb-0" />
           <div className="flex-1 min-h-0">
             <ConversationList
               conversations={conversations}

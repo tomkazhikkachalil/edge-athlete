@@ -1,5 +1,29 @@
 # Development Log
 
+## December 8, 2026 (10:41) — Bullet-proof round, PR 3a: the child is told, plainly (migration 332)
+
+**What.** Tom's decision: a managed athlete gets a short, calm notice for each thing a guardian does, and a banner while locked or in quiet hours. Notices are written from the one place family actions are already recorded (`recordFamilyActivity`), so nothing can be recorded for the adults and left unsaid to the child; the words are one pure function (`src/lib/family/athlete-notice.ts`). A banner (`ManagedBanner`, `GET /api/profile/managed-state`) on the feed, profile and Messages. Sign-in says "Password or PIN" and gives one neutral sentence when refused. A managed athlete no longer meets the adult wizard, the get-started card, the made-up email, the Delete door or "Start a club". Migration 332 adds one notification type (`family_notice`).
+
+**Why.** The Dec 7 audit: a child whose account was locked saw nothing but refusals; quiet hours, a guardian joining a chat and a Controls change were silent.
+
+**Found on the way.** A managed athlete asking to delete the account was answered "Invalid password" (their PIN is stored derived); the clear refusal now comes first. The first gate run lost five test files to the Mac sleeping (10:06); re-run under `caffeinate -dims`.
+
+**Proof.** `npm run verify` exit 0 (7,493 tests). Staging: `family-child` 2 of 2 on `mobile` (switch off); `family-console-v2` 8 of 8 on `mobile` (switch on), the safety test reading the athlete's notices. Migration 332 on staging: `332 APPLIED | true | 85 | 332`. Production: 331 and 332 not yet run.
+
+**Second batch (18:46), same PR.** The composer says "Sent to [Name] for an OK" when held; a `rejected` post says whose "no" it was (the audit's finding: a co-post the athlete turned down read "Not approved by a guardian" after a reload); the athlete's event shows who is taking them (`/api/profile/rides`, `MyRideLine`); the "Show this to my guardian" shield is a header button; the handover page lists what changes; the live-round notice states the setting. Proof: `npm run verify` exit 0 (7,493 tests); staging, switch on, `mobile`: co-posting, co-chat, schedule-and-live pass with the new checks.
+
+**Not done.** Four known edges on the child's side (spec, PR 3a), webkit-mobile and android runs, PR 4.
+
+## December 8, 2026 (09:29) — Bullet-proof round, PR 2a: a choice sticks, the family keeps its order, passwords production accepts
+
+**What.** The correctness list from the Dec 7 audits. The iPhone-engine failure of the first family test (7 of 10 on Dec 7: a choice went back to "Nobody", the menu card read "Theo and Maya" then "Maya and Theo") had two causes, both fixed: pages loaded by the `user` object, so a second object for the same person restarted the load over a fresh choice; and the roster had no ORDER BY. Needs you could answer a refresh with a request that left before the action; cards of siblings shared a key; a helper who is not a `parent` account got no Needs you and an empty review screen; the safety card was not first. Forms that set a password checked six characters while production's Auth asks for every class, and `auth/activate` used up its single-use link before Auth refused the password. A managed athlete could not change their own password since Dec 5 (the stored spelling has a suffix). The child login lookup treated `_` as a wildcard. Four sections vanished silently when their load failed.
+
+**One wrong turn.** "A forced refresh always asks again" made the family home fetch the queue twice in a row on every open (the hook and the screen both ask at mount), and the ride card missed a 5 second assertion. A request under a second old now counts as fresh.
+
+**Proof.** Staging, switch on: the eight phone tests pass on `mobile`; the first test passes 10 of 10 on `webkit-mobile` (`--repeat-each=10`). Staging, switch off, `desktop`: `family-passwords` (exact username, the athlete's own change, the adult rule), `athlete-claim`, `auth-login`, `transfer-ceremony`: 7 passed. `npm run verify` exit 0.
+
+**Not done.** "Both must agree" for four more actions, and two small server items (listed in the spec). PR 3 (the child's side), PR 4 (tests, CI with the switch on).
+
 ## December 8, 2026 (08:29) — Bullet-proof round, PR 1b: a lock that holds from every side, safety that does not depend on the switch
 
 **What.** The rest of the safety list from the Dec 7 audits, no migration. A lock could be undone from the old settings screen, apply-to-all, the age preset, an allowed Ask or an agreed request: all five now refuse while locked, and locking withdraws what was waiting. A locked athlete could still comment, follow, gain a fan and send calendar invites: refused (Tom: a lock stops everything public). The lock, quiet hours, round stamps and the co-chat rules were read only in a build with the switch on, so a rollback would have dropped them: they read the rows in every build now. The Lock dial unlocked on the release of the press that locked it when the lock landed quickly, and showed nothing when its load failed. `isKidAccount` trusted a typed birth date (Tom: only a managed kid is a kid). Emergency info opened for an event a coach had just made. After a handover the safety route still answered and old seats kept their abilities. Rate buckets for the family routes.

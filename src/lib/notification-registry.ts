@@ -73,6 +73,7 @@ export const NOTIFICATION_TYPE_META = {
   consent_result: { tab: 'system', icon: 'user-shield' },
   athlete_added: { tab: 'system', icon: 'child-reaching' },
   safety_alert: { tab: 'system', icon: 'shield-halved' },
+  family_notice: { tab: 'system', icon: 'user-shield' },
   calendar_alert: { tab: 'system', icon: 'calendar-day' },
   // All/Unread only (tab: null) — preserved from the pre-registry behavior,
   // where these types appeared in no named tab's array.

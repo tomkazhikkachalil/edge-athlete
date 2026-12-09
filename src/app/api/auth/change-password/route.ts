@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerClient, getSupabaseAdmin } from '@/lib/auth-server';
 import { enforceRateLimitMany } from '@/lib/rate-limit';
-import { MIN_PASSWORD_LENGTH } from '@/lib/supervised-credentials';
+import { MIN_PASSWORD_LENGTH, derivePinPassword, isPinShaped, loginCandidates, storedPassword } from '@/lib/supervised-credentials';
+import { passwordProblem } from '@/lib/auth/password-rule';
 import { reportRouteError } from '@/lib/observability/report';
 
 // ── POST /api/auth/change-password ────────────────────────────────────────────
@@ -33,11 +34,27 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return NextResponse.json(
-        { error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` },
-        { status: 400 }
-      );
+    // A managed athlete's login is a short password or a PIN, stored through
+    // storedPassword (Dec 5 2026). Their own change follows the same spelling
+    // on both sides: the current one is tried every way it may be stored,
+    // and the new one is stored the way the sign-in route will look for it.
+    const admin = getSupabaseAdmin();
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('supervision_state, first_name')
+      .eq('id', user.id)
+      .maybeSingle();
+    const managed = profile?.supervision_state === 'supervised';
+    if (managed) {
+      if (newPassword.length < MIN_PASSWORD_LENGTH && !isPinShaped(newPassword)) {
+        return NextResponse.json(
+          { error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` },
+          { status: 400 }
+        );
+      }
+    } else {
+      const problem = passwordProblem(newPassword);
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     }
 
     // Brute-force surface (signInWithPassword below) — IP-keyed like reauth;
@@ -45,17 +62,21 @@ export async function POST(request: NextRequest) {
     const limited = await enforceRateLimitMany(request, ['write-general', 'reauth'], { userId: user.id });
     if (limited) return limited;
 
-    const { error: reauthError } = await supabase.auth.signInWithPassword({
-      email: user.email,
-      password: currentPassword,
-    });
-    if (reauthError) {
+    let reauthed = false;
+    for (const candidate of managed ? loginCandidates(user.id, currentPassword) : [currentPassword]) {
+      const { error: reauthError } = await supabase.auth.signInWithPassword({ email: user.email, password: candidate });
+      if (!reauthError) {
+        reauthed = true;
+        break;
+      }
+    }
+    if (!reauthed) {
       return NextResponse.json({ error: 'Your current password is not correct.' }, { status: 403 });
     }
 
-    const admin = getSupabaseAdmin();
+    const stored = !managed ? newPassword : isPinShaped(newPassword) ? derivePinPassword(user.id, newPassword) : storedPassword(newPassword);
     const { error: updateError } = await admin.auth.admin.updateUserById(user.id, {
-      password: newPassword,
+      password: stored,
     });
     if (updateError) {
       reportRouteError('[CHANGE-PASSWORD] update failed:', updateError);
@@ -63,12 +84,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Supervised athlete → bell the guardians. Best-effort.
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('supervision_state, first_name')
-      .eq('id', user.id)
-      .maybeSingle();
-    if (profile?.supervision_state === 'supervised') {
+    if (managed && profile) {
       const { notifyGuardians } = await import('@/lib/guardian-notify');
       await notifyGuardians(admin, user.id, {
         type: 'safety_alert',

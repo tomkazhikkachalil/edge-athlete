@@ -32,6 +32,8 @@ export type GuardianNotificationType =
   | 'profile_change'
   | 'tag_alert'
   | 'safety_alert'
+  // 332: a plain notice to the MANAGED ATHLETE about a guardian's action.
+  | 'family_notice'
   | 'calendar_alert'
   // Wave 9 (mig 139): carpool coordination on calendar events.
   | 'carpool_offer'

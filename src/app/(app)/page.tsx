@@ -104,7 +104,9 @@ export default function Home() {
         // their orgs card; a first run with no org goes to the org door.
         router.push(profile.onboarded_at ? '/feed' : '/club/start');
       } else {
-        router.push(profile.onboarded_at ? '/athlete' : '/onboarding');
+        // A managed athlete never sees the adult first-run wizard (Dec 8
+        // 2026): a guardian set the account up for them.
+        router.push(profile.onboarded_at || profile.supervision_state === 'supervised' ? '/athlete' : '/onboarding');
       }
     } else if (user && !profile && profileChecked) {
       // Only once the profile fetch for THIS user has completed: between
@@ -335,7 +337,10 @@ export default function Home() {
           return;
         }
         const data = await res.json().catch(() => ({}));
-        setError(data.error || 'Invalid username or password');
+        // One neutral sentence for every case (wrong PIN, no login set up
+        // yet, an account that has since been handed over): it never says
+        // whether a username exists.
+        setError(res.status === 401 ? 'That username and password or PIN did not match. If your guardian set up your account, ask them to check or reset your login. If you now sign in with an email, use that instead.' : data.error || 'Could not sign in. Try again.');
         setIsSubmitting(false);
         return;
       }
@@ -682,14 +687,20 @@ export default function Home() {
                 />
               </div>
               <div>
-                <label htmlFor="password" className="block text-sm font-medium text-secondary mb-2">Password</label>
+                <label htmlFor="password" className="block text-sm font-medium text-secondary mb-2">{FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES ? 'Password or PIN' : 'Password'}</label>
                 <input 
                   type="password" 
                   name="password"
                   className="w-full px-3 py-3 sm:py-2 border border-border-strong rounded-md focus:outline-none focus:ring-2 focus:ring-violet-500 text-base text-primary" 
                   placeholder="Enter your password"
+                  autoComplete="current-password"
                   required
                 />
+                {FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && (
+                  <p className="mt-2 text-xs text-muted" data-login-username-help="">
+                    Signing in with a username? Your guardian set your password or PIN, and can reset it for you.
+                  </p>
+                )}
                 <div className="mt-2 text-right">
                   <Link href="/forgot-password" className="relative after:absolute after:content-[''] after:-inset-y-3 after:-inset-x-1 text-sm text-brand-fg hover:text-brand-fg-strong font-medium">
                     Forgot password?

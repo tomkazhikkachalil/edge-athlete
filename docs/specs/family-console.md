@@ -244,7 +244,36 @@ Tom, Dec 7: make everything bullet proof, test what has no test, then the child'
 - **A managed athlete with no seat row.** `getProfileRole` answers null when `profile_access` has no self row; the posts and comments routes then read `supervision_state` so a missing row never means "free to publish".
 - **Rate buckets**: `family-settings`, `family-lock`, `family-rides`, `family-share-card`, `family-record-export` (3 a day), `emergency-info`.
 
+**PR 2a: correctness in the parent portal.** No migration.
+
+- **A choice sticks.** The athlete page and the family home load by `user?.id`, never by the `user` object (sign-in can hand over two objects for one person, and each restarted the load). The athlete page counts the guardian's own changes (`edits`): a load that started before a change does not replace what is on screen. A failed save puts back only the fields it touched.
+- **A fixed order.** `refreshManagedProfiles`, `GET /api/guardian/athletes` and the queue's roster are ordered `granted_at, profile_id`.
+- **Needs you.** A forced refresh is never answered by a request older than one second: it waits and asks again, and every forced caller in between shares that one request. One key per card (`needKey`: kind, id, athlete), since siblings can share an id; several cards can be busy at once. Safety alerts sort first (SPEC 2.8).
+- **Helpers.** `useAuth().isFamilyHelper` (read in the same request as the managed profiles) turns Needs you on for a helper who is not a `parent` account. `pending-posts` and `pending-comments` serve a helper with Approvals (`reviewableAthleteIds`).
+- **Passwords.** One rule, `src/lib/auth/password-rule.ts` (`passwordProblem`, `PASSWORD_RULE`): eight characters and every class production's Auth asks for, shown under the field and checked on activate (BEFORE the single-use link is redeemed), athlete-claim, change-password, reset-password and Settings. A managed athlete's own change goes through `loginCandidates` and `storedPassword`, the spelling the sign-in route looks for.
+- **Child login.** The handle lookup escapes `_` and `%`: an exact, case-insensitive match.
+- **A section that failed says so.** `LoadFailed` (one line, Retry) for the managers panel, the share card, the athlete's own Controls and the Safety panel. Only the network, a 5xx or a 429 counts; 403 and 404 are answers and stay hidden. Rides and the weekly recap stay silent: the schedule and the home stand without them.
+- **The managers panel** ignores a second tap in the same frame, never shows a change that was not sent, and words a request to unlock as one.
+
+Still to build from the plan's PR 2: "both must agree" for turning the switch off, removing the other guardian, pre-approving coaches and turning quiet hours off; the helper cap in one statement; invite abilities only from rows a guardian set.
+
 **Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
+
+### PR 3a: the child's side (migration 332)
+
+Tom (Dec 8 2026): tell them, plainly.
+
+- **A notice for each guardian action.** `recordFamilyActivity` (the one writer of Recent) also tells the managed athlete: the words are `athleteNotice(kind, actor, detail)` in `src/lib/family/athlete-notice.ts` (zero imports, pinned). Told: locked, unlocked, quiet hours set / off, Controls changed (each row's new level, "Your own" never "Their own"), a guardian joined or declined a chat, who is taking them or no longer is, a share card link made or turned off, live and emergency settings, a manager added or removed. Never told: what the adults decide between themselves (requests to agree, "both must agree", abilities, exports, Ask-a-ride, coach pre-approval), and anything that already has its own notice (posts, comments, fans, asks, invites). Never in a notice: a note, a reason, message or post content. Type `family_notice` (migration 332, System tab). Not sent for the athlete's own action or to an account that is not managed.
+- **A banner.** `ManagedBanner` on the feed, the athlete's profile and Messages, from `GET /api/profile/managed-state` (`private, no-store`; not behind the switch, because a lock and quiet hours hold in every build): "Locked by [Name]" with what is paused, or "Quiet hours until 7 am (Toronto time)". A lock wins. Re-read when the tab comes back. `ManagedWithStrip` also mounts on the feed (screen 12).
+- **Signing in.** The form says "Password or PIN" and tells a username holder their guardian can reset it. A refused username sign-in is one sentence for every case (wrong PIN, no login yet, handed over, no such username).
+- **No adult screens.** A managed athlete is never sent to `/onboarding`, never sees the get-started card, the made-up email, the Delete door (the route answers 403 before the password check) or "Start a club / league".
+- Tests: `athlete-notice.test.ts`, `e2e/family-child.spec.ts` (two, as the child on a phone, any build), the safety test in `family-console-v2` reads the notices.
+- **Honest words where the child acts.** The composer's slide reads "Sent to [Name] for an OK" when the post is held. A `rejected` post says whose "no" it was: a guardian's co-post the athlete turned down stays "You said not this one" after a reload (`data-post-rejected="by-athlete"`); the athlete's own post names the guardian and offers Delete.
+- **Who is taking them.** `GET /api/profile/rides?eventIds=` gives a managed athlete the taker's first name for their own events (never who was only asked); `MyRideLine` shows "[Name] is taking you" on the event.
+- **The shield in plain sight.** "Show this to my guardian" is a header button in every thread for a managed athlete (it was only a menu row).
+- **The handover page** lists what changes before it happens: sign in with the email, Controls / quiet hours / approvals end, chats a guardian sits in become read-only, privacy settings stay.
+- **Live rounds.** The notice states the setting in words ("Who can watch your live rounds: your fans only").
+- Known edges, not built: the shield is not in the desktop chat dock (the full thread has it); the child's own round screen does not show the guardians' live limit (the notice and the stamp on the round carry it); a held comment's and a locked message's wording are the server's sentence shown as an error, not a designed state; the "Asked" pill's closing rules were not revisited.
 
 ## Phase 7: the check before go-live (Dec 4 2026)
 
