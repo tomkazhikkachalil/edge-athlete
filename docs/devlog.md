@@ -1,5 +1,15 @@
 # Development Log
 
+## December 9, 2026 (01:10) — Family console: the closing phase's four missing end-to-end tests
+
+**What.** `e2e/family-closing-gaps.spec.ts`: (1) a golf card an adult started with a managed player on it: her row follows who may watch live, the round stays the adult's, and she is back on the card once it is over; (2) her live video on Live Now follows the same setting; (3) with "never show the place", a feed post of her finished round carries the card without the course for someone who did not play; (4) with "both must agree" on, "show again on public team pages" waits for the other guardian (the asker cannot agree with themselves; "not yet" leaves her hidden). Tests only, no app code.
+
+**Found, left as built, for Tom to decide.** At "Nobody", a guardian still sees the athlete's own live VIDEO (the shared-game rule: managers always may) while her own live golf ROUND is closed to managers too. Fans and strangers are shut out of both. The test pins today's behaviour with a comment.
+
+**Also.** After #1715 reached production (`c4c4d752`): production smoke desktop 14 passed + the two launch-gate failures, phone 3 passed + the one. `feed-post` failed once on desktop (the post did not appear within 30 s) and passed alone on the re-run (2.7 s); the cause of the first failure was not found.
+
+**Proof.** Staging, own port, switch on, `desktop`: both tests pass.
+
 ## December 9, 2026 (00:19) — Family console: the leftovers that need no migration
 
 **What.** Ten small holes from the bullet-proof round's list (spec section "Leftovers"): the helper cap holds when two claims land together; an invite is refused once its sender is no longer a guardian; a parked account's share card answers nothing; a lookup error never makes a managed athlete the owner of their own profile; "who's taking them" and the weekly recap say when they did not load; the Controls panel and the page share one busy state; an open Ask is withdrawn when a guardian changes that row, and the athlete's view re-reads on return; the shield is in the desktop chat dock; a locked comment is said calmly; the athlete's own live game says who can watch and whether the place shows.
