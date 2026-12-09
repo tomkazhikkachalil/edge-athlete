@@ -1,5 +1,15 @@
 # Development Log
 
+## December 9, 2026 (02:58) — Family console: Comments and Chats with kids, level by level
+
+**What.** `e2e/family-levels.spec.ts` (tests only). Comments: Together holds the comment and bells the guardian for review; Heads up publishes and tells the guardian once; Their own publishes and tells nobody. Chats with kids: a new kid's first message is held at Together (the guardian is told, the contact is listed as held); at Heads up it goes through and the kid is on the guardian's list; at Their own it goes through and kids are not listed, except one still held. Never a co-chat request and never the "new adult" heads up for a kid.
+
+**A trap for the next test.** A "kid" is only a MANAGED athlete under 16 (`isKidAccount`; Tom, Dec 8: a birth date anyone can type proves nothing). The first draft used ordinary accounts with a young birth date; the server correctly treated them as adults and asked the guardian to join a co-chat.
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without an end-to-end test:** golf rounds skipping approval with the switch on; the co-chat sweep at Together; a kids-only group never shown to a guardian; rides skipping all-day events; the screen states (a failed save rolling back, six athletes, long names, dark theme).
+
 ## December 9, 2026 (02:36) — Family console: five smaller rules get an end-to-end test
 
 **What.** `e2e/family-small-rules.spec.ts` (tests only): a guardian's Approve does not publish before the consent review is approved (403 `consent_required`; Reject is not gated); a second guardian's lock leaves the first lock's row and snapshot, and unlock puts back what was there before; a locked athlete cannot add a video (403 `account_locked`, no row); the share card's API answer and page are `noindex`; the record export writes `record_exported` in Recent for the guardian who did it, and a signed-out caller gets nothing.
