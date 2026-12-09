@@ -1888,6 +1888,14 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-lamp[data-tone="good"] { background-color: var(--mech-good); box-shadow: 0 0 8px var(--mech-good); }
 .ea-gym-lamp[data-tone="gold"] { background-color: var(--mech-gold); box-shadow: 0 0 8px var(--mech-gold); }
 .ea-gym-lamp[data-tone="warn"] { background-color: var(--mech-warn); box-shadow: 0 0 8px var(--mech-warn); }
+/* Task B (Dec 9 2026). Tag: a small outlined word ("Weights", "Empty", "NEW") — muted by default, gold by tone. */
+.ea-gym-tag { font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; line-height: 14px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; color: var(--mech-label); box-shadow: inset 0 0 0 1px var(--mech-divider); }
+.ea-gym-tag[data-tone="gold"] { color: var(--mech-gold-text); box-shadow: inset 0 0 0 1px var(--mech-gold-text); }
+/* A history bar: dim until it is the selected session, then the accent with a glow. */
+.ea-gym-vbar { background-color: var(--mech-progress-empty); transition: background-color 160ms var(--ea-ease); }
+.ea-gym-vbar[data-on] { background-color: var(--mech-selected-border); box-shadow: 0 0 12px var(--gym-halo), 0 0 4px var(--mech-selected-border); }
+/* The gold ring of the "Update routine" bar (over the panel's own ring). */
+.ea-gym-ring-gold { box-shadow: inset 0 0 0 1.5px var(--mech-gold-text); }
 /* Gold switch: a 60 x 34 track, a 26 px knob that slides in 0.25 s. */
 .ea-gym-switch { position: relative; width: 60px; height: 34px; border-radius: 9999px; background-color: var(--gym-track); box-shadow: var(--gym-switch-ring); transition: background-color 250ms ease; flex-shrink: 0; }
 .ea-gym-switch > span { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 9999px; background-color: var(--mech-knob); box-shadow: var(--mech-knob-depth); transition: transform 250ms ease; }

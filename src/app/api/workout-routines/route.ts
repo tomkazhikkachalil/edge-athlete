@@ -36,8 +36,29 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch routines' }, { status: 500 });
     }
 
+    // B2 (335): when each routine was last done, and how many finished workouts were started from it — one read
+    // over the owner's linked sessions (the partial index), folded here. A failure only leaves the tiles without a date.
+    const done = new Map<string, { lastDoneAt: string; sessionCount: number }>();
+    const { data: linked, error: linkedError } = await supabase
+      .from('workout_sessions')
+      .select('routine_id, started_at')
+      .eq('profile_id', user.id)
+      .eq('status', 'completed')
+      .not('routine_id', 'is', null)
+      .order('started_at', { ascending: false })
+      .limit(2000);
+    if (linkedError) reportRouteError('Routine sessions read failed:', linkedError);
+    for (const row of (linked ?? []) as Array<{ routine_id: string; started_at: string }>) {
+      const seen = done.get(row.routine_id);
+      if (seen) seen.sessionCount++;
+      else done.set(row.routine_id, { lastDoneAt: row.started_at, sessionCount: 1 });
+    }
+
     return NextResponse.json({
-      routines: ((rows ?? []) as unknown as ServerRoutineRow[]).map(serverToRoutine),
+      routines: ((rows ?? []) as unknown as ServerRoutineRow[]).map(row => {
+        const routine = serverToRoutine(row);
+        return { ...routine, lastDoneAt: done.get(routine.id)?.lastDoneAt ?? null, sessionCount: done.get(routine.id)?.sessionCount ?? 0 };
+      }),
     });
   } catch (error) {
     if (error instanceof Response) return error;
