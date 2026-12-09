@@ -1,5 +1,13 @@
 # Development Log
 
+## December 8, 2026 (20:35) — Family console, closing phase: migration 333
+
+**What.** Tom (Dec 8): finish the parent portal. His choices: quiet hours cover group chats; at "Heads up" a guardian is told when a new adult first messages the athlete; the athlete picks which chats carry on at the handover; live limits are per game for every sport, never golf-specific. Migration 333 lays the storage for all of it in one file: `message_holds` (a group message waits per managed member; the read policy, the unread count and the conversation list skip a message the viewer has a hold on), `profile_transfers.keep_chats`, the notification type `chat_heads_up`, `athlete_family_settings.public_listing` (the switch the website builder will read), and `family_live_stamp` for any game.
+
+**Why one file.** Tom runs each migration on production by hand; the code PRs that use these parts follow.
+
+**Proof.** Staging: `333 APPLIED | true | false | 2 | true | false | 333`; `check:schema` green; unit tests 7,403; `direct-message` and `family-safety-holds` pass on `desktop` with the new read policy (no hold rows yet, so behaviour is unchanged). Production: not yet run.
+
 ## December 8, 2026 (20:09) — Bullet-proof round: live on production (`2bf693e5`, migrations 331 and 332)
 
 **What.** Tom ran 331 and 332 on production (`331 APPLIED | 2 | false | 331`, `332 APPLIED | true | 85 | 332`). `check:schema:prod`: ledger head 332, every file run, grants correct. Merged in order: #1699 (`89c1c0ae`), #1700, #1701, #1702, #1703, #1704 (`2bf693e5`); `/api/health` reports `2bf693e5`.
