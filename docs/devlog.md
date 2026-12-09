@@ -1,5 +1,13 @@
 # Development Log
 
+## December 8, 2026 (23:16) — Family console, closing phase: live on production (`da306b95`, migration 333)
+
+**What.** Tom ran migration 333 on production (`333 APPLIED | true | false | 2 | true | false | 333`); `check:schema:prod` clean, ledger head 333. Merged in order: #1706 (migration), #1707 (chats), #1708 (live limits per game, every sport), #1709 (public team pages: notes, `publicListingFor`, the guardian's switch). #1708 and #1709 were brought up to date with main first (devlog and spec entries kept from both sides, one import line joined), re-checked locally and by CI.
+
+**Proof.** `/api/health` commit `da306b95`. Production `@smoke`: `desktop` 15 passed, 2 failed (`landing`, `org-site`: the launch gate, by design); `mobile` 3 passed, 1 failed (`tab-bar` signed-out step: the launch gate, by design). Against production with disposable accounts, `desktop`: group quiet hours, the new-adult heads up and the any-sport live limits pass; the handover test is skipped there on purpose (it runs the daily job).
+
+**Still open.** The leftovers (eleven items, with a migration 334 for the post-content guard); device runs (webkit-mobile, android, 320 px) and the `family-console-v2` tests against production; the line on the athlete's own live screen; e2e for the shared golf card, live video and the feed post's hidden place; the two-guardian wait for "show again" end to end. Public pages do not read `publicListingFor` until the website builder is upgraded.
+
 ## December 8, 2026 (21:46) — Family console, closing phase: public team pages (notes for the builder, the family side built)
 
 **What.** Tom: the website builder is being upgraded, so write down how the two connect and build the function. Spec section "Where the family console meets public sites" (seven points that connect today, three that were missing) and a pointer in `site-builder.md`. Built: `publicListingFor(admin, profileIds)` (`shown-masked` or `hidden`; hidden when the guardian set it or the account is locked), and the guardian's switch in the Safety panel, "On public team pages: Initials only / Not shown" (recorded in Recent, the athlete is told, showing again waits for the other guardian when "both must agree" is on).
