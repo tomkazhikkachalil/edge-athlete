@@ -37,10 +37,10 @@ async function nameOf(admin: Admin, id: string): Promise<string> {
 
 export interface LockState { lockedBy: string | null; lockedAt: string }
 
-/** The lock on this athlete, or null. Never throws; with the redesign off
- *  nobody can lock, so nothing is read. */
+/** The lock on this athlete, or null. Never throws. NOT behind the switch
+ *  (Dec 8 2026): a lock that exists holds whatever build is serving; with no
+ *  row the answer is null, which is what the switch-off build always said. */
 export async function readLock(admin: Admin, profileId: string): Promise<LockState | null> {
-  if (!enabled()) return null;
   try {
     const { data } = await admin.from('athlete_locks').select('locked_by, locked_at').eq('profile_id', profileId).maybeSingle();
     return data ? { lockedBy: (data.locked_by as string | null) ?? null, lockedAt: data.locked_at as string } : null;
@@ -85,18 +85,20 @@ export async function lockAthlete(admin: Admin, actorId: string, profileId: stri
     await admin.from('athlete_locks').delete().eq('profile_id', profileId);
     return { ok: false, status: 500, error: 'Could not lock the account. Please try again.' };
   }
-  // An open request to unlock belongs to an earlier lock.
-  await withdrawUnlockRequests(admin, profileId);
+  // Nothing that was waiting survives a lock: an open request to unlock
+  // belongs to an earlier lock, and an open request to loosen Controls would
+  // otherwise be agreed to in the middle of this one.
+  await withdrawOpenRequests(admin, profileId);
   const actor = await nameOf(admin, actorId);
   await tellGuardians(admin, profileId, actorId, `${actor} locked ${profile.first_name || 'the athlete'}'s account`);
   await recordFamilyActivity(admin, profileId, actorId, 'locked');
   return { ok: true };
 }
 
-async function withdrawUnlockRequests(admin: Admin, profileId: string): Promise<void> {
+async function withdrawOpenRequests(admin: Admin, profileId: string): Promise<void> {
   await admin.from('control_agreements')
     .update({ status: 'withdrawn', decided_at: new Date().toISOString() })
-    .eq('profile_id', profileId).eq('status', 'pending').contains('change', { unlock: true });
+    .eq('profile_id', profileId).eq('status', 'pending');
 }
 
 /** Put the settings back and lift the lock (no agreement check: callers decide). */
@@ -140,8 +142,8 @@ export interface FamilySafety { clubVerified: ClubVerifiedSetting; quiet: QuietH
 
 const NO_SAFETY: FamilySafety = { clubVerified: 'ask', quiet: null, liveWatch: 'everyone', liveLocation: 'live', emergencyInfo: 'never' };
 
+/** NOT behind the switch: saved settings hold whatever build is serving. */
 export async function readFamilySafety(admin: Admin, profileId: string): Promise<FamilySafety> {
-  if (!enabled()) return NO_SAFETY;
   try {
     const { data } = await admin.from('athlete_family_settings').select('club_verified, quiet_start, quiet_end, quiet_tz, live_watch, live_location, emergency_info').eq('profile_id', profileId).maybeSingle();
     return {
@@ -194,7 +196,7 @@ export async function setClubVerified(admin: Admin, actorId: string, profileId: 
  * asked for a managed recipient. Never throws: a failed read delivers.
  */
 export async function quietHoldFor(admin: Admin, athleteId: string, senderId: string, now: Date = new Date()): Promise<Date | null> {
-  if (!enabled() || athleteId === senderId) return null;
+  if (athleteId === senderId) return null;
   try {
     const { quiet } = await readFamilySafety(admin, athleteId);
     if (!quiet) return null;
@@ -342,7 +344,7 @@ export interface FamilyRoundFacts { family_live_watch: string | null; family_liv
 /** The stamps on these rounds (only the stamped ones come back). */
 export async function readRoundStamps(admin: Admin, roundIds: string[]): Promise<Map<string, FamilyRoundFacts>> {
   const out = new Map<string, FamilyRoundFacts>();
-  if (!enabled() || roundIds.length === 0) return out;
+  if (roundIds.length === 0) return out;
   try {
     const { data } = await admin.from('group_posts').select('id, creator_id, family_live_watch, family_live_location, family_live_restore').in('id', roundIds)
       .or('family_live_watch.not.is.null,family_live_location.not.is.null,family_live_restore.not.is.null');

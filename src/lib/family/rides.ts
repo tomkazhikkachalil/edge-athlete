@@ -61,10 +61,22 @@ const DEFAULT_LENGTH = 2 * HOUR;
  *  an end date far away must not be a standing key to medical notes. */
 export const EMERGENCY_MAX_LENGTH = 12 * HOUR;
 
-/** Open from one hour before the start to one hour after the end. */
-export function emergencyWindowOpen(startsAt: string | null, endsAt: string | null, nowMs: number): boolean {
+/** The event must have existed this long before its window opens: an event
+ *  made a minute ago is not a key to medical notes. Counted from when it was
+ *  MADE, not last changed: a coach who fixes the field mid-game must not
+ *  lose the info for half an hour. (Moving an old event to now stays
+ *  possible; every view is recorded and the guardians see it in Recent.) */
+export const EMERGENCY_SETTLE_MS = 30 * 60_000;
+
+/**
+ * Open from one hour before the start to one hour after the end, and only
+ * for an event made at least thirty minutes ago (unreadable = closed).
+ */
+export function emergencyWindowOpen(startsAt: string | null, endsAt: string | null, nowMs: number, createdAt: string | null): boolean {
   const start = startsAt ? Date.parse(startsAt) : NaN;
   if (!Number.isFinite(start)) return false;
+  const written = createdAt ? Date.parse(createdAt) : NaN;
+  if (!Number.isFinite(written) || nowMs - written < EMERGENCY_SETTLE_MS) return false;
   const parsedEnd = endsAt ? Date.parse(endsAt) : NaN;
   const end = Number.isFinite(parsedEnd) && parsedEnd >= start ? Math.min(parsedEnd, start + EMERGENCY_MAX_LENGTH) : start + DEFAULT_LENGTH;
   return nowMs >= start - HOUR && nowMs <= end + HOUR;

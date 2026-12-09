@@ -79,7 +79,7 @@ export async function GET(
       convIds.length > 0
         ? admin
             .from('conversation_participants')
-            .select('conversation_id, profile_id, profiles:profile_id (id, first_name, last_name, full_name, handle, avatar_url, user_type, dob)')
+            .select('conversation_id, profile_id, profiles:profile_id (id, first_name, last_name, full_name, handle, avatar_url, user_type, dob, supervision_state)')
             .in('conversation_id', convIds)
             .neq('profile_id', profileId)
         : Promise.resolve({ data: [], error: null }),
@@ -121,7 +121,7 @@ export async function GET(
     // One row per contact person (a contact with several severed threads
     // still appears once — earliest first-contact, summed volume).
     const byContact = new Map<string, {
-      profile: { id: string; first_name: string | null; last_name: string | null; full_name: string | null; handle: string | null; avatar_url: string | null; user_type?: string | null; dob?: string | null };
+      profile: { id: string; first_name: string | null; last_name: string | null; full_name: string | null; handle: string | null; avatar_url: string | null; user_type?: string | null; dob?: string | null; supervision_state?: string | null };
       firstContactAt: string | null;
       messageCount: number;
       held: boolean;
@@ -131,7 +131,7 @@ export async function GET(
       const profile = (Array.isArray(raw) ? raw[0] : raw) as {
         id: string; first_name: string | null; last_name: string | null;
         full_name: string | null; handle: string | null; avatar_url: string | null;
-        user_type?: string | null; dob?: string | null;
+        user_type?: string | null; dob?: string | null; supervision_state?: string | null;
       } | null;
       if (!profile) continue;
       const existing = byContact.get(profile.id) ?? {
@@ -160,7 +160,7 @@ export async function GET(
     const contacts = [...byContact.values()].map(entry => {
       const ledger = ledgerByContact.get(entry.profile.id);
       return {
-        kid: isKidAccount(entry.profile.user_type ?? null, entry.profile.dob ?? null, today),
+        kid: isKidAccount(entry.profile.user_type ?? null, entry.profile.dob ?? null, today, entry.profile.supervision_state ?? null),
         profileId: entry.profile.id,
         firstName: entry.profile.first_name,
         lastName: entry.profile.last_name,

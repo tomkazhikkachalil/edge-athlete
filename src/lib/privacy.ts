@@ -87,9 +87,9 @@ export async function canViewProfile(
 
   // Lock now (328): a guardian locked this athlete's account. Closed to
   // everyone but the athlete and their managers (both answered above),
-  // whatever the visibility says. Read only in a build with the redesign on:
-  // with it off nobody can lock.
-  if (FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2) {
+  // whatever the visibility says. NOT behind the redesign's switch (Dec 8
+  // 2026): a lock that exists holds whatever build is serving.
+  {
     const { data: lock } = await supabaseAdmin.from('athlete_locks').select('profile_id').eq('profile_id', profileId).maybeSingle();
     if (lock) return { canView: false, limitedAccess: true, reason: 'not_following' };
   }

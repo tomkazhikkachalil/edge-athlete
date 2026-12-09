@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { requireAuth, getProfileRole, getSupabaseAdmin } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { UUID_RE } from '@/lib/uuid';
@@ -16,6 +17,8 @@ export async function POST(
 ) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
     const { profileId, conversationId } = await params;
     if (!FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES) {
       return NextResponse.json({ error: 'Not available' }, { status: 404 });

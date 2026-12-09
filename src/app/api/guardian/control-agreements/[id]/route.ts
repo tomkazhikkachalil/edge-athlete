@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { requireAuth, getProfileRole, getSupabaseAdmin } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -16,6 +17,8 @@ export async function POST(
 ) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'family-settings', { userId: user.id });
+    if (limited) return limited;
     const { id } = await params;
     if (!FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES || !isUuid(id)) {
       return NextResponse.json({ error: 'Not available' }, { status: 404 });
@@ -34,6 +37,10 @@ export async function POST(
     }
     if (agreement.status !== 'pending') {
       return NextResponse.json({ error: 'This was already answered.' }, { status: 409 });
+    }
+    // A locked account: only the request to unlock can be agreed to.
+    if (body.decision === 'agree' && !agreement.change.unlock && (await (await import('@/lib/family/safety-server')).isLocked(admin, agreement.profileId))) {
+      return NextResponse.json({ error: 'This account is locked. Unlock it first.', code: 'account_locked' }, { status: 409 });
     }
     const result = await decideAgreement(admin, user.id, agreement, body.decision === 'agree');
     if (!result.ok) {

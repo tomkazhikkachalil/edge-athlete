@@ -85,6 +85,9 @@ export async function POST(request: NextRequest) {
       result = await applySafetyPatch(admin, user.id, transfer.profile_id, rest);
       skipped = ['visibility'];
     }
+    if (!result.ok && result.reason === 'locked') {
+      return NextResponse.json({ error: 'This account is locked. Unlock it first.', code: 'account_locked' }, { status: 409 });
+    }
     if (!result.ok) {
       return NextResponse.json({ error: 'Could not apply the settings' }, { status: 500 });
     }

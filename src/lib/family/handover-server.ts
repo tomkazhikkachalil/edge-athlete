@@ -46,6 +46,9 @@ export async function endFamilyAtHandover(admin: SupabaseClient, profileId: stri
   await step('controls', async () => admin.from('athlete_controls').delete().eq('profile_id', profileId));
   await step('asks', async () => admin.from('control_asks').update({ status: 'withdrawn', decided_at: now }).eq('profile_id', profileId).eq('status', 'pending'));
   await step('agreements', async () => admin.from('control_agreements').update({ status: 'withdrawn', decided_at: now }).eq('profile_id', profileId).eq('status', 'pending'));
+  // The seats that stay (a former guardian is a viewer now; a helper stays a
+  // viewer) are plain follow-level seats: no abilities, no family label.
+  await step('seats', async () => admin.from('profile_access').update({ can_schedule: false, can_approvals: false, can_chats: false, label: null }).eq('profile_id', profileId).eq('role', 'viewer'));
   // Share card links.
   await step('share cards', async () => admin.from('athlete_share_cards').update({ revoked_at: now }).eq('profile_id', profileId).is('revoked_at', null));
   // Who's taking them.

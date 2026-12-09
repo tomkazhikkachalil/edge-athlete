@@ -38,19 +38,27 @@ describe("who's taking them", () => {
 
 describe('emergency info for coaches', () => {
   const at = (s: string) => Date.parse(`2026-12-04T${s}:00Z`);
+  const OLD = '2026-11-01T00:00:00Z';
+  it('closed for an event made in the last thirty minutes, or with no readable stamp', () => {
+    const s = '2026-12-04T17:00:00Z';
+    expect(emergencyWindowOpen(s, null, at('17:00'), '2026-12-04T16:31:00Z')).toBe(false);
+    expect(emergencyWindowOpen(s, null, at('17:00'), '2026-12-04T16:30:00Z')).toBe(true);
+    expect(emergencyWindowOpen(s, null, at('17:00'), null)).toBe(false);
+    expect(emergencyWindowOpen(s, null, at('17:00'), 'nope')).toBe(false);
+  });
   it('open one hour before to one hour after', () => {
     const s = '2026-12-04T17:00:00Z';
     const e = '2026-12-04T18:30:00Z';
-    expect(emergencyWindowOpen(s, e, at('15:59'))).toBe(false);
-    expect(emergencyWindowOpen(s, e, at('16:00'))).toBe(true);
-    expect(emergencyWindowOpen(s, e, at('19:30'))).toBe(true);
-    expect(emergencyWindowOpen(s, e, at('19:31'))).toBe(false);
+    expect(emergencyWindowOpen(s, e, at('15:59'), OLD)).toBe(false);
+    expect(emergencyWindowOpen(s, e, at('16:00'), OLD)).toBe(true);
+    expect(emergencyWindowOpen(s, e, at('19:30'), OLD)).toBe(true);
+    expect(emergencyWindowOpen(s, e, at('19:31'), OLD)).toBe(false);
     // An end far away opens no standing window: twelve hours of the event count, then one more.
-    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:00:00Z'))).toBe(true);
-    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:01:00Z'))).toBe(false);
-    expect(emergencyWindowOpen(s, null, at('20:00'))).toBe(true);   // no end: two hours long
-    expect(emergencyWindowOpen(s, null, at('20:01'))).toBe(false);
-    expect(emergencyWindowOpen(null, null, at('17:00'))).toBe(false);
+    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:00:00Z'), OLD)).toBe(true);
+    expect(emergencyWindowOpen('2026-12-04T10:00:00Z', '2027-12-04T10:00:00Z', Date.parse('2026-12-04T23:01:00Z'), OLD)).toBe(false);
+    expect(emergencyWindowOpen(s, null, at('20:00'), OLD)).toBe(true);   // no end: two hours long
+    expect(emergencyWindowOpen(s, null, at('20:01'), OLD)).toBe(false);
+    expect(emergencyWindowOpen(null, null, at('17:00'), OLD)).toBe(false);
   });
   it('reads the contact and the notes, nothing else', () => {
     expect(emergencyFromAnswers({ emergencyContact: { name: ' Jordan Lee ', phone: '555-0100' }, medicalNotes: 'Asthma', other: 'x' }))

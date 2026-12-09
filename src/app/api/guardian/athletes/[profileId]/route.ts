@@ -83,6 +83,9 @@ export async function PATCH(
           error: 'Complete the consent review before making this profile public.'
         }, { status: 403 });
       }
+      if (result.reason === 'locked') {
+        return NextResponse.json({ error: 'This account is locked. Unlock it first.', code: 'account_locked' }, { status: 409 });
+      }
       return NextResponse.json({ error: 'Could not save the change. Please try again.' }, { status: 500 });
     }
 

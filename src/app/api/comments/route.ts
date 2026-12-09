@@ -321,6 +321,16 @@ export async function POST(request: NextRequest) {
     }
     const authorId = gate.actingAs ? gate.actorId : profile.id;
 
+    // Lock now (Tom, Dec 8 2026: a lock stops everything public). A locked
+    // athlete does not comment, and nobody comments as them, until unlocked.
+    {
+      const { isLocked } = await import('@/lib/family/safety-server');
+      if (await isLocked(getSupabaseAdmin(), authorId)) {
+        const { ACCOUNT_LOCKED } = await import('@/lib/family/safety');
+        return NextResponse.json(ACCOUNT_LOCKED, { status: 403 });
+      }
+    }
+
     // Supervised minors commenting as THEMSELVES: the guardian's per-athlete
     // comment_moderation toggle decides instant vs held-for-review (095).
     // Mirrors the posts pending pipeline; guardian acting-as comments are
@@ -335,7 +345,13 @@ export async function POST(request: NextRequest) {
     let commentHeadsUp = false;
     if (!gate.actingAs) {
       const { getProfileRole } = await import('@/lib/auth-server');
-      const selfRole = await getProfileRole(user.id, user.id);
+      let selfRole = await getProfileRole(user.id, user.id);
+      // No seat row at all: the profile itself says whether it is managed
+      // (the posts route's rule, Dec 8 2026).
+      if (selfRole === null) {
+        const { data: own } = await getSupabaseAdmin().from('profiles').select('supervision_state').eq('id', user.id).maybeSingle();
+        if (own?.supervision_state === 'supervised') selfRole = 'supervised';
+      }
       if (selfRole === 'supervised') {
         const { data: modRow } = await getSupabaseAdmin()
           .from('profiles')

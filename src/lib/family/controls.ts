@@ -160,11 +160,19 @@ export function ageInYears(dob: string | null | undefined, today: Date): number 
 
 /**
  * Is the other account a kid, for "Chats with kids" vs "Chats with adults"?
- * Only an athlete account with a readable birth date under 16. Everything
- * else — a coach, scout, parent, club, an account with no birth date — is an
- * adult: when unsure, the stricter row applies.
+ * Only a MANAGED athlete account with a readable birth date under 16 (Tom,
+ * Dec 8 2026: a birth date anyone can type proves nothing; a guardian set
+ * this one and locked it). Everything else — a coach, scout, parent, club,
+ * an account with no birth date, a self-made account of any claimed age —
+ * is an adult: when unsure, the stricter row applies.
  */
-export function isKidAccount(userType: string | null | undefined, dob: string | null | undefined, today: Date): boolean {
+export function isKidAccount(
+  userType: string | null | undefined,
+  dob: string | null | undefined,
+  today: Date,
+  supervisionState: string | null | undefined
+): boolean {
+  if (supervisionState !== 'supervised') return false;
   if (userType !== 'athlete') return false;
   const age = ageInYears(dob, today);
   return age !== null && age < KID_UNDER_AGE;

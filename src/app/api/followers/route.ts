@@ -235,6 +235,19 @@ export async function POST(request: NextRequest) {
 
     const supabaseAdmin = getSupabaseAdmin();
 
+    // Lock now (Dec 8 2026): no new fan while the account is locked, whoever
+    // answers (the athlete or a guardian). Declining still works.
+    if (action === 'accept') {
+      const { isLocked } = await import('@/lib/family/safety-server');
+      if (await isLocked(supabaseAdmin, actingFor)) {
+        const { ACCOUNT_LOCKED } = await import('@/lib/family/safety');
+        return NextResponse.json(
+          actingFor === user.id ? ACCOUNT_LOCKED : { error: 'This account is locked. Unlock it first.', code: 'account_locked' },
+          { status: actingFor === user.id ? 403 : 409 }
+        );
+      }
+    }
+
     if (action === 'accept') {
       // Accept a follow request — return the row so the cross-notify below
       // knows who the requester was.

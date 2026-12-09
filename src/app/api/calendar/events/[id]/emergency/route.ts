@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rate-limit';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { FEATURE_FLAGS } from '@/lib/features';
 import { isUuid } from '@/lib/uuid';
@@ -30,7 +31,7 @@ async function candidates(eventId: string, coachId: string): Promise<{ title: st
   const admin = getSupabaseAdmin();
   const { data: event } = await admin
     .from('events')
-    .select('id, title, starts_at, ends_at, status, org_id, division_id, team_id')
+    .select('id, title, starts_at, ends_at, status, org_id, division_id, team_id, created_at')
     .eq('id', eventId)
     .maybeSingle();
   if (!event || event.status !== 'active') return null;
@@ -40,7 +41,8 @@ async function candidates(eventId: string, coachId: string): Promise<{ title: st
   const { canScheduleForScope } = await import('@/lib/calendar/scope-authz-server');
   if (!(await canScheduleForScope(admin, scope, coachId))) return null;
   const title = (event.title as string) || 'an event';
-  if (!emergencyWindowOpen(event.starts_at as string | null, event.ends_at as string | null, Date.now())) {
+  // An event made in the last thirty minutes does not open the window.
+  if (!emergencyWindowOpen(event.starts_at as string | null, event.ends_at as string | null, Date.now(), (event.created_at as string | null) ?? null)) {
     return { title, open: false, rows: [] };
   }
 
@@ -89,6 +91,8 @@ async function candidates(eventId: string, coachId: string): Promise<{ title: st
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'emergency-info', { userId: user.id });
+    if (limited) return limited;
     const { id } = await params;
     if (!available() || !isUuid(id)) return NOT_FOUND();
     const found = await candidates(id, user.id);
@@ -104,6 +108,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireAuth(request);
+    const limited = await enforceRateLimit(request, 'emergency-info', { userId: user.id });
+    if (limited) return limited;
     const { id } = await params;
     if (!available() || !isUuid(id)) return NOT_FOUND();
     const body = (await request.json().catch(() => null)) as { profileId?: unknown } | null;

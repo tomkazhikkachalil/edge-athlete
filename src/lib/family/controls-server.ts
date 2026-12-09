@@ -112,7 +112,7 @@ export type ApplyControlsResult =
       /** A preset asked for a public profile but consent is not approved: everything else was applied. */
       visibilityHeld: boolean;
     }
-  | { ok: false; reason: 'not_supervised' | 'invalid' | 'update_failed' };
+  | { ok: false; reason: 'not_supervised' | 'invalid' | 'locked' | 'update_failed' };
 
 /**
  * Change an athlete's Controls: some rows, or a whole preset (which also
@@ -129,6 +129,9 @@ export async function applyControls(
 ): Promise<ApplyControlsResult> {
   const before = await readControlsState(admin, profileId);
   if (!before || !before.supervised) return { ok: false, reason: 'not_supervised' };
+  // A locked account's Controls wait for the unlock, whoever asks (the
+  // Controls screen, an allowed Ask, an agreed request).
+  if (await (await import('./safety-server')).isLocked(admin, profileId)) return { ok: false, reason: 'locked' };
 
   const preset = change.preset ? PRESETS[change.preset] : null;
   const next: Controls = { ...before.controls, ...(preset?.controls ?? {}), ...(change.rows ?? {}) };

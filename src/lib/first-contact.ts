@@ -148,9 +148,9 @@ async function holdsContactFor(admin: SupabaseClient, childId: string, contactId
     ]);
     const [controls, { data: contact }] = await Promise.all([
       readControls(admin, childId),
-      admin.from('profiles').select('user_type, dob').eq('id', contactId).maybeSingle(),
+      admin.from('profiles').select('user_type, dob, supervision_state').eq('id', contactId).maybeSingle(),
     ]);
-    const kid = isKidAccount(contact?.user_type ?? null, (contact?.dob as string | null) ?? null, new Date());
+    const kid = isKidAccount(contact?.user_type ?? null, (contact?.dob as string | null) ?? null, new Date(), contact?.supervision_state ?? null);
     return holdsNewContact(controls[chatRowFor(kid)]);
   } catch (e) {
     console.error('[first-contact] controls read failed, holding:', e);

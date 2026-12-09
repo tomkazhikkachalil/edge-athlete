@@ -48,6 +48,10 @@ export default function SafetyPanel({
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The press that locked ends with a click on the same button, which by
+  // then says "tap to unlock". That click is not a second decision.
+  const lockedByThisPress = useRef(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editingQuiet, setEditingQuiet] = useState(false);
   const [start, setStart] = useState('21:00');
   const [end, setEnd] = useState('07:00');
@@ -63,9 +67,12 @@ export default function SafetyPanel({
   const load = useCallback(async () => {
     try {
       const res = await fetch(url, { cache: 'no-store' });
-      if (res.ok) take((await res.json()) as SafetyData);
+      if (!res.ok) throw new Error('load');
+      take((await res.json()) as SafetyData);
+      setLoadFailed(false);
     } catch {
-      // The panel stays hidden; Controls above it still work.
+      // Say so: a missing Lock now is not something to leave unexplained.
+      setLoadFailed(true);
     }
   }, [url, take]);
   useEffect(() => {
@@ -106,6 +113,8 @@ export default function SafetyPanel({
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     setHolding(false);
+    // The release's own click comes right after this event: clear once it has passed.
+    if (lockedByThisPress.current) setTimeout(() => { lockedByThisPress.current = false; }, 0);
   };
   const startHold = () => {
     if (!canEdit || busy || data?.locked || timer.current) return;
@@ -113,11 +122,24 @@ export default function SafetyPanel({
     timer.current = setTimeout(() => {
       timer.current = null;
       setHolding(false);
+      lockedByThisPress.current = true;
       void setLock('lock');
     }, HOLD_MS);
   };
 
-  if (!data) return null;
+  if (!data) {
+    if (!loadFailed) return null;
+    return (
+      <div className={`${CARD} mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3`} role="alert" data-family-safety-error={part}>
+        <p className="text-sm text-secondary">
+          {part === 'lock' ? 'Lock now did not load.' : part === 'schedule' ? 'Emergency info did not load.' : 'Safety settings did not load.'}
+        </p>
+        <button type="button" onClick={() => void load()} className="min-h-[44px] rounded-xl border border-border-strong px-4 text-sm font-semibold text-primary">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (part === 'lock') {
     const locked = !!data.locked;
@@ -128,15 +150,25 @@ export default function SafetyPanel({
           disabled={!canEdit || busy || (locked && !!data.unlockWaiting)}
           aria-label={locked ? `Unlock ${firstName}'s account` : `Hold for two seconds to lock ${firstName}'s account`}
           aria-pressed={locked}
-          onPointerDown={locked ? undefined : startHold}
+          onPointerDown={() => {
+            lockedByThisPress.current = false; // a new press
+            if (!locked) startHold();
+          }}
           onPointerUp={stopHold}
           onPointerLeave={stopHold}
           onPointerCancel={stopHold}
           onKeyDown={e => {
-            if (!locked && !e.repeat && (e.key === ' ' || e.key === 'Enter')) startHold();
+            if (e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return;
+            lockedByThisPress.current = false; // a new press
+            if (!locked) startHold();
           }}
           onKeyUp={stopHold}
-          onClick={locked ? () => void setLock('unlock') : undefined}
+          onClick={() => {
+            // Every click of the locking press: the release, and each
+            // repeat while Enter is held. Cleared just after the release.
+            if (lockedByThisPress.current) return;
+            if (locked) void setLock('unlock');
+          }}
           onContextMenu={e => e.preventDefault()}
           data-family-lock-dial=""
           className="relative grid h-24 w-24 shrink-0 touch-none select-none place-items-center rounded-full disabled:opacity-60"
