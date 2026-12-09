@@ -16,7 +16,7 @@ import { FEATURE_FLAGS } from '@/lib/features';
 import { FamilyAthleteHero, Fold, TabHeading, parseAthleteTab, type AthleteTab } from '@/components/family/athlete-page-bits';
 import ControlsPanel from '@/components/family/ControlsPanel';
 import SafetyPanel from '@/components/family/SafetyPanel';
-import { RideLine, useRides } from '@/components/family/Rides';
+import { RideLine, RidesLoadFailed, useRides } from '@/components/family/Rides';
 import ShareCardControls from '@/components/family/ShareCardControls';
 import ManagersPanel from '@/components/family/ManagersPanel';
 import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
@@ -181,6 +181,8 @@ export default function GuardianAthletePage() {
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [saving, setSaving] = useState(false);
+  // The Controls panel writes the same three settings (a preset): one busy state between the two.
+  const [controlsBusy, setControlsBusy] = useState(false);
   // Counts the guardian's own changes. A load that started before a change
   // must not put the older answer back over it (the iPhone "choice did not
   // stick" race, Dec 7 2026: sign-in can hand this page two `user` objects
@@ -639,7 +641,7 @@ export default function GuardianAthletePage() {
     messaging_permission?: MessagingPermission;
     comment_moderation?: CommentModeration;
   }) => {
-    if (!athlete || saving) return;
+    if (!athlete || saving || controlsBusy) return;
     const before = athlete;
     edits.current += 1;
     setAthlete({ ...athlete, ...patch });
@@ -882,6 +884,8 @@ export default function GuardianAthletePage() {
                       age={ageInYears(athlete.dob, new Date())}
                       guardianFirstName={myProfile?.first_name || 'Your guardian'}
                       canEdit
+                      held={saving}
+                      onBusyChange={setControlsBusy}
                       visibility={athlete.visibility}
                       messagingPermission={athlete.messaging_permission}
                       onSafetyChanged={patch => { edits.current += 1; setAthlete(a => (a ? { ...a, ...(patch as Partial<typeof a>) } : a)); }}
@@ -911,7 +915,7 @@ export default function GuardianAthletePage() {
                         key={option.value}
                         option={option}
                         selected={athlete.visibility === option.value}
-                        disabled={saving}
+                        disabled={saving || controlsBusy}
                         onSelect={v => applySafety({ visibility: v })}
                       />
                     ))}
@@ -932,7 +936,7 @@ export default function GuardianAthletePage() {
                         key={option.value}
                         option={option}
                         selected={athlete.messaging_permission === option.value}
-                        disabled={saving}
+                        disabled={saving || controlsBusy}
                         onSelect={v => applySafety({ messaging_permission: v })}
                       />
                     ))}
@@ -954,7 +958,7 @@ export default function GuardianAthletePage() {
                         key={option.value}
                         option={option}
                         selected={(athlete.comment_moderation ?? 'held') === option.value}
-                        disabled={saving}
+                        disabled={saving || controlsBusy}
                         onSelect={v => applySafety({ comment_moderation: v })}
                       />
                     ))}
@@ -1210,6 +1214,7 @@ export default function GuardianAthletePage() {
                   <p className="mt-3 px-1 text-xs text-muted">You see who and how often, never what was said.</p>
                 )}
                 {v2 && show('schedule') && <TabHeading>Next two weeks</TabHeading>}
+                {v2 && show('schedule') && <RidesLoadFailed rides={rides} />}
                 {/* Calendar (Round I): read-only schedule + decline */}
                 {show('schedule') && (
                   <section className="bg-surface border border-border rounded-lg p-5 mb-4">

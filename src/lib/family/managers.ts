@@ -20,6 +20,26 @@ export const GUARDIAN_CAP = 2;
 /** Tom, Dec 4 2026: two guardians plus up to four helpers. */
 export const HELPER_CAP = 4;
 
+/** The helper cap of the build that is serving: four with the redesign, two as before. */
+export function helperCapFor(redesignOn: boolean): number {
+  return redesignOn ? HELPER_CAP : 2;
+}
+
+/**
+ * Two claims can pass the "is there room" check at the same moment. After a
+ * seat is written, the seats in the order they were granted decide: the
+ * first `cap` stay, a later one is taken back. `seats` oldest first.
+ */
+export function helperSeatKept(seats: readonly string[], userId: string, cap: number): boolean {
+  const at = seats.indexOf(userId);
+  return at !== -1 && at < cap;
+}
+
+/** An invite is only good while the guardian who sent it still is one. No sender on record: as before. */
+export function inviteSenderStillGuardian(createdBy: string | null | undefined, guardianIds: readonly string[]): boolean {
+  return !createdBy || guardianIds.includes(createdBy);
+}
+
 export type AlertChoice = 'all' | 'safety' | 'digest';
 export const ALERT_CHOICES: readonly AlertChoice[] = ['all', 'safety', 'digest'];
 export const ALERT_LABEL: Record<AlertChoice, string> = {

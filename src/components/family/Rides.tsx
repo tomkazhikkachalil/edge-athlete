@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/components/Toast';
+import { LoadFailed, loadFailed } from './ui';
 import { askTarget, rideLine, rideState, type RidePerson } from '@/lib/family/rides';
 
 interface RidesData {
@@ -19,15 +20,23 @@ export function useRides(athleteId: string, eventIds: string[], on: boolean) {
   const { showError } = useToast();
   const [data, setData] = useState<RidesData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // A failed load is said, with a way to try again (Dec 8 2026): before, the lines were simply absent.
+  const [failed, setFailed] = useState(false);
   const key = useMemo(() => [...eventIds].sort().join(','), [eventIds]);
 
   const load = useCallback(async () => {
     if (!on || !key) return;
     try {
       const res = await fetch(`/api/guardian/athletes/${athleteId}/rides?eventIds=${key}`, { cache: 'no-store' });
-      if (res.ok) setData((await res.json()) as RidesData);
+      if (res.ok) {
+        setData((await res.json()) as RidesData);
+        setFailed(false);
+      } else {
+        setFailed(loadFailed(res.status));
+      }
     } catch {
-      // The schedule stands without it.
+      // The schedule stands without it; the screen says so.
+      setFailed(true);
     }
   }, [athleteId, key, on]);
   useEffect(() => {
@@ -51,7 +60,12 @@ export function useRides(athleteId: string, eventIds: string[], on: boolean) {
       setBusy(null);
     }
   };
-  return { data, busy, act };
+  return { data, busy, act, failed: failed && !data, reload: load };
+}
+
+/** One line above the schedule when "who's taking them" did not load. */
+export function RidesLoadFailed({ rides }: { rides: ReturnType<typeof useRides> }) {
+  return rides.failed ? <LoadFailed what="Who's taking them" onRetry={() => void rides.reload()} /> : null;
 }
 
 const BTN = 'inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-50';

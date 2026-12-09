@@ -139,10 +139,11 @@ export async function readShareCard(admin: Admin, token: string, nowMs = Date.no
   if (!row || shareState(row as ShareCardRow, nowMs) !== 'on') return null;
   const athleteId = (row as ShareCardRow).profile_id;
   const [{ data: p }, { data: lock }] = await Promise.all([
-    admin.from('profiles').select('id, first_name, last_name, full_name, avatar_url, sport, school, class_year, graduation_year, height_cm, supervision_state, departed_at').eq('id', athleteId).maybeSingle(),
+    admin.from('profiles').select('id, first_name, last_name, full_name, avatar_url, sport, school, class_year, graduation_year, height_cm, supervision_state, departed_at, deletion_requested_at').eq('id', athleteId).maybeSingle(),
     admin.from('athlete_locks').select('profile_id').eq('profile_id', athleteId).maybeSingle(),
   ]);
-  if (!p || p.departed_at || p.supervision_state !== 'supervised' || lock) return null;
+  // A parked account (deletion asked for, Dec 8 2026) shows nothing either.
+  if (!p || p.departed_at || p.deletion_requested_at || p.supervision_state !== 'supervised' || lock) return null;
 
   const sport = (p.sport as string | null) || null;
   let tiles: Array<{ label: string; value: string }> = [];

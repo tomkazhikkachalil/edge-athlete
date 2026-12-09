@@ -6,7 +6,7 @@ import { createGuardianInvite } from '@/lib/guardian-invites';
 import { emailService } from '@/lib/email-service';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { reportRouteError } from '@/lib/observability/report';
-import { HELPER_CAP, MANAGER_ABILITIES, abilitiesOf, cleanLabel, parseAbilities } from '@/lib/family/managers';
+import { HELPER_CAP, helperCapFor, MANAGER_ABILITIES, abilitiesOf, cleanLabel, parseAbilities } from '@/lib/family/managers';
 
 // ── /api/guardian/athletes/[profileId]/guardians ──────────────────────────────
 // The co-guardian lifecycle, guardian-facing (previously admin-only): list
@@ -139,7 +139,7 @@ export async function POST(
     }
     // Viewer cap is route-layer by design (048's trigger counts guardians only).
     // Co-managers (327): four helpers with the redesign on; two as before.
-    const helperCap = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? HELPER_CAP : 2;
+    const helperCap = helperCapFor(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2);
     if (grantRole === 'viewer' && rows.filter(r => r.role === 'viewer').length >= helperCap) {
       return NextResponse.json(
         { error: helperCap === 2 ? 'This athlete already has two view-only members.' : `This athlete already has ${HELPER_CAP} helpers.` },

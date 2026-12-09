@@ -1,5 +1,6 @@
 'use client';
 
+import { ACCOUNT_LOCKED } from '@/lib/family/safety';
 import { useState, useEffect, useCallback, useRef, useMemo, useReducer } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -1112,7 +1113,14 @@ export default function CommentSection({
           )}
 
           {/* Error message */}
-          {error && (
+          {/* A locked account is not an error (Dec 8 2026): said calmly, the way the banner says it. */}
+          {error && error === ACCOUNT_LOCKED.error && (
+            <div className="ea-surface mb-3 rounded-2xl px-3 py-2 text-sm text-secondary" role="status" data-comment-locked="">
+              <p className="font-semibold text-primary">Comments are paused</p>
+              <p>This account is locked by a guardian. Nothing was deleted, and comments work again once it is unlocked.</p>
+            </div>
+          )}
+          {error && error !== ACCOUNT_LOCKED.error && (
             <div className="mb-3 p-2 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded text-red-600 dark:text-red-400 text-sm">
               {error}
             </div>

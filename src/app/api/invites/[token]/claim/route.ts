@@ -1,3 +1,5 @@
+import { helperCapFor, inviteSenderStillGuardian } from '@/lib/family/managers';
+import { helperSeatHolds } from '@/lib/family/managers-server';
 import { NextRequest, NextResponse } from 'next/server';
 import * as Sentry from '@/lib/observability/sentry-server';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
@@ -94,10 +96,18 @@ export async function POST(
           { status: 409 }
         );
       }
+      // The invite is only good while the guardian who sent it still is one
+      // (Dec 8 2026: a removed guardian's open link could still seat a helper).
+      if (!inviteSenderStillGuardian(peeked.created_by, rows.filter(g => g.role === 'guardian').map(g => g.user_id as string))) {
+        return NextResponse.json(
+          { error: 'This invite is no longer valid. Ask a guardian of this athlete to send a new one.' },
+          { status: 410 }
+        );
+      }
       // Viewer cap is route-layer by design — 048's cap trigger counts only
       // role='guardian' (deliberate, see migration 138).
       // Co-managers (327): four helpers with the redesign on; two as before.
-      const helperCap = FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 ? 4 : 2;
+      const helperCap = helperCapFor(FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2);
       if (grantRole === 'viewer' && rows.filter(g => g.role === 'viewer').length >= helperCap) {
         return NextResponse.json(
           { error: helperCap === 2 ? 'This athlete already has two view-only members.' : 'This athlete already has four helpers.' },
@@ -126,6 +136,16 @@ export async function POST(
           role: 'viewer',
           granted_by: consumed.created_by ?? user.id,
         }));
+        // Two claims can pass the cap check at once: the seats in the order
+        // they were granted decide, and a seat past the cap is taken back.
+        if (!grantError && !(await helperSeatHolds(admin, childId, user.id, helperCap))) {
+          await admin.from('profile_access').delete().eq('user_id', user.id).eq('profile_id', childId).eq('role', 'viewer');
+          await admin.from('guardian_invites').update({ consumed_at: null }).eq('id', consumed.id);
+          return NextResponse.json(
+            { error: helperCap === 2 ? 'This athlete already has two view-only members.' : 'This athlete already has four helpers.' },
+            { status: 409 }
+          );
+        }
         if (!grantError) {
           // Mirror the RPC's audit discipline (append-only, best-effort).
           await admin.from('profile_access_audit').insert({

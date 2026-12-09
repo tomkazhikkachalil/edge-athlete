@@ -58,6 +58,13 @@ export default function AthleteControls() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state lands after the await
     if (on) void load();
   }, [on, load]);
+  // A guardian's change (or an answer to an Ask) shows when they come back to the tab.
+  useEffect(() => {
+    if (!on) return;
+    const again = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [on, load]);
 
   if (on && !data && failed) return <LoadFailed what="Your settings from your guardian" onRetry={() => void load()} />;
   if (!on || !data?.managed || !data.controls) return null;

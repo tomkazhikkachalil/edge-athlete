@@ -76,6 +76,8 @@ export default function ControlsPanel({
   onSafetyChanged,
   presetCardsOnly = false,
   onPresetApplied,
+  held = false,
+  onBusyChange,
 }: {
   athleteId: string;
   firstName: string;
@@ -91,11 +93,21 @@ export default function ControlsPanel({
   /** Setup step 4: only the three preset cards. */
   presetCardsOnly?: boolean;
   onPresetApplied?: (preset: ControlPreset) => void;
+  /** The page is saving one of the same settings (who sees, who can message, comments): wait for it. */
+  held?: boolean;
+  /** Tell the page a save here is in flight, so its own switches wait too. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { showError, showNotice } = useToast();
   const [data, setData] = useState<ControlsPayload | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  // One busy state for both writers of the same settings (Dec 8 2026): a
+  // preset here and a switch on the page could cross on the wire.
+  const blocked = busy || held;
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   const [confirmPreset, setConfirmPreset] = useState<ControlPreset | null>(null);
   const [asAthlete, setAsAthlete] = useState(false);
 
@@ -115,7 +127,7 @@ export default function ControlsPanel({
   }, [load]);
 
   const save = async (body: { rows?: Partial<Controls>; preset?: ControlPreset }, optimistic?: Controls) => {
-    if (!data || busy || !canEdit) return;
+    if (!data || blocked || !canEdit) return;
     const before = data;
     if (optimistic) setData({ ...data, controls: optimistic });
     setBusy(true);
@@ -194,7 +206,7 @@ export default function ControlsPanel({
           <button
             key={key}
             type="button"
-            disabled={busy || !canEdit}
+            disabled={blocked || !canEdit}
             aria-pressed={preset === key}
             onClick={() => void save({ preset: key }, PRESETS[key].controls)}
             data-family-preset={key}
@@ -224,7 +236,7 @@ export default function ControlsPanel({
             <button
               key={key}
               type="button"
-              disabled={busy || !canEdit}
+              disabled={blocked || !canEdit}
               aria-pressed={preset === key}
               onClick={() => (preset === key ? undefined : setConfirmPreset(key))}
               data-family-preset={key}
@@ -278,7 +290,7 @@ export default function ControlsPanel({
                     type="button"
                     role="radio"
                     aria-checked={level === option}
-                    disabled={busy || !canEdit}
+                    disabled={blocked || !canEdit}
                     onClick={() => (level === option ? undefined : void save({ rows: { [row]: option } }, { ...data.controls, [row]: option }))}
                     className={`min-h-[40px] rounded-lg border px-1 text-sm font-semibold transition-colors disabled:opacity-60 ${
                       level === option ? 'border-brand bg-surface-raised text-brand-fg-strong' : 'border-transparent text-muted hover:text-primary'

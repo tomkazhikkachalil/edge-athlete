@@ -17,6 +17,8 @@ import FaIcon from '@/components/FaIcon';
 import { faMinus } from '@/lib/icons/fa/minus';
 import { faUpRightAndDownLeftFromCenter } from '@/lib/icons/fa/up-right-and-down-left-from-center';
 import { faXmark } from '@/lib/icons/fa/xmark';
+import { faShieldHalved } from '@/lib/icons/fa/shield-halved';
+import { useShowGuardian } from '@/components/messages/useShowGuardian';
 
 // A fully working conversation in miniature: the same MessageBubble /
 // MessageInput / TypingIndicator the full page uses, the same endpoints,
@@ -43,6 +45,8 @@ export default function MiniChatWindow({
 }) {
   const thread = useMiniThread(conversation.id, currentUserId, minimized);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A managed athlete's lever, in the dock too (the full chat has it in its header).
+  const showGuardian = useShowGuardian(conversation.id);
   const initialDraft = useMemo(() => loadDraft(conversation.id), [conversation.id]);
 
   const identity = conversationIdentity(conversation, currentUserId);
@@ -92,6 +96,18 @@ export default function MiniChatWindow({
           )}
         </span>
         <span className="flex-1 text-sm font-semibold truncate">{title}</span>
+        {showGuardian.supervised && (
+          <button
+            type="button"
+            onClick={showGuardian.open}
+            aria-label="Show this to my guardian"
+            title="Show this to my guardian"
+            data-show-guardian="dock"
+            className="w-6 h-6 rounded hover:bg-violet-500 flex items-center justify-center"
+          >
+            <FaIcon icon={faShieldHalved} className="text-[10px]" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenFull}
@@ -121,6 +137,7 @@ export default function MiniChatWindow({
         </button>
       </div>
 
+      {showGuardian.confirm}
       <CoChatBanner conversation={conversation} currentUserId={currentUserId} compact />
 
       {/* Messages — newest-first + column-reverse = free stick-to-bottom. */}

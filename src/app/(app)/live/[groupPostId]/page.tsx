@@ -39,6 +39,7 @@ import { formatDisplayName } from '@/lib/formatters';
 import type { CompleteGolfScorecard } from '@/types/group-posts';
 import LiveCheers from '@/components/play/LiveCheers';
 import LiveStage from '@/components/golf/live/LiveStage';
+import MyLiveLine from '@/components/family/MyLiveLine';
 import FaIcon from '@/components/FaIcon';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { RoundBadge } from '@/components/golf/scoring/ScoreControls';
@@ -543,6 +544,8 @@ export default function LiveRoundPage() {
           `invisible` (visibility, not display) so it keeps its size — the
           Leaflet container never collapses to 0 (no blank tiles, no relayout)
           and tab flips are paint-only. */}
+      {/* A managed athlete's own live game says what their guardians set (nothing for anyone else). */}
+      <MyLiveLine className="shrink-0" />
       <div className="relative flex-1 min-h-0">
       {/* Scorecard view — scroll position survives tab flips. */}
       {stageRound ? (

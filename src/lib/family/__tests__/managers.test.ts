@@ -115,3 +115,18 @@ describe('"both must agree" has no way around it (Dec 8 2026)', () => {
   });
 });
 
+describe('helper seats and invites (leftovers, Dec 8 2026)', () => {
+  it('the cap follows the build, and the seats in the order granted decide a tie', async () => {
+    const { helperCapFor, helperSeatKept, inviteSenderStillGuardian } = await import('../managers');
+    expect(helperCapFor(true)).toBe(4);
+    expect(helperCapFor(false)).toBe(2);
+    expect(helperSeatKept(['a', 'b', 'c', 'd'], 'd', 4)).toBe(true);
+    expect(helperSeatKept(['a', 'b', 'c', 'd', 'e'], 'e', 4)).toBe(false);
+    expect(helperSeatKept(['a', 'b', 'c', 'd', 'e'], 'd', 4)).toBe(true);
+    expect(helperSeatKept(['a'], 'z', 4)).toBe(false);
+    // An invite dies with its sender's seat; one with no sender on record is as before.
+    expect(inviteSenderStillGuardian('g1', ['g1', 'g2'])).toBe(true);
+    expect(inviteSenderStillGuardian('gone', ['g1'])).toBe(false);
+    expect(inviteSenderStillGuardian(null, [])).toBe(true);
+  });
+});

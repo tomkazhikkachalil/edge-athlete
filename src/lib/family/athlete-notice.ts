@@ -40,6 +40,17 @@ const ROW_WORD: Record<string, string> = {
 const LIVE_WATCH_WORD: Record<string, string> = { nobody: 'nobody', managers: 'your guardians only', fans: 'your fans only', everyone: 'everyone who can see your profile' };
 const LIVE_LOCATION_WORD: Record<string, string> = { hidden: 'never shown', after: 'shown after the game', live: 'shown while you play' };
 
+/** The line on the athlete's own live game: what their guardians set. Null when nothing is limited. */
+export function myLiveLine(live: { watch?: unknown; location?: unknown } | null | undefined): string | null {
+  if (!live) return null;
+  const parts: string[] = [];
+  if (typeof live.watch === 'string' && live.watch !== 'everyone' && LIVE_WATCH_WORD[live.watch]) parts.push(`Who can watch live: ${LIVE_WATCH_WORD[live.watch]}`);
+  if (typeof live.location === 'string' && live.location !== 'live' && LIVE_LOCATION_WORD[live.location]) parts.push(`the place is ${LIVE_LOCATION_WORD[live.location]}`);
+  if (parts.length === 0) return null;
+  const text = parts.join(', ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}. Set by your guardian.`;
+}
+
 function clock(hhmm: unknown): string | null {
   if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}/.test(hhmm)) return null;
   const h = Number(hhmm.slice(0, 2));
