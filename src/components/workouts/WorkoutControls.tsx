@@ -73,6 +73,11 @@ import {
 // seconds after; the tap that ends the rest resets it all. With the target
 // Off the rest is purple throughout — still timed, still counted.
 //
+// The stopwatch dial's geometry (the redesign, Dec 8 2026): 60 ticks, an arc of radius 82 in a 208 box.
+const DIAL_TICKS = Array.from({ length: 60 }, (_, i) => i);
+const DIAL_R = 82;
+const DIAL_C = 2 * Math.PI * DIAL_R;
+
 // The rest target is a PANEL (Rest timer round, Oct 22 2026 — Tom: "the same
 // kind of popup as the stopwatch, with the same smooth transition"): always
 // mounted, its height animates, the bar's measured height carries the
@@ -164,6 +169,10 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
   // How far the key has filled: toward the target while it runs; full with the target Off, and from the target on.
   const restFillPct = rest.startedAt === null ? 0 : targetS ? Math.min(100, Math.round((restS / targetS) * 100)) : 100;
   const side = layout === 'side';
+  // The two panels are sheets (the redesign, Dec 8 2026): on a phone the bar itself becomes the sheet while one is open
+  // (22 px top corners, the page behind dimmed); a short screen scrolls the sheet's body, never the bar's keys.
+  const sheetOpen = targetOpen || stopwatchOpen;
+  const sheetBody = `ea-mech-scroll overflow-y-auto overscroll-contain px-1 pt-2 ${side ? 'max-h-[max(16rem,calc(100vh-26rem))]' : 'max-h-[calc(100vh-11rem)]'}`;
   // The alert, once per rest.
   const alertedForRef = useRef<number | null>(null);
   useEffect(() => {
@@ -193,6 +202,8 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
   const swMs = stopwatchElapsedMs(stopwatch, now);
   const leadLeft = stopwatchLeadInLeftS(stopwatch, now);
   const swShownS = stopwatchDisplayS(stopwatch, now);
+  // The dial's arc: the second hand while counting up, the share of the target while counting down.
+  const dialFrac = stopwatch.mode === 'down' && stopwatch.targetMs ? Math.min(1, swMs / stopwatch.targetMs) : (swMs % 60_000) / 60_000;
   const swTargetS = stopwatch.targetMs !== null ? Math.round(stopwatch.targetMs / 1000) : STOPWATCH_TARGET_DEFAULT_S;
   // The mode and the target are device preferences carried on the session's stopwatch while it runs: seed them once.
   const seededRef = useRef(false);
@@ -280,37 +291,54 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
 
   return (
     <>
-      <div ref={rootRef} className={side ? 'ea-gym-panel rounded-2xl p-3' : 'ea-gym-bar fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]'} data-workout-controls={rest.startedAt !== null ? 'resting' : rest.heldS !== null ? 'rest-held' : 'idle'} data-workout-controls-layout={layout}>
+      {/* The dim behind an open sheet (a phone): a tap on it closes the sheet. Pointer-only; the sheet's own Close key is the keyboard and screen-reader way. */}
+      {!side && sheetOpen && (
+        <div className="ea-gym-dim fixed inset-0 z-40" aria-hidden="true" onClick={() => { setTargetOpen(false); setStopwatchOpen(false); }} data-workout-sheet-dim="" />
+      )}
+      <div ref={rootRef} className={side ? 'ea-gym-panel rounded-2xl p-3' : `${sheetOpen ? 'ea-gym-sheet' : 'ea-gym-bar'} fixed inset-x-0 bottom-0 z-40 px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]`} data-workout-controls={rest.startedAt !== null ? 'resting' : rest.heldS !== null ? 'rest-held' : 'idle'} data-workout-controls-layout={layout}>
         <div className={side ? 'flex flex-col gap-3' : 'mx-auto max-w-md'}>
           {side && header && <div className="flex">{header}</div>}
           {/* The rest target panel (Oct 22 2026): the stopwatch panel's recipe — always mounted, its height animates, inert while closed. */}
           <div
-            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${targetOpen ? 'max-h-[30rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
+            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${targetOpen ? 'max-h-[44rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
             aria-hidden={!targetOpen}
             data-workout-rest-target-open={targetOpen ? 'true' : 'false'}
           >
-            <div className="rounded-xl border border-border bg-surface p-3" data-workout-rest-target-panel="" {...(targetOpen ? {} : { inert: true })}>
+            <div className={`${sheetBody} pb-1`} data-workout-rest-target-panel="" {...(targetOpen ? {} : { inert: true })}>
               <SectionInfo
                 as="p"
                 heading="Rest target"
-                headingClassName="text-sm font-bold text-primary"
-                dense
+                headingClassName="text-lg font-bold"
                 trailing={
-                  <button type="button" onClick={() => setTargetOpen(false)} className="ea-icon-btn text-secondary" aria-label="Close the rest target" data-workout-rest-target-close="">
+                  <button type="button" onClick={() => setTargetOpen(false)} className="ea-gym-key inline-flex h-11 w-11 items-center justify-center rounded-full" aria-label="Close the rest target" data-workout-rest-target-close="">
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 }
               >
-                <p>Purple while you rest, yellow five seconds before the target, red when it is up — with a buzz where your phone allows it (Android; iPhones do not vibrate from a web app) and a short notice. Off still times every rest.</p>
+                <p>Purple while you rest, yellow five seconds before the target, red when it is up — with a buzz where your phone allows it (Android; iPhones do not vibrate from a web app) and a short notice. Off still times every rest. The target is kept on this phone for your next workouts.</p>
               </SectionInfo>
-              <div className="mt-3 flex items-start justify-center gap-3" data-workout-rest-custom-panel="">
-                <NumberWheel label="Minutes" min={0} max={10} value={customMin} defaultValue={1} onChange={setCustomMin} tone="brand" disabled={!targetOpen} />
-                <NumberWheel label="Seconds" min={0} max={55} step={5} value={customSec} defaultValue={30} onChange={setCustomSec} tone="brand" format={v => String(v).padStart(2, '0')} disabled={!targetOpen} />
+              {/* Two drums: the wheel in a well, the selected band, round − and + keys under it (`.ea-gym-drum`, globals.css — the golf wheel itself is untouched). */}
+              <div className="mt-2 flex items-start justify-center gap-4" data-workout-rest-custom-panel="">
+                <div className="ea-gym-drum"><NumberWheel label="Minutes" min={0} max={10} value={customMin} defaultValue={1} onChange={setCustomMin} tone="brand" disabled={!targetOpen} /></div>
+                <div className="ea-gym-drum"><NumberWheel label="Seconds" min={0} max={55} step={5} value={customSec} defaultValue={30} onChange={setCustomSec} tone="brand" format={v => String(v).padStart(2, '0')} disabled={!targetOpen} /></div>
               </div>
-              <p className="mt-2 text-center text-sm text-secondary" data-workout-rest-custom-value={customS}>
+              <p className="ea-mech-micro mt-2 text-center" data-workout-rest-custom-value={customS}>
                 {isValidRestSeconds(customS) ? `Rest ${formatElapsed(customS)}` : 'At least 5 seconds'}
               </p>
-              <div className="mt-3 flex gap-2">
+              <p className="ea-mech-micro mt-3">Presets</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-workout-rest-presets={chips.length}>
+                {chips.map(chip => (
+                  <div key={chip.seconds} className="relative">
+                    <button type="button" onClick={() => setTarget(chip.seconds)} aria-pressed={targetS === chip.seconds} className="ea-gym-key ea-mech-readout min-h-[44px] rounded-full px-4 text-sm" data-workout-rest-preset={chip.seconds} data-workout-rest-preset-saved="true">
+                      {formatElapsed(chip.seconds)}
+                    </button>
+                    <button type="button" onClick={() => removePreset(chip.seconds)} className="ea-gym-key absolute -right-1.5 -top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full" data-tone="plain" aria-label={`Remove the ${formatElapsed(chip.seconds)} preset`} data-workout-rest-preset-remove={chip.seconds}>
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                {chips.length === 0 && <p className="text-xs" style={{ color: 'var(--mech-label)' }} data-workout-rest-presets-empty="">Save a time above to keep it here.</p>}
+                {/* "+ Save": the drums' time becomes a preset and the target (the old "Save as preset"). */}
                 <button
                   type="button"
                   onClick={() => {
@@ -319,93 +347,107 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
                     setTarget(customS);
                   }}
                   disabled={!isValidRestSeconds(customS)}
-                  className="ea-interactive min-h-[44px] flex-1 rounded-lg border border-border-strong px-3 text-sm font-semibold text-primary disabled:opacity-50"
+                  className="ea-gym-dashed inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 text-sm font-semibold disabled:opacity-50"
+                  aria-label={`Save ${formatElapsed(customS)} as a preset`}
                   data-workout-rest-custom-save=""
                 >
-                  Save as preset
+                  + Save
                 </button>
+              </div>
+              <div className="mt-4 flex gap-2">
+                <button type="button" onClick={() => setTarget(null)} aria-pressed={targetS === null} className="ea-gym-key min-h-[48px] rounded-[14px] px-6 text-sm font-semibold" data-workout-rest-preset="off">
+                  Off
+                </button>
+                {/* "Set target" (was "Use for this workout"): the target is kept on this phone for later workouts too, and the old label promised less. */}
                 <button
                   type="button"
                   onClick={() => { if (isValidRestSeconds(customS)) setTarget(customS); }}
                   disabled={!isValidRestSeconds(customS)}
-                  className="ea-cta min-h-[44px] flex-1 rounded-lg px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  className="ea-gym-cta min-h-[48px] flex-1 rounded-[14px] px-3 text-base font-semibold"
                   data-workout-rest-custom-use=""
                 >
-                  Use for this workout
-                </button>
-              </div>
-              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted">Your presets</p>
-              <div className="mt-1 flex flex-wrap items-center gap-2" data-workout-rest-presets={chips.length}>
-                {chips.map(chip => (
-                  <div key={chip.seconds} className="relative">
-                    <button type="button" onClick={() => setTarget(chip.seconds)} aria-pressed={targetS === chip.seconds} className={`min-h-[40px] rounded-lg px-4 text-sm font-semibold ${targetS === chip.seconds ? 'bg-brand text-white' : 'ea-interactive ea-surface text-primary'}`} data-workout-rest-preset={chip.seconds} data-workout-rest-preset-saved="true">
-                      {formatElapsed(chip.seconds)}
-                    </button>
-                    <button type="button" onClick={() => removePreset(chip.seconds)} className="ea-interactive absolute -right-1.5 -top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border border-border bg-surface text-secondary" aria-label={`Remove the ${formatElapsed(chip.seconds)} preset`} data-workout-rest-preset-remove={chip.seconds}>
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                {chips.length === 0 && <p className="text-xs text-muted" data-workout-rest-presets-empty="">Save a time above to keep it here.</p>}
-                <button type="button" onClick={() => setTarget(null)} aria-pressed={targetS === null} className={`ml-auto min-h-[40px] rounded-lg px-4 text-sm font-semibold ${targetS === null ? 'bg-brand text-white' : 'ea-interactive ea-surface text-primary'}`} data-workout-rest-preset="off">
-                  Off
+                  Set target
                 </button>
               </div>
             </div>
           </div>
           {/* Always mounted; its height animates (max-height works on the iOS 15 floor) so the bar's measured height — and the clearance above it — slide rather than jump. */}
           <div
-            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${stopwatchOpen ? 'max-h-[28rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
+            className={`overflow-hidden transition-[max-height,opacity] duration-200 ease-out ${side ? 'order-last' : ''} ${stopwatchOpen ? 'max-h-[44rem] opacity-100 mb-2' : 'max-h-0 opacity-0'}`}
             aria-hidden={!stopwatchOpen}
             data-workout-stopwatch-open={stopwatchOpen ? 'true' : 'false'}
           >
-            <div className="rounded-xl border border-border bg-surface p-3" data-workout-stopwatch-panel="" {...(stopwatchOpen ? {} : { inert: true })}>
+            <div className={sheetBody} data-workout-stopwatch-panel="" {...(stopwatchOpen ? {} : { inert: true })}>
               <div className="flex items-center justify-between gap-2">
-                {/* The lead-in's 3 · 2 · 1, else the remaining time counting down, else the elapsed time. */}
-                <span className={`text-2xl font-bold tabular-nums ${leadLeft !== null ? 'text-brand-fg-strong' : 'text-primary'}`} data-workout-stopwatch-time="" data-workout-stopwatch-leadin-left={leadLeft ?? ''}>
-                  {leadLeft !== null ? String(leadLeft) : formatElapsed(swShownS)}
-                </span>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => (stopwatch.runningSince !== null ? onStopwatch(stopwatchStop(stopwatch, Date.now())) : startStopwatch())} className="ea-interactive inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-border-strong text-primary" aria-label={stopwatch.runningSince !== null ? 'Stop the stopwatch' : 'Start the stopwatch'} data-workout-stopwatch-toggle={stopwatch.runningSince !== null ? 'running' : 'stopped'}>
-                    {stopwatch.runningSince !== null ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
-                  </button>
-                  <button type="button" onClick={() => onStopwatch(stopwatchReset(stopwatch))} disabled={swMs === 0 && stopwatch.runningSince === null} className="ea-interactive inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full border border-border-strong text-primary disabled:opacity-40" aria-label="Reset the stopwatch" data-workout-stopwatch-reset="">
-                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <p className="text-lg font-bold">Stopwatch</p>
+                <button type="button" onClick={() => setStopwatchOpen(false)} className="ea-gym-key inline-flex h-11 w-11 items-center justify-center rounded-full" aria-label="Close the stopwatch" data-workout-stopwatch-close="">
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              {stopwatch.mode === 'down' && targetWheels ? (
+                /* Choosing the count-down's time: the drums take the dial's place. */
+                <div className="mt-2" data-workout-stopwatch-target-wheels="">
+                  <div className="flex items-start justify-center gap-4">
+                    <div className="ea-gym-drum"><NumberWheel label="Minutes" min={0} max={10} value={swMin} defaultValue={1} onChange={setSwMin} tone="brand" /></div>
+                    <div className="ea-gym-drum"><NumberWheel label="Seconds" min={0} max={55} step={5} value={swSec} defaultValue={0} onChange={setSwSec} tone="brand" format={v => String(v).padStart(2, '0')} /></div>
+                  </div>
+                  <button type="button" onClick={setSwTarget} className="ea-gym-cta mt-3 min-h-[48px] w-full rounded-[14px] px-3 text-base font-semibold" data-workout-stopwatch-target-set="">
+                    Count down from {formatElapsed(clampStopwatchTargetS(joinRest(swMin, swSec)))}
                   </button>
                 </div>
-              </div>
-              {/* Count up or down; the count-down's target by the rest picker's wheels; the 3-2-1 lead-in switch. */}
-              <div className="mt-2 flex flex-wrap items-center gap-2" data-workout-stopwatch-mode={stopwatch.mode}>
-                <div className="inline-flex rounded-lg border border-border p-0.5" role="group" aria-label="Count up or down">
-                  <button type="button" onClick={() => setMode('up')} aria-pressed={stopwatch.mode === 'up'} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${stopwatch.mode === 'up' ? 'bg-brand text-white' : 'text-secondary'}`} data-workout-stopwatch-mode-set="up">
+              ) : (
+                <>
+                  {/* The dial: 60 ticks (12 heavier), an arc for the progress with a marker at its end, the time in the centre. */}
+                  <div className="ea-gym-dial ea-gym-well relative mx-auto mt-1 rounded-full">
+                    <svg viewBox="0 0 208 208" className="absolute inset-0 h-full w-full" aria-hidden="true" focusable="false">
+                      {DIAL_TICKS.map(i => (
+                        <line key={i} x1="104" y1={i % 5 === 0 ? 10 : 12} x2="104" y2="18" transform={`rotate(${i * 6} 104 104)`} stroke={i % 5 === 0 ? 'var(--mech-text-soft)' : 'var(--mech-tick)'} strokeWidth={i % 5 === 0 ? 2 : 1} strokeLinecap="round" />
+                      ))}
+                      <circle cx="104" cy="104" r={DIAL_R} fill="none" stroke="var(--gym-track)" strokeWidth="4" />
+                      <circle cx="104" cy="104" r={DIAL_R} fill="none" stroke="var(--mech-selected-border)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${dialFrac * DIAL_C} ${DIAL_C}`} transform="rotate(-90 104 104)" />
+                      <circle cx="104" cy={104 - DIAL_R} r="5" fill="var(--mech-accent-light)" transform={`rotate(${dialFrac * 360} 104 104)`} />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      {/* The lead-in's 3 · 2 · 1, else the remaining time counting down, else the elapsed time. */}
+                      <span className="ea-mech-readout text-[46px] leading-none" style={leadLeft !== null ? { color: 'var(--mech-accent-light)' } : undefined} data-workout-stopwatch-time="" data-workout-stopwatch-leadin-left={leadLeft ?? ''}>
+                        {leadLeft !== null ? String(leadLeft) : formatElapsed(swShownS)}
+                      </span>
+                      <span className="ea-mech-micro mt-2">{stopwatch.mode === 'down' ? 'Count down' : 'Count up'}</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-center gap-5">
+                    <button type="button" onClick={() => onStopwatch(stopwatchReset(stopwatch))} disabled={swMs === 0 && stopwatch.runningSince === null} className="ea-gym-key inline-flex h-12 w-12 items-center justify-center rounded-full" aria-label="Reset the stopwatch" data-workout-stopwatch-reset="">
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    <button type="button" onClick={() => (stopwatch.runningSince !== null ? onStopwatch(stopwatchStop(stopwatch, Date.now())) : startStopwatch())} className="ea-gym-cta inline-flex h-[72px] w-[72px] items-center justify-center rounded-full" aria-label={stopwatch.runningSince !== null ? 'Stop the stopwatch' : 'Start the stopwatch'} data-workout-stopwatch-toggle={stopwatch.runningSince !== null ? 'running' : 'stopped'}>
+                      {stopwatch.runningSince !== null ? <Pause className="w-6 h-6" aria-hidden="true" /> : <Play className="w-6 h-6" aria-hidden="true" />}
+                    </button>
+                    {/* The 3·2·1 lead-in: a gold ring and gold text when on — and the word, so it is never the colour alone. */}
+                    <button type="button" onClick={toggleLeadIn} aria-pressed={leadIn} aria-label="3·2·1 lead-in" data-tone="gold" className="ea-gym-key inline-flex h-12 w-12 flex-col items-center justify-center rounded-full" data-workout-stopwatch-leadin={leadIn ? 'on' : 'off'}>
+                      <span className="ea-mech-readout text-[11px] leading-3" style={{ color: 'inherit' }}>3·2·1</span>
+                      <span className="text-[9px] leading-3">{leadIn ? 'on' : 'off'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+              {/* Count up or down (a segmented control); the count-down's time opens the drums. */}
+              <div className="mt-3 flex items-center gap-2" data-workout-stopwatch-mode={stopwatch.mode}>
+                <div className="ea-gym-well flex h-12 min-w-0 flex-1 gap-1 rounded-full p-1" role="group" aria-label="Count up or down">
+                  <button type="button" onClick={() => setMode('up')} aria-pressed={stopwatch.mode === 'up'} className="ea-gym-seg min-w-0 flex-1 rounded-full px-2 text-sm font-semibold" data-workout-stopwatch-mode-set="up">
                     Count up
                   </button>
-                  <button type="button" onClick={() => setMode('down')} aria-pressed={stopwatch.mode === 'down'} className={`min-h-[36px] rounded-md px-3 text-xs font-semibold ${stopwatch.mode === 'down' ? 'bg-brand text-white' : 'text-secondary'}`} data-workout-stopwatch-mode-set="down">
+                  <button type="button" onClick={() => setMode('down')} aria-pressed={stopwatch.mode === 'down'} className="ea-gym-seg min-w-0 flex-1 rounded-full px-2 text-sm font-semibold" data-workout-stopwatch-mode-set="down">
                     Count down
                   </button>
                 </div>
                 {stopwatch.mode === 'down' && (
-                  <button type="button" onClick={() => (targetWheels ? setTargetWheels(false) : openTargetWheels())} aria-pressed={targetWheels} className="ea-interactive inline-flex min-h-[36px] items-center rounded-lg border border-border-strong px-3 text-xs font-semibold tabular-nums text-primary" aria-label="Count down from" data-workout-stopwatch-target-time={swTargetS}>
+                  <button type="button" onClick={() => (targetWheels ? setTargetWheels(false) : openTargetWheels())} aria-pressed={targetWheels} className="ea-gym-key ea-mech-readout inline-flex h-12 shrink-0 items-center rounded-full px-4 text-sm" aria-label="Count down from" data-workout-stopwatch-target-time={swTargetS}>
                     from {formatElapsed(swTargetS)}
                   </button>
                 )}
-                <button type="button" onClick={toggleLeadIn} aria-pressed={leadIn} className={`ml-auto inline-flex min-h-[36px] items-center rounded-lg border px-3 text-xs font-semibold ${leadIn ? 'border-brand text-brand-fg-strong' : 'ea-interactive border-border-strong text-secondary'}`} data-workout-stopwatch-leadin={leadIn ? 'on' : 'off'}>
-                  3·2·1 {leadIn ? 'on' : 'off'}
-                </button>
               </div>
-              {stopwatch.mode === 'down' && targetWheels && (
-                <div className="mt-2" data-workout-stopwatch-target-wheels="">
-                  <div className="flex items-start justify-center gap-3">
-                    <NumberWheel label="Minutes" min={0} max={10} value={swMin} defaultValue={1} onChange={setSwMin} tone="brand" />
-                    <NumberWheel label="Seconds" min={0} max={55} step={5} value={swSec} defaultValue={0} onChange={setSwSec} tone="brand" format={v => String(v).padStart(2, '0')} />
-                  </div>
-                  <button type="button" onClick={setSwTarget} className="ea-cta mt-2 min-h-[40px] w-full rounded-lg px-3 text-sm font-semibold text-white" data-workout-stopwatch-target-set="">
-                    Count down from {formatElapsed(clampStopwatchTargetS(joinRest(swMin, swSec)))}
-                  </button>
-                </div>
-              )}
-              <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={() => setPickTarget(true)} disabled={!target} className="ea-interactive flex min-h-[40px] min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border px-3 text-sm text-primary disabled:opacity-50" aria-label="Choose the set to save to" data-workout-stopwatch-target={target ? `${target.clientId}:${target.setIndex}` : ''}>
+              <div className="mt-3 flex items-center gap-2">
+                <button type="button" onClick={() => setPickTarget(true)} disabled={!target} className="ea-gym-key flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-2 rounded-[14px] px-3 text-sm" aria-label="Choose the set to save to" data-workout-stopwatch-target={target ? `${target.clientId}:${target.setIndex}` : ''}>
                   <span className="truncate">{targetLabel ?? 'Add an exercise first'}</span>
                   <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
@@ -430,7 +472,7 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
                     if (targetS !== null) onRest(startRest(rest, at));
                   }}
                   disabled={!target || swMs < 1000}
-                  className="ea-cta inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  className="ea-gym-cta inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-[14px] px-4 text-sm font-semibold"
                   data-workout-stopwatch-save=""
                 >
                   <Save className="w-4 h-4" aria-hidden="true" />
@@ -438,7 +480,7 @@ export default function WorkoutControls({ exercises, rest, onRest, stopwatch, on
                 </button>
               </div>
               {savedPr && (
-                <p className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums ${savedPr.kind === 'pr' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300' : 'bg-surface-muted text-secondary'}`} data-workout-stopwatch-pr={savedPr.kind}>
+                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold tabular-nums" style={{ color: savedPr.kind === 'pr' ? 'var(--mech-gold-text)' : 'var(--mech-label)' }} data-workout-stopwatch-pr={savedPr.kind}>
                   <Award className="w-3.5 h-3.5" aria-hidden="true" />
                   {savedPr.kind === 'pr' ? `New PR · ${savedPr.name} · ${formatHold(savedPr.seconds)}` : `Longest so far · ${savedPr.name} · ${formatHold(savedPr.seconds)}`}
                 </p>

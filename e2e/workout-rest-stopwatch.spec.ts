@@ -338,7 +338,19 @@ test('the rest target panel: the wheels, Use, Save as preset, a saved chip that 
     await page.keyboard.press('ArrowDown');
     await expect(panel.locator('[data-workout-rest-custom-value]')).toHaveAttribute('data-workout-rest-custom-value', '95');
     await expect(panel.locator('[data-workout-rest-custom-value]')).toContainText('1:35');
-    // Use for this workout: the target is 1:35, the panel closes, nothing saved.
+    // The redesign (Dec 8 2026): the panel is a sheet — a tap on the dimmed page behind it closes it (nothing is set; the drums open on the target again).
+    await page.locator('[data-workout-sheet-dim]').click({ position: { x: 20, y: 90 } });
+    await expect(open).toHaveAttribute('data-workout-rest-target-open', 'false');
+    await expect(page.locator('[data-workout-sheet-dim]')).toHaveCount(0);
+    await expect(page.locator('[data-workout-rest-target]')).toHaveAttribute('data-workout-rest-target', 'off');
+    await page.locator('[data-workout-rest-target]').click();
+    await expect(panel.locator('[data-workout-rest-custom-value]')).toHaveAttribute('data-workout-rest-custom-value', '90');
+    await seconds.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(panel.locator('[data-workout-rest-custom-value]')).toHaveAttribute('data-workout-rest-custom-value', '95');
+    // "Set target" (was "Use for this workout"): the target is 1:35, the panel closes, nothing saved.
+    await expect(panel.locator('[data-workout-rest-custom-use]')).toHaveText('Set target');
+    await expect(panel.locator('[data-workout-rest-custom-save]')).toHaveText('+ Save');
     await panel.locator('[data-workout-rest-custom-use]').click();
     await expect(open).toHaveAttribute('data-workout-rest-target-open', 'false');
     await expect(page.locator('[data-workout-rest-target]')).toHaveAttribute('data-workout-rest-target', '95');
@@ -346,7 +358,7 @@ test('the rest target panel: the wheels, Use, Save as preset, a saved chip that 
     await expect.poll(barH, { timeout: 5_000 }).toBeLessThan(closedH + 8);
     await page.locator('[data-workout-rest-target]').click();
     await expect(panel.locator('[data-workout-rest-presets]')).toHaveAttribute('data-workout-rest-presets', '0');
-    // Save as preset: the chip is saved on the device and is the target.
+    // "+ Save" (was "Save as preset"): the chip is saved on the device and is the target.
     await panel.locator('[data-workout-rest-custom-save]').click();
     await expect(open).toHaveAttribute('data-workout-rest-target-open', 'false');
     await expect(page.locator('[data-workout-rest-target]')).toHaveAttribute('data-workout-rest-target', '95');
