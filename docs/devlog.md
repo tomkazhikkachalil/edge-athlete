@@ -1,5 +1,20 @@
 # Development Log
 
+## December 9, 2026 (02:20) — Family console: device runs, the 320 px project, the production run
+
+**What.** A new Playwright project, `phone-320` (320 x 568, Chromium, emulation off), limited to the family console's `@mobile` specs. No app code.
+
+**Proof (staging, this checkout's own port, switch on, one project at a time).**
+- `webkit-mobile`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed.
+- `android`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed.
+- `phone-320`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed. No overflow found at 320 px.
+
+**Production (`c4c4d752`, disposable accounts, one project at a time).** `family-console-v2` on `mobile`: 8 passed (4.3 min); on `desktop`: the desktop test and `family-leftovers` passed. `/api/health` ok after each.
+
+**Traps.** (1) The production probe waits for `origin/main`'s head; after a docs/tests-only merge production never reaches it (the build is skipped). Pass `E2E_EXPECT_COMMIT=<the commit /api/health reports>`. (2) The family specs skip themselves unless `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` is in the RUNNER's environment, also against production: without it the run says "8 skipped" and exits 0.
+
+**Still open.** `brave-android` and `firefox-mobile` not run for the family specs. The other family specs carry no `@mobile` tag, so the phone projects do not run them.
+
 ## December 9, 2026 (01:40) — Gym workout redesign, Task A: the existing screens in the new look, live on production (`469a79a4`)
 
 **What.** Tom's build document (`gym-workout-redesign-spec.md`, five tasks A to E). Task A is the look of the seven existing gym workout screens, in four PRs: #1710 (the workout's scope `.ea-mech.ea-gym`, the Start screen with "Slide to start"), #1711 (the live workout: the clock well, the exercise card, the bottom bar, two columns from 1024 px), #1713 (the rest target and the stopwatch as sheets), #1714 (the finish summary, preview and post, the feed card). No migration, no API change. Tom's decisions: the spec's colours inside the workout only (golf and the composer untouched); a post's "Sets" is one line per exercise that opens the per-set view. The two behaviour changes the spec allows: "Use for this workout" reads "Set target", and Finish stays on the clock's row at 375 px (the rest total moved inside the clock well). Rules and hooks: `docs/specs/workouts-and-sessions.md` (the Dec 8 section), `docs/specs/ui-conventions.md` (the scope).
