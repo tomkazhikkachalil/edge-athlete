@@ -32,6 +32,8 @@ export async function GET(request: NextRequest) {
       managed: true,
       locked: lock ? { byFirstName: lockedBy } : null,
       quiet: quietEnds && safety.quiet ? { end: safety.quiet.end, tz: safety.quiet.tz, endsAt: quietEnds.toISOString() } : null,
+      // Live limits (every sport): what applies to the athlete's live games, so their own screen can say it.
+      live: safety.liveWatch === 'everyone' && safety.liveLocation === 'live' ? null : { watch: safety.liveWatch, location: safety.liveLocation },
     }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;

@@ -2,7 +2,7 @@ import { HIDDEN_NOTICE } from '@/lib/results/kinds';
 import { NextRequest, NextResponse } from 'next/server';
 import { isUuid } from '@/lib/uuid';
 import { isRoundLive } from '@/lib/golf/round-status';
-import { HIDDEN_ROUND_TITLE, hidesLocation } from '@/lib/family/live';
+import { hiddenGameTitle, hidesLocation } from '@/lib/family/live';
 import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { toProxyUrl } from '@/lib/media/proxy-url';
 import { deleteOrHideRound } from '@/lib/golf/round-delete-server';
@@ -32,7 +32,12 @@ export async function GET(
     }
 
     // Fetch group post with all related data - RLS handles access control
-    const { data: groupPost, error: fetchError } = await supabase
+    // Live limits: a managed athlete's live game is participants-only with a
+    // stamp, and their guardians may have opened it to managers or fans. For
+    // such a viewer the row is read by the server (RLS would say no).
+    const family = await (await import('@/lib/family/safety-server')).familyRoundView(getSupabaseAdmin(), { roundId: id, viewerId: user.id, live: true });
+    const reader = family.stamped && family.watchAllowed ? getSupabaseAdmin() : supabase;
+    const { data: groupPost, error: fetchError } = await reader
       .from('group_posts')
       .select(`
         *,
@@ -105,7 +110,7 @@ export async function GET(
       const row = groupPost as { creator_id?: string; status?: string | null; date?: string | null; family_live_location?: string | null; title?: string | null; location?: string | null; participants?: Array<{ profile_id: string }> };
       const inRound = row.creator_id === user.id || (row.participants ?? []).some(p => p.profile_id === user.id);
       if (!inRound && hidesLocation(row.family_live_location, isRoundLive(row))) {
-        row.title = HIDDEN_ROUND_TITLE;
+        row.title = hiddenGameTitle();
         row.location = null;
       }
     }

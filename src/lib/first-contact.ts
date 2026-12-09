@@ -117,7 +117,13 @@ export async function applyFirstContactGate(
   if (action === 'hold' && facts.contactStatus !== 'denied') {
     // Only now (a hold is about to happen) read the guardian's level for
     // this kind of contact. A failed read keeps the hold.
-    action = decideFirstContact({ ...facts, holdNewContacts: await holdsContactFor(admin, childId, contactId) });
+    const level = await contactLevelFor(admin, childId, contactId);
+    action = decideFirstContact({ ...facts, holdNewContacts: level.holds });
+    // "Heads up" for adults (Tom, Dec 8 2026): nothing is held, and the
+    // guardians are told the first time a new adult messages the athlete.
+    if (action === 'allow' && level.headsUpAdult && senderId === contactId) {
+      await tellGuardiansOfNewAdult(admin, childId, contactId);
+    }
   }
 
   const source = RECORD_SOURCE[action];
@@ -139,8 +145,41 @@ export async function applyFirstContactGate(
   return action === 'hold' ? { hold: true, childId } : { hold: false };
 }
 
-/** Does the child's Controls level for this contact (kid or adult) hold a new one? */
-async function holdsContactFor(admin: SupabaseClient, childId: string, contactId: string): Promise<boolean> {
+/**
+ * One `chat_heads_up` per (athlete, adult), ever: the notice itself is the
+ * memory (its metadata names the pair), so the ledger keeps meaning "someone
+ * approved". Best-effort: a failure never blocks the message.
+ */
+async function tellGuardiansOfNewAdult(admin: SupabaseClient, childId: string, adultId: string): Promise<void> {
+  try {
+    const { data: seen } = await admin
+      .from('notifications')
+      .select('id')
+      .eq('type', 'chat_heads_up')
+      .contains('metadata', { athlete_id: childId, adult_id: adultId })
+      .limit(1);
+    if ((seen ?? []).length > 0) return;
+    const { notifyGuardians, profileFirstName } = await import('./guardian-notify');
+    const [{ data: adult }, athlete] = await Promise.all([
+      admin.from('profiles').select('first_name, full_name').eq('id', adultId).maybeSingle(),
+      profileFirstName(admin, childId),
+    ]);
+    const name = (adult?.full_name || adult?.first_name || 'Someone new') as string;
+    await notifyGuardians(admin, childId, {
+      type: 'chat_heads_up',
+      title: `${name} messaged ${athlete} for the first time`,
+      message: 'An adult you have not seen before. Nothing was held: this is a heads up.',
+      actionUrl: `/app/guardian/athlete/${childId}?tab=people`,
+      actorId: adultId,
+      metadata: { athlete_id: childId, adult_id: adultId },
+    });
+  } catch (e) {
+    console.error('[first-contact] heads-up notice failed:', e);
+  }
+}
+
+/** The child's Controls level for this contact (kid or adult): does it hold a new one, and is it an adult at Heads up? */
+async function contactLevelFor(admin: SupabaseClient, childId: string, contactId: string): Promise<{ holds: boolean; headsUpAdult: boolean }> {
   try {
     const [{ readControls }, { chatRowFor, holdsNewContact, isKidAccount }] = await Promise.all([
       import('./family/controls-server'),
@@ -151,10 +190,11 @@ async function holdsContactFor(admin: SupabaseClient, childId: string, contactId
       admin.from('profiles').select('user_type, dob, supervision_state').eq('id', contactId).maybeSingle(),
     ]);
     const kid = isKidAccount(contact?.user_type ?? null, (contact?.dob as string | null) ?? null, new Date(), contact?.supervision_state ?? null);
-    return holdsNewContact(controls[chatRowFor(kid)]);
+    const level = controls[chatRowFor(kid)];
+    return { holds: holdsNewContact(level), headsUpAdult: !kid && level === 'heads_up' };
   } catch (e) {
     console.error('[first-contact] controls read failed, holding:', e);
-    return true;
+    return { holds: true, headsUpAdult: false };
   }
 }
 

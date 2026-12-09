@@ -18,7 +18,7 @@ import {
   type QuietHours,
 } from './safety';
 import { publicListingOf, storedPublicListing, type PublicListing } from './public-listing';
-import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, storedLocation, storedWatch, type LiveLocation, type LiveWatch } from './live';
+import { familyWatchAllows, hidesLocation, mayWatchLive, liveLocationOf, liveWatchOf, storedLocation, storedWatch, type LiveLocation, type LiveWatch } from './live';
 import { isEmergencySetting, type EmergencySetting } from './rides';
 import { guardianCount, readLoosenNeedsBoth, recordFamilyActivity, requestAgreement } from './managers-server';
 
@@ -180,6 +180,8 @@ export async function setQuietHours(admin: Admin, actorId: string, profileId: st
   if (!quiet) {
     // Nothing waits once quiet hours are off.
     await admin.from('messages').update({ deliver_after: new Date().toISOString() }).eq('quiet_for', profileId).gt('deliver_after', new Date().toISOString());
+    // 333: and the group messages held for them.
+    await admin.from('message_holds').delete().eq('profile_id', profileId);
   }
   await recordFamilyActivity(admin, profileId, actorId, 'quiet_changed', quiet ? { start: quiet.start, end: quiet.end } : { off: true });
   return { ok: true };
@@ -392,6 +394,53 @@ export async function familyRoundView(
     watchAllowed: input.live && familyWatchAllows(stamp.family_live_watch, { isManager, isFan }, stamp.family_live_restore),
     hideLocation: !isManager && hidesLocation(stamp.family_live_location, input.live),
   };
+}
+
+export interface LiveLimit { mayWatch: boolean; hidePlace: (live: boolean) => boolean }
+
+/**
+ * The ONE reader of live limits for a shared game of any sport: for each of
+ * these athletes whose guardians set a limit, may this viewer see them while
+ * the game is live, and is the place kept back. An athlete with nothing set
+ * is not in the map (today's behaviour). `players`: everyone in the game (a
+ * player sees the others). One settings read; the viewer's facts are read
+ * only when a limit exists. Never throws: a failed read leaves the athlete
+ * OUT of the live view (the safe side) only if a limit was found.
+ */
+export async function liveLimitsFor(admin: Admin, athleteIds: readonly string[], viewerId: string | null, players: readonly string[] = athleteIds): Promise<Map<string, LiveLimit>> {
+  const out = new Map<string, LiveLimit>();
+  const ids = [...new Set(athleteIds)].filter(Boolean);
+  if (ids.length === 0) return out;
+  try {
+    const { data: settings } = await admin.from('athlete_family_settings').select('profile_id, live_watch, live_location').in('profile_id', ids)
+      .or('live_watch.not.is.null,live_location.not.is.null');
+    const limited = settings ?? [];
+    if (limited.length === 0) return out;
+    const limitedIds = limited.map(r => r.profile_id as string);
+    const managerOf = new Set<string>();
+    const fanOf = new Set<string>();
+    if (viewerId) {
+      const [{ data: access }, { data: follows }] = await Promise.all([
+        admin.from('profile_access').select('profile_id').eq('user_id', viewerId).in('profile_id', limitedIds),
+        admin.from('follows').select('following_id').eq('follower_id', viewerId).eq('status', 'accepted').in('following_id', limitedIds),
+      ]);
+      for (const a of access ?? []) managerOf.add(a.profile_id as string);
+      for (const f of follows ?? []) fanOf.add(f.following_id as string);
+    }
+    const isPlayer = !!viewerId && players.includes(viewerId);
+    for (const r of limited) {
+      const id = r.profile_id as string;
+      const close = id === viewerId || managerOf.has(id);
+      const location = liveLocationOf(r.live_location);
+      out.set(id, {
+        mayWatch: mayWatchLive(liveWatchOf(r.live_watch), { isSelf: id === viewerId, isManager: managerOf.has(id), isFan: fanOf.has(id), isPlayer }),
+        hidePlace: (live: boolean) => !close && hidesLocation(location, live),
+      });
+    }
+  } catch (e) {
+    console.error('[safety] live limits read failed:', e);
+  }
+  return out;
 }
 
 export interface LiveRoundRow { athleteId: string; roundId: string; title: string; startedAt: string; canWatch: boolean }

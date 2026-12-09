@@ -19,6 +19,7 @@ export const GROUP_SCORECARD_SELECT = `
   location,
   visibility,
   status,
+  family_live_location,
   created_at,
   post_id,
   sport_event_round_id,

@@ -139,6 +139,13 @@ export async function POST(
         patch.athlete_confirmed_at = new Date().toISOString();
         // The new owner chooses the guardian's post-transfer role.
         patch.guardian_post_role = body.guardianPostRole === 'removed' ? 'removed' : 'viewer';
+        // 333: which of the chats a guardian sits in carry on. Only ids that
+        // are this athlete's open co-chats are kept (checked again when applied).
+        if (Array.isArray(body.keepChats)) {
+          const { listOpenCoChats } = await import('@/lib/family/cochat-server');
+          const open = new Set((await listOpenCoChats(admin, transfer.profile_id)).map(c => c.id));
+          patch.keep_chats = (body.keepChats as unknown[]).filter((v): v is string => typeof v === 'string' && isUuid(v) && open.has(v));
+        }
       } else {
         patch.guardian_confirmed_at = new Date().toISOString();
         patch.guardian_confirmed_by = user.id;

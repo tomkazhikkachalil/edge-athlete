@@ -18,6 +18,8 @@ import { fromStatLinePost } from '@/lib/performance/map';
 import { upsertPerformances } from '@/lib/performance/write-server';
 import { requireAuth, getSupabaseAdmin, requireActiveWriter } from '@/lib/auth-server';
 import { GROUP_SCORECARD_SELECT, transformGroupPostToScorecard } from '@/lib/golf/scorecard-transform';
+import { scorecardForViewer } from '@/lib/family/live';
+import { isRoundLive } from '@/lib/golf/round-status';
 import { isActiveParticipant } from '@/lib/golf/round-status';
 import { publishDraftPost } from '@/lib/posts/publish-server';
 import { canPin, MAX_PINNED_POSTS } from '@/lib/posts/pinning';
@@ -1119,7 +1121,9 @@ export async function GET(request: NextRequest) {
         if (groupError) {
           reportRouteError('[GET] Error fetching group scorecard (single):', groupError);
         } else {
-          groupScorecard = transformGroupPostToScorecard(groupData);
+          const whole = transformGroupPostToScorecard(groupData);
+          // Family console: the place of a managed athlete's game, kept from someone who did not play in it.
+          groupScorecard = whole ? scorecardForViewer(whole, currentUserId, isRoundLive(whole.group_post)) : whole;
         }
       }
 
@@ -1699,7 +1703,7 @@ export async function GET(request: NextRequest) {
     const scorecardsByGroupId = new Map<string, any>();
     for (const groupRow of groupsResult.data || []) {
       const scorecard = transformGroupPostToScorecard(groupRow);
-      if (scorecard) scorecardsByGroupId.set(groupRow.id, scorecard);
+      if (scorecard) scorecardsByGroupId.set(groupRow.id, scorecardForViewer(scorecard, currentUserId, isRoundLive(scorecard.group_post)));
     }
 
     const tagProfilesById = new Map<string, TaggedProfile>();

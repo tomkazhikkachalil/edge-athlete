@@ -49,7 +49,20 @@ export async function fetchSportEventView(admin: Admin, eventId: string, viewerI
   const profileById = new Map<string, ProfileForView>();
   for (const p of (profilesRes.data ?? []) as ProfileForView[]) profileById.set(p.id, p);
   const viewer = { profileId: viewerId, canManage: access.canManage };
-  const participants = visibleParticipants(roster, viewer).map(r => projectParticipant(r, profileById.get(r.profile_id) ?? null, viewer));
+  let participants = visibleParticipants(roster, viewer).map(r => projectParticipant(r, profileById.get(r.profile_id) ?? null, viewer));
+  // Family console, live limits (any sport): while the event is live, a
+  // managed athlete whose guardians limited who can watch is left out of the
+  // field for a viewer the setting does not allow. The event itself stays as
+  // it is. The people running it, and everyone in it, see the whole field.
+  const leftOut = new Set<string>();
+  if (event.status === 'live' && roster.length > 0 && !access.canManage) {
+    const { liveLimitsFor } = await import('@/lib/family/safety-server');
+    const players = (roster as SportEventParticipantRow[]).filter(r => r.status === 'accepted').map(r => r.profile_id);
+    const limits = await liveLimitsFor(admin, roster.map(r => r.profile_id), viewerId, players);
+    for (const [id, limit] of limits) if (!limit.mayWatch) leftOut.add(id);
+    if (leftOut.size > 0) participants = participants.filter(p => !leftOut.has(p.profile_id));
+  }
+  const leftOutRows = new Set((roster as SportEventParticipantRow[]).filter(r => leftOut.has(r.profile_id)).map(r => r.id));
 
   const groupPostByRound = new Map<string, string>();
   for (const gp of (groupPostsRes.data ?? []) as Array<{ id: string; sport_event_round_id: string }>) groupPostByRound.set(gp.sport_event_round_id, gp.id);
@@ -78,7 +91,7 @@ export async function fetchSportEventView(admin: Admin, eventId: string, viewerI
   const members = (membersRes.data ?? []) as SportEventGroupMemberRow[];
   const groups: GroupView[] = ((groupsRes.data ?? []) as SportEventGroupRow[]).map(g => ({
     ...g,
-    members: members.filter(m => m.group_id === g.id).map(m => ({ id: m.id, participant_id: m.participant_id, position: m.position, side: m.side === 1 || m.side === 2 ? m.side : null })),
+    members: members.filter(m => m.group_id === g.id && !leftOutRows.has(m.participant_id)).map(m => ({ id: m.id, participant_id: m.participant_id, position: m.position, side: m.side === 1 || m.side === 2 ? m.side : null })),
   }));
 
   return {

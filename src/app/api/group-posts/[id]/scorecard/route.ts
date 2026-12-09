@@ -83,7 +83,19 @@ export async function GET(
     }
 
     const whole = transformGroupPostToScorecard(data);
-    const scorecard = whole && family.hideLocation ? stripScorecardLocation(whole) : whole;
+    let scorecard = whole && family.hideLocation ? stripScorecardLocation(whole) : whole;
+    // Live limits, a game someone ELSE started (any sport's rule, read by the
+    // one reader): while it is live, a managed player whose guardians limited
+    // who can watch is left out of the card for a viewer who is not in it.
+    if (scorecard && !inRound && isRoundLive(data as { status?: string | null; date?: string | null })) {
+      const ids = participants.map((p: { profile_id?: string }) => p.profile_id).filter((v: string | undefined): v is string => !!v && v !== creatorId);
+      if (ids.length > 0) {
+        const limits = await (await import('@/lib/family/safety-server')).liveLimitsFor(getSupabaseAdmin(), ids, viewerId, []);
+        if (limits.size > 0) {
+          scorecard = { ...scorecard, participants: scorecard.participants.filter((row: { participant?: { profile_id?: string | null } }) => limits.get(row.participant?.profile_id ?? '')?.mayWatch !== false) };
+        }
+      }
+    }
     if (!scorecard) {
       // Not a golf round, or its scorecard row never got created.
       return NextResponse.json({ error: 'Round not found' }, { status: 404 });

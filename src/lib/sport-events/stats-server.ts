@@ -144,8 +144,17 @@ export async function readRoundStats(admin: Admin, event: SportEventRow, round: 
     admin.from('sport_event_participants').select(PARTICIPANT_COLUMNS).eq('sport_event_id', event.id),
     admin.from('sport_event_group_members').select('participant_id, position, side').eq('sport_event_round_id', round.id),
   ]);
-  const lines = (lineRows ?? []) as StatLineRow[];
+  let lines = (lineRows ?? []) as StatLineRow[];
   const parts = (partRows ?? []) as SportEventParticipantRow[];
+  // Family console, live limits (any sport): while the game is live, a
+  // managed athlete's stat line is left out for a viewer their guardians'
+  // setting does not allow. The game's own score stays. Players and the
+  // people running it see every line.
+  if (event.status === 'live' && lines.length > 0 && !viewer.canManage) {
+    const { liveLimitsFor } = await import('@/lib/family/safety-server');
+    const limits = await liveLimitsFor(admin, lines.map(l => l.profile_id), viewer.profileId, parts.filter(p => p.status === 'accepted').map(p => p.profile_id));
+    if (limits.size > 0) lines = lines.filter(l => limits.get(l.profile_id)?.mayWatch !== false);
+  }
   const memberByParticipant = new Map(((memberRows ?? []) as Array<{ participant_id: string; position: number; side: number | null }>).map(m => [m.participant_id, m]));
   const profileIds = [...new Set(lines.map(l => l.profile_id))];
   const { data: profRows } = profileIds.length > 0 ? await admin.from('profiles').select('id, first_name, last_name, full_name, visibility, email, supervision_state, departed_at, handle, avatar_url').in('id', profileIds) : { data: [] };

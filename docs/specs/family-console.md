@@ -298,6 +298,29 @@ Tom: the website builder is being upgraded; this phase writes down how the two c
 - *The console shows nowhere where the athlete appears publicly.* Still open; it needs the builder's own index of pages.
 
 **The one function the builder calls:** `publicListingFor(admin, profileIds)` in `src/lib/family/public-listing-server.ts` (pure rule in `public-listing.ts`). For each id it answers `shown-masked` (today's behaviour) or `hidden` (leave the athlete off: rosters, standings, leaders, player pages, photo captions). Two reads for any number of ids, never throws, an unknown id is `shown-masked`. The upgrade wires it into the public data readers (`src/lib/org-sites/`); a unit test fails the day a public page starts reading it, so that this section is updated in the same change. Public pages are ISR: when the setting or a lock changes, the builder also needs to revalidate the org's pages the athlete is on (not built).
+## The closing phase: live limits are per game, for every sport (Dec 8 2026, migration 333)
+
+Tom: "It can't be just golf. It's game specific." The two settings (who can watch live, the place) are one rule for every sport; no wording names a sport (`live.test.ts` pins that).
+
+- **A game the athlete starts** (any `group_posts` type since 333): the database stamps it as before (participants-only with a stamp, put back when it ends).
+- **A shared game** (an event, a game or round someone else runs): the game stays as it is for everyone. While it is live, the athlete is left out of it for a viewer the setting does not allow: their row in the field and groups (`fetchSportEventView`), their stat line (`readRoundStats`), their card on a shared scorecard (`group-posts/[id]/scorecard`), their name in Live Now (`golf/live-now`). The athlete, their managers, everyone playing in the same game and the people running it always see them. Once the game is over they are in the result like everyone.
+- **One reader**: `liveLimitsFor(admin, athleteIds, viewerId, players)` in `safety-server.ts`; the pure rule is `mayWatchLive`. An athlete with nothing set costs one read and is untouched. It holds in every build.
+- **Live video**: a managed athlete's own live video follows the same watch setting (`listLiveVideos`).
+- **The place after the game**: a card embedded in the feed or on a single post keeps a hidden place from someone who did not play (`scorecardForViewer`; "hidden" holds after the game, "after" only while live). The title becomes "Game" (or "[Sport] game" when the caller knows the sport).
+- **An allowed fan or manager** can now open the athlete's own live game from the round page and sees it in Live Now (before: 404 and absent).
+- `GET /api/profile/managed-state` carries `live: { watch, location }` when a limit is set.
+- Not touched, on purpose: the event cards in Live Now (counts only, no names), a league game's link list (the card behind it applies the rule).
+- Left open: the line on the athlete's own live screen that says what applies (the data is served, the line is not drawn yet); a finished game's stat totals on a public profile.
+## The closing phase (Dec 8 2026, migration 333)
+
+Tom's choices: quiet hours cover group chats; at "Heads up" a guardian is told when a new adult first messages the athlete; the athlete picks which chats carry on at the handover; live limits are per game for every sport.
+
+### Chats
+
+- **Quiet hours in a group.** A one-to-one chat and a co-chat keep the message row's own `quiet_for` / `deliver_after`. An ordinary group holds per member: the send route writes one `message_holds` row for each managed member whose quiet hours it is now (`quietHoldFor`, a guardian's message is never held). The held member does not see the message, it does not count as unread, and no bell rings, until `deliver_after`. Everyone else sees it at once. Turning quiet hours off and the handover delete the athlete's holds.
+- **A hold is honoured by every build.** The thread read, the read policy, the unread count and the conversation list all skip a held message with no switch check.
+- **"Heads up" for adults.** Nothing is held. The first time a new adult's message is allowed at this level, the guardians get one `chat_heads_up` ("[Adult] messaged [Athlete] for the first time", opens People). Once per athlete and adult, ever: the notice is the memory (its metadata names the pair); `approved_contacts` still means "someone approved". It is not a Needs-you card.
+- **The handover.** On the confirm step the athlete sees the chats a guardian sits in (`GET /api/transfers/[id]/chats`, the athlete only, titles only) and ticks the ones to keep; the choice is saved with their confirm as `profile_transfers.keep_chats`, and only ids that are their open co-chats are kept. At the handover the guardian leaves every chat; a kept chat loses `cochat_for` and carries on as an ordinary chat; the rest are closed (read-only).
 
 ## Phase 7: the check before go-live (Dec 4 2026)
 
