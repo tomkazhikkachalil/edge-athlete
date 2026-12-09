@@ -178,6 +178,8 @@ export async function setQuietHours(admin: Admin, actorId: string, profileId: st
   if (!quiet) {
     // Nothing waits once quiet hours are off.
     await admin.from('messages').update({ deliver_after: new Date().toISOString() }).eq('quiet_for', profileId).gt('deliver_after', new Date().toISOString());
+    // 333: and the group messages held for them.
+    await admin.from('message_holds').delete().eq('profile_id', profileId);
   }
   await recordFamilyActivity(admin, profileId, actorId, 'quiet_changed', quiet ? { start: quiet.start, end: quiet.end } : { off: true });
   return { ok: true };

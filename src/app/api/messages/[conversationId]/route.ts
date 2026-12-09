@@ -116,10 +116,16 @@ export async function GET(
       .order('created_at', { ascending: false })
       .limit(limit + 1);
     // Quiet hours (328): a message waiting for THIS viewer is not here yet.
-    // Asked only in a build with the redesign on (nothing can wait otherwise).
-    const quietOn = FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
+    // NOT behind the redesign's switch (Dec 8 2026): a hold that exists is
+    // honoured by every build, as the read policy and the two lists do.
     const quietFilter = `quiet_for.is.null,quiet_for.neq.${user.id},deliver_after.lte.${new Date().toISOString()}`;
-    if (quietOn) msgQuery = msgQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
+    msgQuery = msgQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
+    // 333: a group message held for this viewer alone (message_holds).
+    const { data: holds } = await supabase.from('message_holds').select('message_id').eq('profile_id', user.id).gt('deliver_after', new Date().toISOString()).limit(500);
+    const heldIds = (holds ?? []).map(h => h.message_id as string);
+    {
+      if (heldIds.length > 0) msgQuery = msgQuery.not('id', 'in', `(${heldIds.join(',')})`);  // hardening-ok: UUIDs read from our own table
+    }
 
     if (cursor) {
       msgQuery = msgQuery.lt('created_at', cursor);
@@ -448,7 +454,8 @@ export async function GET(
       .eq('conversation_id', conversationId)
       .neq('sender_id', user.id)
       .is('deleted_at', null);
-    if (quietOn) unreadQuery = unreadQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
+    unreadQuery = unreadQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
+    if (heldIds.length > 0) unreadQuery = unreadQuery.not('id', 'in', `(${heldIds.join(',')})`);  // hardening-ok: UUIDs read from our own table
 
     if (myParticipant.last_read_at) {
       unreadQuery = unreadQuery.gt('created_at', myParticipant.last_read_at);
@@ -459,7 +466,8 @@ export async function GET(
     // Club-verified adults (328): in a co-chat, the adult who is staff at a
     // club whose roster the athlete is on carries the mark ("Coach").
     let participantsOut: Array<Record<string, unknown>> = participants || [];
-    if (quietOn && conv.cochat_for) {
+    // The Coach mark is a surface of the redesign; the holds above are not.
+    if (FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2 && conv.cochat_for) {
       const { clubVerifiedAmong } = await import('@/lib/family/safety-server');
       const adults = participantsOut.filter(p => !p.seat_for && p.profile_id !== conv.cochat_for).map(p => p.profile_id as string);
       const verified = await clubVerifiedAmong(supabase, conv.cochat_for as string, adults);

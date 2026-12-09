@@ -1,5 +1,13 @@
 # Development Log
 
+## December 8, 2026 (20:58) — Family console, closing phase: chats
+
+**What.** Three of Tom's choices, on migration 333's storage. (1) Quiet hours hold a group message per managed member (`message_holds`): the member does not see it, it is not unread and no bell rings until their hours end; a guardian's message is never held; quiet-off and the handover release. The thread read no longer asks the redesign's switch before honouring a hold. (2) At "Heads up" for adults nothing is held and the guardians get one `chat_heads_up` the first time a new adult messages the athlete, once per pair. (3) On the handover's confirm step the athlete ticks the chats a guardian sits in that should carry on (`GET /api/transfers/[id]/chats`, `keep_chats`); the guardian leaves all of them, a kept chat becomes an ordinary chat, the rest are read-only.
+
+**Why.** A group was the gap in quiet hours (one `quiet_for` per row); "Heads up" told the guardian nothing; every co-chat froze at the handover whatever the athlete wanted.
+
+**Proof.** `npm run verify` exit 0 (7,495 tests). Staging, `desktop`: `e2e/family-chats-closing.spec.ts` 3/3 with the switch on (the handover test runs the real daily job: one chat kept and writable, one closed, guardian gone from both, Controls gone); with the switch off the group test passes and the two redesign tests skip; `direct-message`, `family-safety-holds`, `transfer-ceremony`, `messaging-moderation` pass. Not run: phone-width pass of the confirm step's tick list on a device project, webkit-mobile, android. Needs migration 333 on production before merge.
+
 ## December 8, 2026 (20:35) — Family console, closing phase: migration 333
 
 **What.** Tom (Dec 8): finish the parent portal. His choices: quiet hours cover group chats; at "Heads up" a guardian is told when a new adult first messages the athlete; the athlete picks which chats carry on at the handover; live limits are per game for every sport, never golf-specific. Migration 333 lays the storage for all of it in one file: `message_holds` (a group message waits per managed member; the read policy, the unread count and the conversation list skip a message the viewer has a hold on), `profile_transfers.keep_chats`, the notification type `chat_heads_up`, `athlete_family_settings.public_listing` (the switch the website builder will read), and `family_live_stamp` for any game.

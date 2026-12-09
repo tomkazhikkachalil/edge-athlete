@@ -40,6 +40,7 @@ export async function endFamilyAtHandover(admin: SupabaseClient, profileId: stri
   });
   // Quiet hours: nothing waits any longer.
   await step('waiting messages', async () => admin.from('messages').update({ deliver_after: now }).eq('quiet_for', profileId).gt('deliver_after', now));
+  await step('waiting group messages', async () => admin.from('message_holds').delete().eq('profile_id', profileId));
   // Quiet hours, club-verified, live and emergency settings, "both must agree".
   await step('settings', async () => admin.from('athlete_family_settings').delete().eq('profile_id', profileId));
   // Controls, and anything still waiting on a guardian.
