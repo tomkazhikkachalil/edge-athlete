@@ -127,6 +127,17 @@ export default defineConfig({
       grep: /@mobile/,
       use: { browserName: 'firefox', viewport: { width: 390, height: 844 }, hasTouch: true },
     },
+    // The SMALLEST phone (Dec 9 2026): 320 x 568, the narrow end of "every
+    // size". Only the family console's @mobile specs for now (their screens
+    // carry the densest rows: Controls, the review deck, Managers); widen the
+    // match when another area is proven at this width. Chromium, emulation
+    // off, like `mobile`: a layout ruler, not a device.
+    {
+      name: 'phone-320',
+      grep: /@mobile/,
+      testMatch: /family-.*\.spec\.ts/,
+      use: { viewport: { width: 320, height: 568 } },
+    },
   ],
   // Only build/serve locally. Targeting a real deployment (E2E_BASE_URL) must
   // NOT spin up a local server — it would be the wrong code under test and

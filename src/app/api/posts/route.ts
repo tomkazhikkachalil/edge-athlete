@@ -2095,7 +2095,7 @@ export async function PUT(request: NextRequest) {
     // First, verify the post belongs to the authenticated user
     const { data: existingPost, error: fetchError } = await supabase
       .from('posts')
-      .select('profile_id, sport_key, status, tags')
+      .select('profile_id, sport_key, status, tags, caption, hashtags')
       .eq('id', postId)
       .single();
 
@@ -2127,6 +2127,30 @@ export async function PUT(request: NextRequest) {
     // guardians re-belled below. No separate "resend" concept.
     const resubmitting = existingPost.status === 'changes_requested';
 
+    // A managed athlete's edit of an already-published post follows the
+    // Posts level like a new post (Dec 9 2026): at Together it waits for a
+    // guardian again, at Heads up the guardians are told. Before, the words
+    // of an approved post could be rewritten with nobody seeing.
+    let editHeld = false;
+    let editHeadsUp = false;
+    {
+      const sameList = (a: unknown, b: unknown) => JSON.stringify([...(Array.isArray(a) ? a : [])].sort()) === JSON.stringify([...(Array.isArray(b) ? b : [])].sort());
+      const contentChanged = (existingPost.caption ?? '') !== (caption ?? '')
+        || !sameList(existingPost.hashtags, hashtags)
+        || (Array.isArray(taggedProfiles) && !sameList(existingPost.tags, taggedProfiles));
+      const editorIsAthlete = user.id === existingPost.profile_id;
+      if (existingPost.status === 'published' && editorIsAthlete && contentChanged) {
+        const { data: own } = await supabase.from('profiles').select('supervision_state').eq('id', user.id).maybeSingle();
+        const { editGoesBackForReview } = await import('@/lib/family/controls');
+        if (editGoesBackForReview({ status: existingPost.status, editorIsAthlete, athleteManaged: own?.supervision_state === 'supervised', contentChanged })) {
+          const { supervisedPostDecision } = await import('@/lib/family/controls-server');
+          const decision = await supervisedPostDecision(supabase, user.id);
+          editHeld = decision.hold;
+          editHeadsUp = !decision.hold && decision.headsUp;
+        }
+      }
+    }
+
     // Update the post
     const { data: updatedPost, error: updateError } = await supabase
       .from('posts')
@@ -2142,7 +2166,7 @@ export async function PUT(request: NextRequest) {
         // sends taggedProfiles — EditPostModal doesn't, and defaulting to []
         // used to silently wipe every post's tagged people on edit.
         ...(Array.isArray(taggedProfiles) ? { tags: taggedProfiles } : {}),
-        ...(resubmitting ? { status: 'pending_approval', review_note: null } : {})
+        ...(resubmitting || editHeld ? { status: 'pending_approval', review_note: null } : {})
       })
       .eq('id', postId)
       .select()
@@ -2153,7 +2177,18 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to update post' }, { status: 500 });
     }
 
-    if (resubmitting) {
+    if (editHeadsUp) {
+      const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
+      const childName = await profileFirstName(supabase, existingPost.profile_id);
+      await notifyGuardians(supabase, existingPost.profile_id, {
+        type: 'post_heads_up',
+        title: `${childName} edited a post`,
+        actionUrl: `/athlete/${existingPost.profile_id}`,
+        actorId: user.id,
+        metadata: { post_id: postId, edited: true },
+      });
+    }
+    if (resubmitting || editHeld) {
       // Best-effort, exclude the acting editor (a guardian editing on the
       // child's behalf shouldn't ring their own bell).
       const { notifyGuardians, profileFirstName } = await import('@/lib/guardian-notify');
@@ -2163,7 +2198,7 @@ export async function PUT(request: NextRequest) {
         title: `${childName} updated a post for your review`,
         actionUrl: '/app/guardian/approvals',
         actorId: user.id,
-        metadata: { post_id: postId, resubmitted: true },
+        metadata: { post_id: postId, resubmitted: resubmitting, edited: editHeld },
       }, user.id);
     }
 
