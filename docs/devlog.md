@@ -1,5 +1,13 @@
 # Development Log
 
+## December 9, 2026 (03:37) — Family console: the screens in the states nobody demos
+
+**What.** `e2e/family-screen-states.spec.ts` (`@mobile`, tests only): a guardian with SIX athletes whose names are long (a 24-letter double surname): every plate fits the screen with no sideways scroll, in light and in dark, and a name is readable on its plate in dark; a Controls save that the server refuses puts the row back where it was, says "Not saved", writes nothing, and the next try saves.
+
+**Proof.** Staging, own port, switch on: passed on `mobile` (390 px) and `phone-320` (320 px).
+
+**Where the family console's test plan stands.** Every rule and state on the Dec 8 leftover list now has a test or is named as open. Open: #1717 (migration 334) waits for production; the question of a guardian seeing the athlete's own live video at "Nobody"; a lock-refused message still shows the route's own sentence; `brave-android` and `firefox-mobile` not run for the family specs.
+
 ## December 9, 2026 (03:16) — Family console: the last rules without an end-to-end test
 
 **What.** `e2e/family-last-rules.spec.ts` (tests only): "who's taking them" asks about a timed event in three hours and not about an all-day one; a group made of managed kids only holds nobody, asks no guardian to join, and neither guardian can read it or sees it in their list, while the athlete reads it herself; a managed athlete's golf round still publishes when she posts it with Posts at Together (the kept exception of Aug 20 2026), while an ordinary post of hers at the same level waits.
