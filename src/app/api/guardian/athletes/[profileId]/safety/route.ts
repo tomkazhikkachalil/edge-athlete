@@ -1,3 +1,4 @@
+import { isPublicListing, loosensPublicListing } from '@/lib/family/public-listing';
 import { NextRequest, NextResponse } from 'next/server';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin, requireProfileRole } from '@/lib/auth-server';
@@ -34,7 +35,7 @@ async function managed(profileId: string): Promise<boolean> {
 const NOT_MANAGED = () => NextResponse.json({ error: 'Only a managed athlete has these settings.' }, { status: 409, headers: NO_STORE });
 
 /** With "both must agree" on and a second guardian: the request is sent and this is the answer. Otherwise null. */
-async function askOtherGuardian(profileId: string, actorId: string, change: { clubVerified?: 'pre_approved'; quietOff?: boolean }): Promise<NextResponse | null> {
+async function askOtherGuardian(profileId: string, actorId: string, change: { clubVerified?: 'pre_approved'; quietOff?: boolean; publicListing?: 'masked' }): Promise<NextResponse | null> {
   const admin = getSupabaseAdmin();
   const { waitsForOtherGuardian, requestAgreement } = await import('@/lib/family/managers-server');
   if (!(await waitsForOtherGuardian(admin, profileId))) return null;
@@ -66,6 +67,7 @@ async function payload(profileId: string, viewerId: string) {
     liveWatch: safety.liveWatch,
     liveLocation: safety.liveLocation,
     emergencyInfo: safety.emergencyInfo,
+    publicListing: safety.publicListing,
     visibility: (profile?.visibility as string | null) ?? null,
     messagingPermission: (profile?.messaging_permission as string | null) ?? null,
   };
@@ -116,6 +118,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     } else if ('liveLocation' in body) {
       if (!isLiveLocation(body.liveLocation)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
       result = await server.setLiveLocation(admin, user.id, profileId, body.liveLocation);
+    } else if ('publicListing' in body) {
+      if (!isPublicListing(body.publicListing)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
+      // Showing them again is a loosening: it waits for the other guardian.
+      if (body.publicListing === 'masked' && loosensPublicListing((await server.readFamilySafety(admin, profileId)).publicListing, 'masked')) {
+        const waiting = await askOtherGuardian(profileId, user.id, { publicListing: 'masked' });
+        if (waiting) return waiting;
+      }
+      result = await server.setPublicListing(admin, user.id, profileId, body.publicListing);
     } else if ('emergencyInfo' in body) {
       if (!isEmergencySetting(body.emergencyInfo)) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 });
       result = await server.setEmergencyInfo(admin, user.id, profileId, body.emergencyInfo);

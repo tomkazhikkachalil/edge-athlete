@@ -279,6 +279,26 @@ Tom (Dec 8 2026): tell them, plainly.
 - **Live rounds.** The notice states the setting in words ("Who can watch your live rounds: your fans only").
 - Known edges, not built: the shield is not in the desktop chat dock (the full thread has it); the child's own round screen does not show the guardians' live limit (the notice and the stamp on the round carry it); a held comment's and a locked message's wording are the server's sentence shown as an error, not a designed state; the "Asked" pill's closing rules were not revisited.
 
+## Where the family console meets public sites (notes for the website builder upgrade, Dec 8 2026)
+
+Tom: the website builder is being upgraded; this phase writes down how the two connect and builds the family-side function. **Nothing on a public page was changed.**
+
+**What already connects (found Dec 8 by reading the code, to be re-checked when the builder is upgraded):**
+1. Names are masked on public pages (`src/lib/orgs/public-names.ts`).
+2. Supervised athletes are left out of public member lists, standings, leaders and player pages.
+3. Photo consent decides whether a managed athlete's picture may appear.
+4. Registration for a managed athlete is done by the guardian.
+5. Emergency info is shown to an event's coach only inside the event's window (Phase 6b).
+6. Org announcements reach the guardians of managed members.
+7. The recruiting share card is its own signed-out page (Phase 6c), `noindex`.
+
+**What was missing, and what exists now on the family side:**
+- *No guardian switch for public pages.* Now: Safety panel, "On public team pages: Initials only / Not shown" (`athlete_family_settings.public_listing`, migration 333). Hiding is immediate; showing again is a loosening and waits for the other guardian when "both must agree" is on. It is recorded in Recent (Safety) and the athlete is told.
+- *A lock does not reach public pages.* Now: the function below answers `hidden` for a locked account (Tom: a lock stops everything public).
+- *The console shows nowhere where the athlete appears publicly.* Still open; it needs the builder's own index of pages.
+
+**The one function the builder calls:** `publicListingFor(admin, profileIds)` in `src/lib/family/public-listing-server.ts` (pure rule in `public-listing.ts`). For each id it answers `shown-masked` (today's behaviour) or `hidden` (leave the athlete off: rosters, standings, leaders, player pages, photo captions). Two reads for any number of ids, never throws, an unknown id is `shown-masked`. The upgrade wires it into the public data readers (`src/lib/org-sites/`); a unit test fails the day a public page starts reading it, so that this section is updated in the same change. Public pages are ISR: when the setting or a lock changes, the builder also needs to revalidate the org's pages the athlete is on (not built).
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).

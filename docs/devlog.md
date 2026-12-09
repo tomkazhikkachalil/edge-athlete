@@ -1,5 +1,13 @@
 # Development Log
 
+## December 8, 2026 (21:46) — Family console, closing phase: public team pages (notes for the builder, the family side built)
+
+**What.** Tom: the website builder is being upgraded, so write down how the two connect and build the function. Spec section "Where the family console meets public sites" (seven points that connect today, three that were missing) and a pointer in `site-builder.md`. Built: `publicListingFor(admin, profileIds)` (`shown-masked` or `hidden`; hidden when the guardian set it or the account is locked), and the guardian's switch in the Safety panel, "On public team pages: Initials only / Not shown" (recorded in Recent, the athlete is told, showing again waits for the other guardian when "both must agree" is on).
+
+**Why.** A guardian had no say over a public roster and a lock did not reach public pages. **No public page reads the function yet**: the builder wires it in, and a unit test fails the day one does so the spec is updated with it.
+
+**Proof.** `npm run verify` exit 0 (7,500 tests). Staging, switch on, `mobile`: `e2e/family-public-listing.spec.ts` passes (switch on a phone, the card fits, the function's answers, Recent, the athlete's notice, lock and unlock). Not run: a switch-off run for this change (the route and panel are the redesign's), the two-guardian wait end to end (unit-tested words and rule only), webkit-mobile, android. Needs migration 333 on production before merge.
+
 ## December 8, 2026 (20:35) — Family console, closing phase: migration 333
 
 **What.** Tom (Dec 8): finish the parent portal. His choices: quiet hours cover group chats; at "Heads up" a guardian is told when a new adult first messages the athlete; the athlete picks which chats carry on at the handover; live limits are per game for every sport, never golf-specific. Migration 333 lays the storage for all of it in one file: `message_holds` (a group message waits per managed member; the read policy, the unread count and the conversation list skip a message the viewer has a hold on), `profile_transfers.keep_chats`, the notification type `chat_heads_up`, `athlete_family_settings.public_listing` (the switch the website builder will read), and `family_live_stamp` for any game.

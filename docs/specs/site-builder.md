@@ -307,3 +307,7 @@ The pieces, each with its invariant:
   exhaustion — never a private copy that returns the last body. Plan:
   `~/.claude/plans/edge-athlete-site-builder-zesty-pnueli.md`; read DEVLOG
   Sep 9 2026 P1-A…P11-B and the hardening round H1–H8 before touching any of it.
+
+## Managed athletes on public pages (pointer, Dec 8 2026)
+
+Before rendering any athlete on a public page, call `publicListingFor` (`src/lib/family/public-listing-server.ts`) and leave out every `hidden` id. Not wired in yet. The rules and the list of connection points are in `docs/specs/family-console.md`, "Where the family console meets public sites".

@@ -4,6 +4,7 @@
 // Lock now (hold to lock, tap to unlock), club-verified adults, quiet hours.
 // One request each to /api/guardian/athletes/[id]/safety, the one writer.
 
+import { PUBLIC_LISTING, PUBLIC_LISTING_LABEL, PUBLIC_LISTING_LINE, type PublicListing } from '@/lib/family/public-listing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import { CLUB_VERIFIED_LABEL, CLUB_VERIFIED_LINE, LOCK_EFFECTS, quietLine, type ClubVerifiedSetting, type QuietHours } from '@/lib/family/safety';
@@ -21,6 +22,7 @@ interface SafetyData {
   liveWatch: LiveWatch;
   liveLocation: LiveLocation;
   emergencyInfo: EmergencySetting;
+  publicListing?: PublicListing;
   visibility: string | null;
   messagingPermission: string | null;
 }
@@ -317,6 +319,26 @@ export default function SafetyPanel({
           ))}
         </div>
         <p className="mt-2 text-xs text-muted">{LIVE_LOCATION_LINE[data.liveLocation]}.</p>
+      </div>
+
+      <div className={`${CARD} px-4 py-3`} data-family-public-listing={data.publicListing ?? 'masked'}>
+        <Eyebrow>On public team pages</Eyebrow>
+        <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="On public team pages">
+          {PUBLIC_LISTING.map(key => (
+            <button
+              key={key}
+              type="button"
+              disabled={!canEdit || busy}
+              aria-pressed={(data.publicListing ?? 'masked') === key}
+              onClick={() => ((data.publicListing ?? 'masked') === key ? undefined : void send('PATCH', { publicListing: key }))}
+              data-family-public-listing-choice={key}
+              className={CHOICE((data.publicListing ?? 'masked') === key)}
+            >
+              {PUBLIC_LISTING_LABEL[key]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted">{PUBLIC_LISTING_LINE[data.publicListing ?? 'masked']}. A locked account is never shown.</p>
       </div>
 
       <div className={`${CARD} px-4 py-3`} data-family-quiet={data.quiet ? 'on' : 'off'}>

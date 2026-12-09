@@ -112,6 +112,7 @@ export interface AgreementChange {
   removeName?: string;
   clubVerified?: 'pre_approved';
   quietOff?: boolean;
+  publicListing?: 'masked';
 }
 
 /** Does an action other than a Controls change wait? The switch on, and a second guardian to ask. */
@@ -175,6 +176,16 @@ export function agreementWords(change: AgreementChange, requester: string, athle
       agreed: `Club coaches are pre-approved for ${athlete}`,
       notYet: `pre-approving club coaches for ${athlete}`,
       done: `Club coaches are pre-approved for ${athlete}.`,
+    };
+  }
+  if (change.publicListing) {
+    return {
+      ask: `${requester} wants ${athlete} shown on public team pages again`,
+      detail: `First name and last initial only. ${tail}`,
+      mineWaiting: 'Showing them on public team pages again is waiting for the other guardian to agree.',
+      agreed: `${athlete} is shown on public team pages again`,
+      notYet: `showing ${athlete} on public team pages`,
+      done: `${athlete} is shown on public team pages again.`,
     };
   }
   if (change.quietOff) {
@@ -264,7 +275,7 @@ export type ActivityKind =
   | 'manager_added' | 'manager_removed' | 'abilities_changed' | 'decide_switch'
   | 'locked' | 'unlocked' | 'quiet_changed' | 'club_verified_changed' | 'coach_noted'
   | 'live_changed' | 'emergency_changed' | 'emergency_viewed' | 'ride_taken' | 'ride_asked' | 'ride_cleared'
-  | 'share_card_made' | 'share_card_off' | 'record_exported';
+  | 'share_card_made' | 'share_card_off' | 'record_exported' | 'public_listing_changed';
 
 /** One line of Recent: "[Name] approved a post". `athlete` is their first name. */
 export function activityLine(kind: string, actor: string, athlete: string, detail: Record<string, unknown> = {}): string {
@@ -287,6 +298,7 @@ export function activityLine(kind: string, actor: string, athlete: string, detai
     case 'controls_changed': return `${actor} changed Controls`;
     case 'agreement_asked': return Array.isArray(detail.rows) && detail.rows.includes('unlock') ? `${actor} asked to unlock the account` : `${actor} asked to loosen Controls`;
     case 'live_changed': return `${actor} changed live settings`;
+    case 'public_listing_changed': return detail.setting === 'hidden' ? `${actor} took ${athlete} off public team pages` : `${actor} put ${athlete} back on public team pages (initials only)`;
     case 'emergency_changed': return detail.setting === 'during_events' ? `${actor} allowed emergency info for coaches during events` : `${actor} turned off emergency info for coaches`;
     case 'emergency_viewed': return `${who} viewed ${athlete}'s emergency info${typeof detail.event === 'string' ? ` at ${detail.event}` : ''}`;
     case 'ride_taken': return `${actor} is taking ${athlete}${typeof detail.event === 'string' ? ` to ${detail.event}` : ''}`;

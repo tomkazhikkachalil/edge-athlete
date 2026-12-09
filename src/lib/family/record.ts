@@ -21,7 +21,7 @@ const AREA_OF: Array<[RegExp, string]> = [
   [/^(post|comment|fan|ask|chat|invite)_/, 'Approvals'],
   [/^controls_changed$/, 'Controls'],
   [/^(manager_|abilities_changed$|decide_switch$|agreement_|record_exported$)/, 'Managers'],
-  [/^(locked|unlocked|quiet_changed|club_verified_changed|coach_noted)$/, 'Safety'],
+  [/^(locked|unlocked|quiet_changed|club_verified_changed|coach_noted|public_listing_changed)$/, 'Safety'],
   [/^(ride_|live_changed$|emergency_changed$)/, 'Schedule'],
   [/^share_card_/, 'Recruiting'],
 ];
