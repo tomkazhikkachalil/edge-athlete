@@ -73,7 +73,8 @@ export default function MuscleMap({ counts }: { counts: MuscleCount[] }) {
             <li key={c.group} data-post-muscle={c.group}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate text-xs font-semibold">{MUSCLE_LABELS[c.group]}</span>
-                <span className="ea-mech-readout shrink-0 text-xs">{muscleSetsLabel(c.sets)}</span>
+                {/* Under 420 px the word "sets" would cut the muscle's name ("Sh…"): the number stays, the line under the list names the unit. */}
+                <span className="ea-mech-readout shrink-0 text-xs">{muscleSetsLabel(c.sets).split(' ')[0]}<span className="hidden min-[420px]:inline"> {muscleSetsLabel(c.sets).split(' ')[1]}</span></span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gym-muscle-0)' }}>
                 <div className="ea-gym-muscle h-full rounded-full" data-level={muscleLevel(c.sets, highest)} style={{ width: `${Math.max(8, Math.round((c.sets / highest) * 100))}%`, filter: 'none' }} />
