@@ -25,7 +25,7 @@ describe('POST /api/messages/[id]/messages: one pass over the rows every rule re
   it('the frozen rule, the participant guard and the fan-out read the embedded rows', () => {
     expect(route).toContain('if (conversation?.frozen_at) {');
     expect(route).toContain('const me = members.find(m => m.profile_id === user.id && !m.held_at) ?? null;');
-    expect(route).toContain('const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor);');
+    expect(route).toContain('const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor && !heldMembers.has(m.profile_id));');
     expect(route).toContain('const others = members.filter(m => m.profile_id !== user.id);');
   });
   it('the supervised path reads both follow directions in one trip; the refusals keep their copy', () => {
@@ -41,6 +41,7 @@ describe('POST /api/messages/[id]/messages: one pass over the rows every rule re
       'This user only accepts messages from mutual fans',
     ]) expect(route).toContain(copy);
     // Eight reads/writes in the file: profiles, participants, follows, blocks ×2, messages ×2 (parent, insert), notifications.
-    expect(route.match(/\.from\('/g)?.length).toBe(8);
+    // (333) plus message_holds: only written when a managed member's quiet hours hold the message.
+    expect(route.match(/\.from\('/g)?.length).toBe(9);
   });
 });
