@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
+import { slideDrag } from './helpers/workouts';
 
 // Program E2 (Oct 2026): the Workout's set-up step. Create → Start a workout
 // lands on /app/workout/start with NO active row; Start makes the row and
@@ -33,7 +34,12 @@ test('Create → Workout is a start screen; nothing exists until Start; untimed 
     await page.locator('[data-workout-start-title]').fill('Leg day');
     await page.locator('[data-workout-start-timed]').click();
     await expect(page.locator('[data-workout-start-timed]')).toHaveAttribute('data-workout-start-timed', 'off');
+    // Start is a slide (the redesign, Dec 8 2026): a tap on the key starts nothing…
     await page.locator('[data-workout-start]').click();
+    await page.waitForTimeout(800);
+    expect(await openSessions()).toEqual([]);
+    // …the slide to the end does.
+    await slideDrag(page, page.locator('[data-workout-start]'));
     await page.waitForURL(/\/app\/workout\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     const id = page.url().split('/').pop()!;
     ids.push(id);

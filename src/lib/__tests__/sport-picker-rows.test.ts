@@ -59,7 +59,8 @@ describe('the sport picker rows', () => {
     expect(picker).not.toMatch(/#[0-9a-fA-F]{6}/);
     const css = read('app/globals.css');
     expect(css).toMatch(/\[aria-pressed="true"\] > \.ea-mech-fav-track > \.ea-mech-fav-knob \{\s*background-color: var\(--mech-gold\);/);
-    expect((css.match(/^\s*--mech-gold: #[0-9a-f]{6};/gm) ?? []).length, 'a light and a dark value').toBe(2);
+    expect((css.match(/^\s*--mech-gold: #[0-9a-f]{6};/gm) ?? []).length, 'a light and a dark value, and the gym workout scope\'s own dark gold (Dec 8 2026)').toBe(3);
+    expect(css).toMatch(/\[data-theme="dark"\] \.ea-mech\.ea-gym \{[^}]*--mech-gold: #e8b84a;/);
   });
 
   it('a tile is the mechanical tile: LAST from the account, SOON in place of the switch, the scope on the overlay', () => {

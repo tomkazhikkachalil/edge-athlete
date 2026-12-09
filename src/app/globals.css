@@ -1716,6 +1716,133 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-mech-slide-key[data-tone="post"] { background-color: var(--mech-accent); }
 .ea-mech-slide-key[data-tone="post"][data-done] { background-color: var(--mech-posted); }
 
+/* ── THE GYM WORKOUT (".ea-mech.ea-gym") — Tom's redesign spec, Dec 8 2026 ────
+ * The gym workout's screens and its post card wear the mechanical dialect in
+ * the redesign's own dark colours. `.ea-gym` always sits WITH `.ea-mech`: it
+ * re-values that scope's tokens in dark (the spec's hex, a tinted 1 px ring
+ * in place of the ink line) and adds the few the dialect has no name for.
+ * Light keeps the dialect's light twin, so the same roles map across. Golf
+ * and the composer never carry `.ea-gym` and are unchanged.
+ * Shared-class contract: nothing below sets display, and only the switch,
+ * the lamp and the dial (fixed-size instruments) set a width. */
+.ea-mech.ea-gym {
+  --gym-bar: var(--mech-surface);
+  --gym-track: var(--mech-progress-empty);
+  --gym-ring: var(--ink);
+  --gym-selected-bg: #ece5ff;
+  --gym-halo: rgb(122 61 255 / 0.18);
+  --gym-primary: #7c3aed;
+  --gym-primary-edge: #4c1d95;
+  --gym-gold-edge: #8a6a1c;
+  --gym-on-gold: #0d0c12;
+  --gym-sheet-line: var(--ink);
+  --gym-dim: rgb(20 16 40 / 0.35);
+  --gym-switch-ring: inset 0 0 0 1.5px var(--ink);
+  background-color: var(--mech-page);
+}
+[data-theme="dark"] .ea-mech.ea-gym {
+  --mech-page: #0d0c12;
+  --mech-surface: #0d0c12;
+  --mech-panel: #16141d;
+  --mech-tile: #16141d;
+  --mech-recess: #0a0910;
+  --mech-well: #0a0910;
+  --mech-key: #1d1b26;
+  --mech-text: #f1eff8;
+  --mech-text-dim: #c9c5d6;
+  --mech-text-soft: #a39fb4;
+  --mech-label: #a39fb4;
+  --mech-hairline: rgb(139 92 246 / 0.3);
+  --mech-divider: rgb(139 92 246 / 0.3);
+  --mech-outline: rgb(139 92 246 / 0.3);
+  --mech-well-ring: rgb(139 92 246 / 0.3);
+  --mech-accent: #7c3aed;
+  --mech-accent-light: #b79cff;
+  --mech-selected-border: #8b5cf6;
+  --mech-progress-current: #8b5cf6;
+  --mech-progress-empty: #2a2833;
+  --mech-good: #34d399;
+  --mech-good-text: #34d399;
+  --mech-good-glow: rgb(52 211 153 / 0.55);
+  --mech-warn: #f5b942;
+  --mech-warn-text: #f5b942;
+  --mech-bad: #f05252;
+  --mech-bad-text: #ff8a8a;
+  --mech-gold: #e8b84a;
+  --mech-gold-text: #e8b84a;
+  --mech-gold-track: #e8b84a;
+  --mech-knob: #f1eff8;
+  --mech-posted: #34d399;
+  --mech-post-trail: rgb(124 58 237 / 0.3);
+  --mech-panel-depth: none;
+  --mech-recess-depth: inset 0 2px 3px rgb(0 0 0 / 0.8), inset 0 0 0 1px rgb(139 92 246 / 0.3);
+  --mech-key-depth: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 0 0 1px rgb(139 92 246 / 0.3);
+  --gym-bar: #121019;
+  --gym-track: #2a2833;
+  --gym-ring: rgb(139 92 246 / 0.3);
+  --gym-selected-bg: #1d1830;
+  --gym-halo: rgb(139 92 246 / 0.18);
+  --gym-switch-ring: none;
+  --gym-sheet-line: rgb(255 255 255 / 0.14);
+  --gym-dim: rgb(0 0 0 / 0.65);
+}
+/* The small label's spacing is the redesign's (0.12em). */
+.ea-gym .ea-mech-micro { letter-spacing: 0.12em; }
+/* Well: a recessed surface for an input or a readout. Key: a raised control. */
+.ea-gym-well { background-color: var(--mech-recess); box-shadow: var(--mech-recess-depth); color: var(--mech-text); }
+.ea-gym-well:focus-within { outline: 2px solid var(--mech-accent-light); outline-offset: 2px; }
+.ea-gym-well > input:focus-visible, .ea-gym-well > textarea:focus-visible { outline: none; }
+.ea-gym-panel { background-color: var(--mech-panel); box-shadow: inset 0 0 0 1px var(--gym-ring); }
+.ea-gym-bar { background-color: var(--gym-bar); box-shadow: inset 0 1px 0 var(--gym-ring); }
+.ea-gym-key {
+  background-color: var(--mech-key);
+  color: var(--mech-text);
+  box-shadow: var(--mech-key-depth);
+  transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease), background-color 160ms var(--ea-ease), box-shadow 160ms var(--ea-ease);
+}
+.ea-gym-key:not(:disabled):active, .ea-gym-cta:not(:disabled):active, .ea-gym-gold:not(:disabled):active { transform: scale(0.97); }
+.ea-gym-key:disabled { opacity: 0.45; }
+.ea-gym-key[data-tone="danger"] { color: var(--mech-bad-text); }
+.ea-gym-key[data-tone="gold"][aria-pressed="true"] { color: var(--mech-gold-text); box-shadow: inset 0 0 0 2px var(--mech-gold); }
+.ea-gym-dashed { border: 1.5px dashed var(--gym-ring); color: var(--mech-accent-light); transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease); }
+.ea-gym-dashed:active { transform: scale(0.97); }
+/* Selected: the tile, the drum's band, a preset key. */
+.ea-gym-key[aria-checked="true"], .ea-gym-key[aria-pressed="true"]:not([data-tone]), .ea-gym-selected {
+  background-color: var(--gym-selected-bg);
+  box-shadow: inset 0 0 0 2px var(--mech-selected-border), 0 0 0 3px var(--gym-halo);
+}
+/* Primary and gold buttons: a top highlight and a hard 3 px bottom edge. */
+.ea-gym-cta {
+  background-color: var(--gym-primary);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 3px 0 var(--gym-primary-edge);
+  transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease), opacity 160ms var(--ea-ease);
+}
+.ea-gym-gold {
+  background-color: var(--mech-gold);
+  color: var(--gym-on-gold);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 3px 0 var(--gym-gold-edge);
+  transition: filter 120ms var(--ea-ease), transform 120ms var(--ea-ease);
+}
+.ea-gym-cta:disabled, .ea-gym-gold:disabled { opacity: 0.45; }
+/* Lamp: an 8 px dot in its state colour with a soft glow of the same colour. */
+.ea-gym-lamp { width: 8px; height: 8px; border-radius: 9999px; background-color: var(--mech-selected-border); box-shadow: 0 0 8px var(--mech-selected-border); flex-shrink: 0; }
+.ea-gym-lamp[data-tone="good"] { background-color: var(--mech-good); box-shadow: 0 0 8px var(--mech-good); }
+.ea-gym-lamp[data-tone="gold"] { background-color: var(--mech-gold); box-shadow: 0 0 8px var(--mech-gold); }
+.ea-gym-lamp[data-tone="warn"] { background-color: var(--mech-warn); box-shadow: 0 0 8px var(--mech-warn); }
+/* Gold switch: a 60 x 34 track, a 26 px knob that slides in 0.25 s. */
+.ea-gym-switch { position: relative; width: 60px; height: 34px; border-radius: 9999px; background-color: var(--gym-track); box-shadow: var(--gym-switch-ring); transition: background-color 250ms ease; flex-shrink: 0; }
+.ea-gym-switch > span { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 9999px; background-color: var(--mech-knob); box-shadow: var(--mech-knob-depth); transition: transform 250ms ease; }
+[aria-checked="true"] > .ea-gym-switch, .ea-gym-switch[data-on] { background-color: var(--mech-gold); }
+[aria-checked="true"] > .ea-gym-switch > span, .ea-gym-switch[data-on] > span { transform: translateX(26px); }
+/* The slide action in the workout: a full pill, the accent key, a mono label. */
+.ea-mech-slide-key[data-tone="gym"] { background-color: var(--gym-primary, var(--mech-accent)); }
+.ea-mech-slide-key[data-tone="gym"][data-done] { background-color: var(--mech-posted); }
+[data-slide-tone="gym"] [data-slide-label] { font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+/* Bottom sheet: the panel colour, 22 px top corners, a brighter top line. */
+.ea-gym-sheet { background-color: var(--mech-panel); border-top-left-radius: 22px; border-top-right-radius: 22px; box-shadow: inset 0 1px 0 var(--gym-sheet-line), 0 -12px 32px rgb(0 0 0 / 0.35); }
+.ea-gym-dim { background-color: var(--gym-dim); }
+
 /* ── The General post composer (Tom's spec, Nov 26 2026) ───────────────────── */
 /* One page: a full screen on a phone, a 480 px dialog from 640 px, 820 px in
  * two equal columns from 900 px (media and caption left, details right) with
