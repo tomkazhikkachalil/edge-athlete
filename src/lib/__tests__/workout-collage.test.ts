@@ -99,12 +99,22 @@ describe('set images open the in-app viewer (Oct 17 2026)', () => {
 describe('the posted workout\'s look (Oct 21 2026)', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
   const fs_exists = (p: string) => existsSync(join(process.cwd(), p));
-  it('item 1: inside the expanded post the fill is the page background; the card, bar and exercise cards stay violet', () => {
+  // The gym redesign (Dec 8 2026, A6) supersedes the Oct 21 fills: the card is the workout's own panel, and "Sets"
+  // (closed by default) lists one line per exercise; a line opens the same per-set card as before.
+  it('item 1: the card is the workout\'s panel; "Sets" lists one line per exercise that opens its sets; the exercise cards stay violet', () => {
     const post = read('src/components/workouts/WorkoutPostCard.tsx');
     expect(post).toMatch(/data-post-workout-details=""/);
-    expect(post).toMatch(/border-violet-100 dark:border-violet-900 bg-canvas space-y-3/);
-    expect(post).not.toMatch(/bg-surface\/60/);
-    expect(post).toMatch(/bg-brand-soft\/60 overflow-hidden/);
+    expect(post).toMatch(/className="ea-mech ea-gym ea-gym-panel mb-2 overflow-hidden rounded-2xl" data-post-workout-card=""/);
+    expect(post).toMatch(/aria-expanded=\{expanded\}/);
+    expect(post).toMatch(/data-post-sets-toggle=\{expanded \? 'open' : 'closed'\}/);
+    expect(post).toMatch(/<WorkoutDetailItems exercises=\{detail\.exercises\} tone="post" lines \/>/);
+    expect(post).not.toMatch(/Hide details|bg-canvas|#[0-9a-fA-F]{6}/);
+    const lines = read('src/components/workouts/WorkoutDetailItems.tsx');
+    expect(lines).toMatch(/if \(!lines\) return body;/);
+    expect(lines).toMatch(/aria-expanded=\{isOpen\}[^>]*data-post-set-line=\{key\}/);
+    expect(lines).toMatch(/exerciseSummaryLine\(item\.exercise\.sets\)/);
+    // The Training history card passes no `lines`: its details are as they were.
+    expect(read('src/components/workouts/WorkoutCard.tsx')).not.toMatch(/<WorkoutDetailItems [^>]*lines/);
     const items = read('src/components/workouts/WorkoutDetailItems.tsx');
     expect(items).toMatch(/bg-violet-50\/30 dark:bg-violet-950\/20/);
   });
@@ -118,7 +128,7 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     expect(flow).not.toMatch(/Not timed/);
     // The specs read ONE [data-summary-duration]: it lives on the grid, not on a tile.
     expect(flow.match(/data-summary-duration=/g)?.length).toBe(1);
-    expect(flow).toMatch(/gap-3 \$\{durationSeconds === null \? 'grid-cols-2' : 'grid-cols-3'\}`\} data-summary-duration=\{durationSeconds \?\? 'untimed'\}/);
+    expect(flow).toMatch(/gap-2 \$\{durationSeconds === null \? 'grid-cols-2' : 'grid-cols-3'\}`\} data-summary-duration=\{durationSeconds \?\? 'untimed'\}/);
   });
   // Training: three changes (Oct 22 2026, items 2 and 3) — supersedes the Oct 21
   // "uniform set bubbles": ONE inner bubble holds every set; the exercise's

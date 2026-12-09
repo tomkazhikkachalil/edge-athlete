@@ -1,21 +1,32 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import SectionInfo from '@/components/SectionInfo';
-import { Award, Bookmark, Check, ChevronDown, ChevronUp, Dumbbell, Globe, Pencil, Timer, Trash2, TrendingUp } from 'lucide-react';
+import { InfoButton, InfoPanel, useInfoDisclosure } from '@/components/SectionInfo';
+import { ArrowLeft, Award, Bookmark, Check, ChevronDown, ChevronUp, Lock, Pencil, Send, Trash2 } from 'lucide-react';
 import SetMediaThumb from './SetMediaThumb';
-import FeedToggle from '@/components/posts/FeedToggle';
-import { readFeedDefault } from '@/lib/posts/feed-memory';
+import SlideToConfirm from '@/components/mech/SlideToConfirm';
+import GoldSwitch from './ui/GoldSwitch';
+import EffortBars from './ui/EffortBars';
+import { useAuth } from '@/lib/auth';
+import { COPY } from '@/lib/copy';
+import { feedOffLine, whoSeesPost } from '@/lib/posts/audience';
+import { readFeedDefault, rememberFeedChoice } from '@/lib/posts/feed-memory';
 import { celebratePR } from '@/lib/celebrate';
 import {
   formatDuration,
   formatVolume,
   MAX_POST_MEDIA,
   type CollectedMedia,
-  type WorkoutSummary, formatElapsed } from '@/lib/workouts/summary';
+  type WorkoutSummary, formatElapsed, splitUnit } from '@/lib/workouts/summary';
 import { capPRs, formatPr, PR_LABELS, rankPRs, type PrHit } from '@/lib/workouts/prs';
-import EffortChips from '@/components/activities/EffortChips';
 import ExerciseName from './ExerciseName';
+
+// The gym workout redesign (Tom's spec, Dec 8 2026, Task A parts A5 and A6):
+// both steps wear the workout's own look (`.ea-mech.ea-gym`, globals.css). The
+// look only — what is saved, when, and every test hook are as they were. The
+// effort answer is the workout's EffortBars and the feed switch its
+// GoldSwitch; the shared EffortChips and FeedToggle are not touched (the
+// activities, the composer and the drafts page keep them).
 
 /** State + handlers for the optional "save as routine" card; null hides it. */
 export interface RoutineSaveProps {
@@ -44,6 +55,17 @@ interface FinishSummaryProps {
   routineSave: RoutineSaveProps | null;
 }
 
+/** A readout in a well: the number in mono, its label under it. */
+function Readout({ value, label, small = false }: { value: ReactNode; label: string; small?: boolean }) {
+  return (
+    <div className={`flex min-w-0 flex-col items-center justify-center px-1 text-center ${small ? '' : 'ea-gym-well h-[92px] rounded-[14px]'}`}>
+      <div className={`ea-mech-readout max-w-full truncate ${small ? 'text-base' : 'text-2xl'}`}>{value}</div>
+      {/* The label wraps onto a second line at a phone's width ("Sets · 2 exercises"), never cut. */}
+      <div className="ea-mech-micro mt-1 max-w-full leading-[13px]">{label}</div>
+    </div>
+  );
+}
+
 export function FinishSummary({
   title,
   durationSeconds,
@@ -66,6 +88,8 @@ export function FinishSummary({
   // One burst per summary, fired when PR candidates arrive (they load async
   // after the phase flips). Ref-guarded so a re-render can't re-fire; no
   // state involved, so no set-state-in-effect concern.
+  // The volume readout: the number alone in the well, its unit in the label (a 105 px well cannot hold "12,450 lbs" at 24 px).
+  const volume = splitUnit(summary.totalVolumeLbs > 0 ? (prUnit === 'kg' ? formatPr('volume', summary.totalVolumeLbs, 'kg') : formatVolume(summary.totalVolumeLbs)) : '—');
   const celebratedRef = useRef(false);
   useEffect(() => {
     if (celebratedRef.current || !anyPR) return;
@@ -74,196 +98,162 @@ export function FinishSummary({
   }, [anyPR]);
 
   return (
-    <div className="tr-scope max-w-md mx-auto px-4 py-8 space-y-6">
-      <div className="text-center">
-        {anyPR ? (
-          <div className="ea-reaction-chip w-20 h-20 mx-auto mb-4 rounded-full bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center">
-            <Award className="w-10 h-10 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          </div>
-        ) : (
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-violet-100 dark:bg-violet-950/60 flex items-center justify-center">
-            <Dumbbell className="w-8 h-8 text-brand-fg" aria-hidden="true" />
+    <div className="ea-mech ea-gym min-h-screen">
+      <div className="mx-auto max-w-md space-y-4 px-4 pb-32 pt-8">
+        <div className="text-center">
+          <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: 'var(--mech-good-text)' }}>
+            <span className="ea-gym-lamp" data-tone="good" aria-hidden="true" />
+            Workout complete
+          </p>
+          <h1 className="mt-2 break-words text-[26px] font-bold leading-8">{title || 'Workout'}</h1>
+          {anyPR && (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: 'var(--mech-gold-text)' }}>
+              <Award className="h-4 w-4" aria-hidden="true" />
+              {exercisePRs.length === 1 ? 'A new personal record' : `${exercisePRs.length} new personal records`}
+            </p>
+          )}
+        </div>
+
+        {/* Three readouts — an untimed workout shows no time at all (Oct 21 2026, item 2): two. */}
+        <div className={`grid gap-2 ${durationSeconds === null ? 'grid-cols-2' : 'grid-cols-3'}`} data-summary-duration={durationSeconds ?? 'untimed'}>
+          {durationSeconds !== null && <Readout value={formatDuration(durationSeconds)} label="Duration" />}
+          <Readout value={summary.totalSets} label={`Sets · ${summary.exerciseCount} ${summary.exerciseCount === 1 ? 'exercise' : 'exercises'}`} />
+          <Readout value={volume.value} label={volume.unit ? `Volume · ${volume.unit}` : 'Volume'} />
+        </div>
+
+        {/* PR 5: active and rest time, the rests' average — when any rest was recorded. Private: the lock says so (never on a post). */}
+        {(summary.restSeconds ?? 0) > 0 && (
+          <div className="ea-gym-panel flex items-center gap-2 rounded-[14px] px-3 py-3" data-summary-rest={summary.restSeconds}>
+            <span className="inline-flex shrink-0 flex-col items-center gap-1" style={{ color: 'var(--mech-label)' }}>
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span className="ea-mech-micro">Only you</span>
+            </span>
+            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
+              <Readout small value={durationSeconds === null ? '—' : formatDuration(Math.max(0, durationSeconds - (summary.restSeconds ?? 0)))} label="Active" />
+              <Readout small value={formatDuration(summary.restSeconds ?? 0)} label="Rest" />
+              <Readout small value={summary.avgRestS ? formatElapsed(summary.avgRestS) : '—'} label="Avg rest" />
+            </div>
           </div>
         )}
-        <h1 className="text-2xl font-bold text-primary">{title || 'Workout Complete'}</h1>
-        <p className="text-muted mt-1">
-          {anyPR
-            ? `New personal ${exercisePRs.length === 1 ? 'record' : 'records'} — huge!`
-            : 'Nice work. Here’s the damage:'}
-        </p>
-      </div>
 
-      {/* Stat tiles — an untimed workout shows no time at all (Oct 21 2026, item 2): two tiles. */}
-      <div className={`grid gap-3 ${durationSeconds === null ? 'grid-cols-2' : 'grid-cols-3'}`} data-summary-duration={durationSeconds ?? 'untimed'}>
-        {durationSeconds !== null && (
-          <div className="text-center tr-card p-4">
-            <Timer className="w-4 h-4 text-violet-500 mx-auto mb-1" aria-hidden="true" />
-            <div className="text-xl font-bold text-primary">{formatDuration(durationSeconds)}</div>
-            <div className="text-xs font-semibold text-muted uppercase tracking-wide">Duration</div>
+        {summary.topLine && (
+          <p className="text-center text-sm">
+            <span className="ea-mech-micro mr-2" style={{ color: 'var(--mech-gold-text)' }}>Top set</span>
+            <span className="font-semibold">{summary.topLine}</span>
+          </p>
+        )}
+
+        {/* PR 5: volume by exercise (when more than one carried volume) and the groups' rounds. */}
+        {(summary.perExerciseVolume?.length ?? 0) > 1 && (
+          <div className="ea-gym-panel rounded-[14px] p-4" data-summary-volume-list="">
+            <p className="ea-mech-micro mb-2">Volume by exercise</p>
+            <ul className="space-y-1">
+              {summary.perExerciseVolume!.map(v => (
+                <li key={v.clientId} className="flex items-center justify-between gap-3 text-sm">
+                  <ExerciseName name={v.name} className="flex-1" />
+                  <span className="ea-mech-readout text-sm">{formatVolume(v.volumeLbs)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        <div className="text-center tr-card p-4">
-          <Dumbbell className="w-4 h-4 text-violet-500 mx-auto mb-1" aria-hidden="true" />
-          <div className="text-xl font-bold text-primary">
-            {summary.exerciseCount}
-            <span className="text-sm text-faint"> / {summary.totalSets}</span>
+        {(summary.groups?.length ?? 0) > 0 && (
+          <div className="ea-gym-panel rounded-[14px] p-4" data-summary-groups={summary.groups!.length}>
+            <p className="ea-mech-micro mb-2">Rounds</p>
+            <ul className="space-y-1">
+              {summary.groups!.map(g => (
+                <li key={g.groupId} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate">{g.kind === 'superset' ? 'Superset' : 'Circuit'} · {g.names.join(', ')}</span>
+                  <span className="ea-mech-readout shrink-0 text-sm" data-summary-group-rounds={`${g.completed}/${g.rounds}`}>{g.completed} of {g.rounds}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="text-xs font-semibold text-muted uppercase tracking-wide">Exercises / Sets</div>
-        </div>
-        <div className="text-center tr-card p-4">
-          <TrendingUp className="w-4 h-4 text-violet-500 mx-auto mb-1" aria-hidden="true" />
-          <div className="text-xl font-bold text-primary">
-            {summary.totalVolumeLbs > 0 ? (prUnit === 'kg' ? formatPr('volume', summary.totalVolumeLbs, 'kg') : formatVolume(summary.totalVolumeLbs)) : '—'}
+        )}
+
+        {/* A10: every exercise's new records — derived from the sets, nothing to confirm. */}
+        {exercisePRs.length > 0 && (
+          <div className="ea-gym-panel rounded-[14px] p-4" data-workout-prs={exercisePRs.length}>
+            <p className="ea-mech-micro mb-2" style={{ color: 'var(--mech-gold-text)' }}>New PRs</p>
+            <ul className="space-y-1.5">
+              {shownPRs.map(pr => (
+                <li key={`${pr.exerciseId}:${pr.kind}`} className="flex items-center justify-between gap-3 text-sm" data-workout-pr={`${pr.exerciseId}:${pr.kind}`}>
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold">{pr.name}</span> <span style={{ color: 'var(--mech-label)' }}>· {PR_LABELS[pr.kind]}</span>
+                  </span>
+                  <span className="ea-mech-readout inline-flex shrink-0 items-center gap-1 text-sm" style={{ color: 'var(--mech-gold-text)' }}>
+                    <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                    {formatPr(pr.kind, pr.value, prUnit)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {!allPRs && cappedPRs.more > 0 && (
+              <button type="button" onClick={() => setAllPRs(true)} className="ea-gym-key mt-2 min-h-[44px] rounded-full px-4 text-sm font-semibold" data-workout-prs-more={cappedPRs.more}>
+                +{cappedPRs.more} more
+              </button>
+            )}
           </div>
-          <div className="text-xs font-semibold text-muted uppercase tracking-wide">Volume</div>
-        </div>
+        )}
+
+        {/* A10: how hard it was — saved as it is tapped (265). */}
+        {onEffort && (
+          <div className="ea-gym-panel rounded-[14px] p-4" data-workout-effort="">
+            <EffortBars value={effort} onChange={onEffort} />
+          </div>
+        )}
+
+        {/* Save as routine — optional, saves immediately, never blocks Continue */}
+        {routineSave && (
+          <div className="ea-gym-panel rounded-[14px] p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Bookmark className="h-4 w-4" style={{ color: 'var(--mech-accent-light)' }} aria-hidden="true" />
+              <h2 className="text-base font-bold">Save as routine</h2>
+            </div>
+            {routineSave.saved ? (
+              <p className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mech-good-text)' }}>
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Saved — pick it next time you start a workout.
+              </p>
+            ) : (
+              <>
+                <div className="flex gap-2">
+                  <div className="ea-gym-well flex h-12 min-w-0 flex-1 items-center rounded-[14px] px-3">
+                    <input
+                      type="text"
+                      value={routineSave.name}
+                      onChange={e => routineSave.onNameChange(e.target.value.slice(0, 120))}
+                      placeholder="Routine name"
+                      aria-label="Routine name"
+                      className="w-full min-w-0 bg-transparent text-base"
+                    />
+                  </div>
+                  <button type="button" onClick={routineSave.onSave} disabled={routineSave.saving} className="ea-gym-key h-12 shrink-0 rounded-[14px] px-5 text-sm font-bold">
+                    {routineSave.saving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+                {routineSave.error && (
+                  <p className="mt-2 text-xs" style={{ color: 'var(--mech-bad-text)' }}>{routineSave.error}</p>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* PR 5: active and rest time, the rests' average — when any rest was recorded. */}
-      {(summary.restSeconds ?? 0) > 0 && (
-        <div className="grid grid-cols-3 gap-3" data-summary-rest={summary.restSeconds}>
-          <div className="text-center tr-card p-4">
-            <div className="text-xl font-bold text-primary">{durationSeconds === null ? '—' : formatDuration(Math.max(0, durationSeconds - (summary.restSeconds ?? 0)))}</div>
-            <div className="text-xs font-semibold text-muted uppercase tracking-wide">Active</div>
-          </div>
-          <div className="text-center tr-card p-4">
-            <div className="text-xl font-bold text-primary">{formatDuration(summary.restSeconds ?? 0)}</div>
-            <div className="text-xs font-semibold text-muted uppercase tracking-wide">Rest</div>
-          </div>
-          <div className="text-center tr-card p-4">
-            <div className="text-xl font-bold text-primary">{summary.avgRestS ? formatElapsed(summary.avgRestS) : '—'}</div>
-            <div className="text-xs font-semibold text-muted uppercase tracking-wide">Avg rest</div>
-          </div>
-        </div>
-      )}
-
-      {summary.topLine && (
-        <p className="text-center text-sm text-tertiary">
-          Top set: <span className="font-semibold text-primary">{summary.topLine}</span>
-        </p>
-      )}
-
-      {/* PR 5: volume by exercise (when more than one carried volume) and the groups' rounds. */}
-      {(summary.perExerciseVolume?.length ?? 0) > 1 && (
-        <div className="tr-card p-4" data-summary-volume-list="">
-          <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Volume by exercise</p>
-          <ul className="space-y-1">
-            {summary.perExerciseVolume!.map(v => (
-              <li key={v.clientId} className="flex items-center justify-between text-sm">
-                <ExerciseName name={v.name} className="flex-1 text-primary" />
-                <span className="tabular-nums font-semibold text-primary">{formatVolume(v.volumeLbs)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {(summary.groups?.length ?? 0) > 0 && (
-        <div className="tr-card p-4" data-summary-groups={summary.groups!.length}>
-          <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Rounds</p>
-          <ul className="space-y-1">
-            {summary.groups!.map(g => (
-              <li key={g.groupId} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate text-primary">{g.kind === 'superset' ? 'Superset' : 'Circuit'} · {g.names.join(', ')}</span>
-                <span className="shrink-0 tabular-nums font-semibold text-primary" data-summary-group-rounds={`${g.completed}/${g.rounds}`}>{g.completed} of {g.rounds}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* A10: every exercise's new records — derived from the sets, nothing to confirm. */}
-      {exercisePRs.length > 0 && (
-        <div className="tr-card p-4" data-workout-prs={exercisePRs.length}>
-          <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">New PRs</p>
-          <ul className="space-y-1.5">
-            {shownPRs.map(pr => (
-              <li key={`${pr.exerciseId}:${pr.kind}`} className="flex items-center justify-between gap-3 text-sm" data-workout-pr={`${pr.exerciseId}:${pr.kind}`}>
-                <span className="min-w-0 truncate text-primary">
-                  <span className="font-semibold">{pr.name}</span> <span className="text-muted">· {PR_LABELS[pr.kind]}</span>
-                </span>
-                <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-                  <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                  {formatPr(pr.kind, pr.value, prUnit)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!allPRs && cappedPRs.more > 0 && (
-            <button type="button" onClick={() => setAllPRs(true)} className="ea-interactive mt-2 min-h-[40px] rounded-lg px-2 text-sm font-semibold text-brand-fg" data-workout-prs-more={cappedPRs.more}>
-              +{cappedPRs.more} more
+      {/* Pinned: the pencil key back into the editor, and Continue. */}
+      <div className="ea-gym-bar fixed inset-x-0 bottom-0 z-40 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-md gap-2">
+          {onEditWorkout && (
+            <button type="button" onClick={onEditWorkout} className="ea-gym-key inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px]" aria-label="Edit workout" data-finish-edit-workout="">
+              <Pencil className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
+          <button type="button" onClick={onContinue} className="ea-gym-cta h-14 min-w-0 flex-1 rounded-[14px] text-base font-bold" data-finish-continue="">
+            Continue
+          </button>
         </div>
-      )}
-
-      {/* A10: how hard it was — saved as it is tapped (265). */}
-      {onEffort && (
-        <div className="tr-card p-4" data-workout-effort="">
-          <EffortChips value={effort} onChange={onEffort} />
-        </div>
-      )}
-
-      {/* Save as routine — optional, saves immediately, never blocks Continue */}
-      {routineSave && (
-        <div className="bg-brand-soft border border-violet-200 dark:border-violet-800 rounded-xl p-4">
-          <div className="flex items-center gap-2 mb-1">
-            <Bookmark className="w-5 h-5 text-brand-fg" aria-hidden="true" />
-            <h2 className="text-base font-bold text-primary">Save as routine</h2>
-          </div>
-          <p className="text-xs text-tertiary mb-3">
-            Reuse this exercise list next time — sets ready, you fill in the numbers.
-          </p>
-          {routineSave.saved ? (
-            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-              <Check className="w-4 h-4" aria-hidden="true" />
-              Saved — pick it next time you start a workout.
-            </p>
-          ) : (
-            <>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={routineSave.name}
-                  onChange={e => routineSave.onNameChange(e.target.value.slice(0, 120))}
-                  placeholder="Routine name"
-                  aria-label="Routine name"
-                  className="flex-1 min-w-0 px-3 py-2.5 border border-border-strong rounded-lg text-base bg-surface focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={routineSave.onSave}
-                  disabled={routineSave.saving}
-                  className="shrink-0 px-4 py-2.5 rounded-lg text-sm font-bold text-white bg-brand hover:bg-brand-hover transition-colors disabled:opacity-50"
-                >
-                  {routineSave.saving ? 'Saving…' : 'Save'}
-                </button>
-              </div>
-              {routineSave.error && (
-                <p className="text-xs text-red-600 dark:text-red-400 mt-2">{routineSave.error}</p>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={onContinue}
-        className="tr-pill w-full py-3 bg-brand text-white rounded-full font-bold text-base hover:bg-brand-hover transition-colors"
-        data-finish-continue=""
-      >
-        Continue
-      </button>
-      {onEditWorkout && (
-        <button
-          type="button"
-          onClick={onEditWorkout}
-          className="ea-interactive tr-pill w-full min-h-[44px] rounded-full border border-border-strong text-sm font-semibold text-secondary"
-          data-finish-edit-workout=""
-        >
-          Edit workout
-        </button>
-      )}
+      </div>
     </div>
   );
 }
@@ -295,8 +285,7 @@ interface PreviewStepProps {
   onDone: () => void;
 }
 
-const CLIP_ICON_BUTTON =
-  'inline-flex h-10 w-10 items-center justify-center rounded-lg text-secondary hover:bg-surface-sunken transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+const CLIP_ICON_BUTTON = 'ea-gym-key inline-flex h-11 w-11 items-center justify-center rounded-full';
 
 // Training: three changes (Oct 22 2026, item 3): a clip belongs to its
 // EXERCISE, not to the set it was taken during — the row names the exercise
@@ -346,56 +335,38 @@ function ShareClipRow({
       data-share-clip={clip.url}
       data-share-selected={selected ? 'true' : 'false'}
       data-share-position={position ?? ''}
-      className={`flex items-center gap-3 rounded-xl border border-border bg-surface p-2 ${selected ? '' : 'opacity-70'}`}
+      className={`ea-gym-panel flex items-center gap-3 rounded-[14px] p-2 ${selected ? '' : 'opacity-70'}`}
     >
       <button
         type="button"
         onClick={onToggle}
         disabled={busy}
-        className={`relative w-16 h-16 shrink-0 rounded-lg overflow-hidden bg-surface-sunken ${selected ? 'ring-2 ring-violet-500' : ''}`}
+        className={`ea-gym-well relative h-16 w-16 shrink-0 overflow-hidden rounded-[10px] ${selected ? 'ea-gym-selected' : ''}`}
         aria-label={`${selected ? 'Exclude' : 'Include'} ${label} media`}
         aria-pressed={selected}
       >
         <SetMediaThumb url={clip.url} type={clip.type} thumbnailUrl={clip.thumbnailUrl} blurHash={clip.blurHash} size={64} />
         {selected && (
-          <span className="absolute top-1 left-1 min-w-5 h-5 px-1 bg-brand text-white rounded-full text-xs font-bold flex items-center justify-center">
+          <span className="ea-gym-count absolute left-1 top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold">
             {position}
           </span>
         )}
       </button>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-primary truncate">{label}</p>
-        <p className="text-xs text-muted">{selected ? `In the post · ${position} of ${total}` : 'Not in the post'}</p>
-        <div className="flex items-center gap-0.5 mt-1 -ml-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{label}</p>
+        <p className="text-xs" style={{ color: 'var(--mech-label)' }}>{selected ? `In the post · ${position} of ${total}` : 'Not in the post'}</p>
+        <div className="mt-1 flex items-center gap-1">
           <button type="button" onClick={onEdit} disabled={busy} className={CLIP_ICON_BUTTON} aria-label={`Edit ${label} clip`}>
-            <Pencil className="w-4 h-4" aria-hidden="true" />
+            <Pencil className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => onMove(-1)}
-            disabled={busy || !selected || position === 1}
-            className={CLIP_ICON_BUTTON}
-            aria-label={`Move ${label} clip up`}
-          >
-            <ChevronUp className="w-4 h-4" aria-hidden="true" />
+          <button type="button" onClick={() => onMove(-1)} disabled={busy || !selected || position === 1} className={CLIP_ICON_BUTTON} aria-label={`Move ${label} clip up`}>
+            <ChevronUp className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={() => onMove(1)}
-            disabled={busy || !selected || position === total}
-            className={CLIP_ICON_BUTTON}
-            aria-label={`Move ${label} clip down`}
-          >
-            <ChevronDown className="w-4 h-4" aria-hidden="true" />
+          <button type="button" onClick={() => onMove(1)} disabled={busy || !selected || position === total} className={CLIP_ICON_BUTTON} aria-label={`Move ${label} clip down`}>
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={busy}
-            className={`${CLIP_ICON_BUTTON} hover:text-red-600 dark:hover:text-red-400`}
-            aria-label={`Remove ${label} clip`}
-          >
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
+          <button type="button" onClick={onRemove} disabled={busy} className={CLIP_ICON_BUTTON} data-tone="danger" aria-label={`Remove ${label} clip`}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -406,8 +377,9 @@ function ShareClipRow({
 // ── Preview and post (Training fixes PR 4, Oct 21 2026) ─────────────────────
 // Tom's step 2 after the questionnaire: "a preview of the post exactly as it
 // will appear" — add a caption, check the layout, Edit to go back, Delete
-// (asks first), Post. The feed switch (269) stays the one decision; OFF reads
-// Done. The clips' controls are unchanged (workout capture round PR 2).
+// (asks first), then the slide. The feed switch (269) stays the one decision:
+// ON the slide posts, OFF it saves (the old "Done"). The clips' controls are
+// unchanged (workout capture round PR 2).
 export function PreviewStep({
   preview,
   onEdit,
@@ -425,131 +397,137 @@ export function PreviewStep({
   onShare,
   onDone,
 }: PreviewStepProps) {
+  const { profile } = useAuth();
   const [onFeed, setOnFeed] = useState(() => readFeedDefault('workout'));
   const posting = onFeed;
   const totalClips = clips.selected.length + clips.rest.length;
   const ordinals = clipOrdinals([...clips.selected, ...clips.rest]);
+  const [infoRef, info] = useInfoDisclosure('who will see this workout');
+  // The one decision (src/lib/posts/audience.ts, 269): remembered per kind on the device, as FeedToggle does.
+  const flipFeed = (next: boolean) => {
+    rememberFeedChoice('workout', next);
+    setOnFeed(next);
+  };
   return (
-    <div className="max-w-md mx-auto px-4 py-8 space-y-5" data-finish-preview="">
-      <SectionInfo as="h1" heading="Preview and post" headingClassName="text-2xl font-bold text-primary" rowClassName="justify-center" className="text-center">
-        <p>It’s in your Training. This is how it will look on the feed.</p>
-      </SectionInfo>
+    <div className="ea-mech ea-gym min-h-screen" data-finish-preview="">
+      <div className="mx-auto max-w-md space-y-4 px-4 pb-32 pt-4">
+        <div ref={infoRef}>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onEdit} disabled={sharing} className="ea-gym-key inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label="Back" data-finish-back="">
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <h1 className="min-w-0 flex-1 truncate text-lg font-bold">Preview and post</h1>
+            <InfoButton d={info} dense />
+            <button type="button" onClick={onEdit} disabled={sharing} className="ea-gym-key inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label="Edit" data-finish-edit="">
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button type="button" onClick={onDelete} disabled={sharing} className="ea-gym-key inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" data-tone="danger" aria-label="Delete" data-finish-delete="">
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <InfoPanel d={info} className="pt-2">
+            <p>It’s in your Training. This is how it will look on the feed.</p>
+            <p>{COPY.AUDIENCE.FEED_TOGGLE} on: {whoSeesPost(profile?.visibility)}. Off: {feedOffLine('in your training history')}.</p>
+          </InfoPanel>
+        </div>
 
-      {/* The one decision (src/lib/posts/audience.ts, 269): Post to feed on —
-          who sees it follows the account — or off, kept in your training history. */}
-      <FeedToggle on={onFeed} onChange={setOnFeed} kind="workout" place="in your training history" disabled={sharing} />
+        {/* The caption beside the one decision: the gold switch, its state in words under it. */}
+        <div className="flex items-stretch gap-2">
+          <div className="ea-gym-well flex min-h-[56px] min-w-0 flex-1 items-center rounded-[14px] px-3" style={posting ? undefined : { opacity: 0.45 }}>
+            <textarea
+              value={caption}
+              onChange={e => onCaptionChange(e.target.value.slice(0, 2000))}
+              rows={1}
+              disabled={!posting}
+              placeholder="How did it go?"
+              aria-label="Caption"
+              className="w-full resize-none bg-transparent py-3 text-base"
+              data-share-caption=""
+            />
+          </div>
+          <div className="ea-gym-panel flex shrink-0 items-center rounded-[14px] px-3">
+            <GoldSwitch checked={onFeed} onChange={flipFeed} label={COPY.AUDIENCE.FEED_TOGGLE} disabled={sharing} hooks={{ 'data-feed-toggle': onFeed ? 'on' : 'off' }}>
+              <span className="ea-mech-micro" data-feed-toggle-line="">{onFeed ? 'To feed' : 'Only you'}</span>
+            </GoldSwitch>
+          </div>
+        </div>
 
-      {posting && (
-        <textarea
-          value={caption}
-          onChange={e => onCaptionChange(e.target.value.slice(0, 2000))}
-          rows={2}
-          placeholder="How did it go? (optional caption)"
-          className="w-full px-4 py-3 border border-border-strong rounded-xl text-base resize-none"
-          data-share-caption=""
-        />
-      )}
-
-      {/* The preview: the feed's own card, nothing interactive but its details. */}
-      {posting && (
-        <div className="-mx-4 sm:mx-0" data-finish-preview-card="">
+        {/* The preview: the feed's own card, nothing interactive but its Sets. Off, it dims — it will not be posted. */}
+        <div className="-mx-4 transition-opacity sm:mx-0" style={posting ? undefined : { opacity: 0.45 }} data-finish-preview-card={posting ? 'on' : 'dimmed'} {...(posting ? {} : { inert: true })}>
           {preview}
         </div>
-      )}
 
-      {/* The clips, in the order they will carousel: tap a thumbnail to
-          include or exclude, the arrows set the order, the pencil opens the
-          editor, the bin removes the clip from the workout (asks first). */}
-      {posting && totalClips > 0 && (
-        <div>
-          <div className="flex items-baseline justify-between mb-2">
-            <p className="text-sm font-semibold text-primary">Your clips</p>
-            <p className="text-xs text-muted">
-              {clips.selected.length}/{Math.min(totalClips, MAX_POST_MEDIA)} in the post
-            </p>
+        {/* The clips, in the order they will carousel: tap a thumbnail to
+            include or exclude, the arrows set the order, the pencil opens the
+            editor, the bin removes the clip from the workout (asks first). */}
+        {posting && totalClips > 0 && (
+          <div>
+            <div className="mb-2 flex items-baseline justify-between">
+              <p className="ea-mech-micro">Your clips</p>
+              <p className="ea-mech-micro">
+                {clips.selected.length}/{Math.min(totalClips, MAX_POST_MEDIA)} in the post
+              </p>
+            </div>
+            <ol className="space-y-2" aria-label="Clips in the post, in order" data-share-clips="">
+              {clips.selected.map((clip, i) => (
+                <ShareClipRow
+                  key={clip.url}
+                  clip={clip}
+                  ordinal={ordinals.get(clip.url)}
+                  position={i + 1}
+                  total={clips.selected.length}
+                  busy={clipsBusy}
+                  onToggle={() => onToggleClip(clip.url)}
+                  onMove={dir => onMoveClip(clip.url, dir)}
+                  onEdit={() => onEditClip(clip)}
+                  onRemove={() => onRemoveClip(clip)}
+                />
+              ))}
+              {clips.rest.map(clip => (
+                <ShareClipRow
+                  key={clip.url}
+                  clip={clip}
+                  ordinal={ordinals.get(clip.url)}
+                  position={null}
+                  total={clips.selected.length}
+                  busy={clipsBusy}
+                  onToggle={() => onToggleClip(clip.url)}
+                  onMove={() => undefined}
+                  onEdit={() => onEditClip(clip)}
+                  onRemove={() => onRemoveClip(clip)}
+                />
+              ))}
+            </ol>
+            {totalClips > MAX_POST_MEDIA && (
+              <p className="mt-1.5 text-xs" style={{ color: 'var(--mech-label)' }}>
+                Posts carry up to {MAX_POST_MEDIA} clips — the first {MAX_POST_MEDIA} were selected.
+              </p>
+            )}
           </div>
-          <ol className="space-y-2" aria-label="Clips in the post, in order" data-share-clips="">
-            {clips.selected.map((clip, i) => (
-              <ShareClipRow
-                key={clip.url}
-                clip={clip}
-                ordinal={ordinals.get(clip.url)}
-                position={i + 1}
-                total={clips.selected.length}
-                busy={clipsBusy}
-                onToggle={() => onToggleClip(clip.url)}
-                onMove={dir => onMoveClip(clip.url, dir)}
-                onEdit={() => onEditClip(clip)}
-                onRemove={() => onRemoveClip(clip)}
-              />
-            ))}
-            {clips.rest.map(clip => (
-              <ShareClipRow
-                key={clip.url}
-                clip={clip}
-                ordinal={ordinals.get(clip.url)}
-                position={null}
-                total={clips.selected.length}
-                busy={clipsBusy}
-                onToggle={() => onToggleClip(clip.url)}
-                onMove={() => undefined}
-                onEdit={() => onEditClip(clip)}
-                onRemove={() => onRemoveClip(clip)}
-              />
-            ))}
-          </ol>
-          {totalClips > MAX_POST_MEDIA && (
-            <p className="text-xs text-faint mt-1.5">
-              Posts carry up to {MAX_POST_MEDIA} clips — the first {MAX_POST_MEDIA} were selected.
-            </p>
-          )}
-        </div>
-      )}
-
-      {error && (
-        <div className="px-3 py-2 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
-          {error}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={posting ? onShare : onDone}
-        disabled={sharing}
-        className="w-full flex items-center justify-center gap-2 py-3 bg-brand text-white rounded-xl font-bold text-base hover:bg-brand-hover transition-colors disabled:opacity-60"
-        data-share-done={posting ? 'post' : 'done'}
-      >
-        {sharing ? (
-          <span className="animate-spin rounded-full h-5 w-5 border-b-2 border-white" aria-hidden="true" />
-        ) : posting ? (
-          <Globe className="w-5 h-5" aria-hidden="true" />
-        ) : (
-          <Check className="w-5 h-5" aria-hidden="true" />
         )}
-        {posting ? 'Post' : 'Done'}
-      </button>
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={onEdit}
-          disabled={sharing}
-          className="ea-interactive flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-border-strong text-sm font-semibold text-secondary disabled:opacity-50"
-          data-finish-edit=""
-        >
-          <Pencil className="w-4 h-4" aria-hidden="true" />
-          Edit
-        </button>
-        <button
-          type="button"
-          onClick={onDelete}
-          disabled={sharing}
-          className="ea-interactive flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-border-strong text-sm font-semibold text-red-600 dark:text-red-400 disabled:opacity-50"
-          data-finish-delete=""
-        >
-          <Trash2 className="w-4 h-4" aria-hidden="true" />
-          Delete
-        </button>
+        {error && (
+          <div className="ea-gym-panel rounded-[14px] px-3 py-2 text-sm" style={{ color: 'var(--mech-bad-text)' }} role="alert">
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* Pinned: the slide. ON it posts; OFF it saves (the workout already stands in Training). */}
+      <div className="ea-gym-bar fixed inset-x-0 bottom-0 z-40 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          <SlideToConfirm
+            tone="gym"
+            label={posting ? 'Slide to post' : 'Slide to save'}
+            busyLabel={posting ? 'Posting' : 'Saving'}
+            doneLabel={posting ? 'Posted' : 'Saved'}
+            ariaLabel={posting ? 'Slide to post' : 'Slide to save'}
+            onConfirm={posting ? onShare : onDone}
+            busy={sharing}
+            icon={posting ? <Send className="h-5 w-5" aria-hidden="true" /> : <Check className="h-5 w-5" aria-hidden="true" />}
+            keyProps={{ 'data-share-done': posting ? 'post' : 'done' }}
+          />
+        </div>
       </div>
     </div>
   );

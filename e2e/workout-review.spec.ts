@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from './helpers/test';
 import { adminClient, apiAs, readErrorBody } from './helpers/qa-user';
+import { slideConfirm } from './helpers/workouts';
 
 // Workout capture round PR 2 (Oct 8 2026): the end-of-workout review step
 // lets the athlete EDIT a clip (the same editor the set rows use — Done
@@ -111,7 +112,7 @@ test('the review step edits a clip in place, orders the carousel, removes a clip
     // Share: the post carries the two clips in the chosen order, the edited one first.
     // Post to feed is on by default (the one switch — src/lib/posts/audience.ts, 269); Post.
     await expect(page.locator('[data-feed-toggle]')).toHaveAttribute('aria-checked', 'true');
-    await page.locator('[data-share-done="post"]').click();
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     // The FACT first (the session carries its post), the navigation after —
     // under load the profile page can take longer than the share did.
     await expect.poll(async () => {
