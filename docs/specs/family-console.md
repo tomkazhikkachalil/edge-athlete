@@ -335,6 +335,12 @@ Tom's choices: quiet hours cover group chats; at "Heads up" a guardian is told w
 - **A locked comment is not an error.** `CommentSection` says "Comments are paused" in a calm card for the `account_locked` answer. A held comment already had its own chip. Not done: a locked athlete's refused MESSAGE still shows the route's own sentence (the lock closes messaging through `messaging_permission`, so the route has no `account_locked` answer to style).
 - **The athlete's own live game** says what applies (`MyLiveLine` on `/live/[id]`, from `managed-state`; `myLiveLine` is the wording). Nothing for anyone else, nothing when no limit is set.
 
+### Leftovers that needed the database (migration 334, Dec 9 2026)
+
+- **A managed athlete's published post is not a browser's to rewrite.** `guard_post_content` (on `posts`) keeps the caption, tags, hashtags and location; `guard_post_media` (on `post_media`) skips an insert, update or delete. Same caller test as 331: only a browser session is held, silently; every app route that writes these already uses the service role.
+- **The athlete's own edit follows the Posts level** (`PUT /api/posts`, `editGoesBackForReview`): a change to the words, hashtags or tagged people of a published post goes through `supervisedPostDecision` like a new post. Held = `pending_approval` and the guardians' card again (`metadata.edited`); Heads up = a `post_heads_up` "edited a post". A guardian's edit, the feed switch and an unchanged save do not.
+- **Emergency info after a moved start.** `events.starts_at_changed_at` is stamped by the trigger `events_start_moved` (nobody sets it by hand); `emergencyWindowOpen` stays closed for thirty minutes after it.
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).

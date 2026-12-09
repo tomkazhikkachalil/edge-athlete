@@ -67,3 +67,17 @@ describe('emergency info for coaches', () => {
     expect(emergencyFromAnswers(null)).toBeNull();
   });
 });
+
+describe('emergency window after the start was moved (334)', () => {
+  it('stays closed for thirty minutes after the start is moved, then opens as usual', async () => {
+    const { emergencyWindowOpen } = await import('../rides');
+    const now = Date.parse('2026-12-09T15:00:00Z');
+    const start = '2026-12-09T15:10:00Z';
+    const made = '2026-12-01T10:00:00Z';
+    expect(emergencyWindowOpen(start, null, now, made)).toBe(true);
+    expect(emergencyWindowOpen(start, null, now, made, null)).toBe(true);
+    expect(emergencyWindowOpen(start, null, now, made, '2026-12-09T14:50:00Z')).toBe(false);
+    expect(emergencyWindowOpen(start, null, now, made, '2026-12-09T14:29:00Z')).toBe(true);
+    expect(emergencyWindowOpen(start, null, now, made, 'nonsense')).toBe(false);
+  });
+});

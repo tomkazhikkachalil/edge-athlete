@@ -1,5 +1,74 @@
 # Development Log
 
+## December 9, 2026 (00:57) — Family console: the two leftovers that need migration 334
+
+**What.** (1) A managed athlete could rewrite the words or swap the photos of a post a guardian had approved: by a direct table call, or simply by editing it in the app, with nobody seeing. Now the database keeps a browser's hands off the caption, tags, hashtags, location and media of such a post, and the app's own edit goes through the Posts level again (waits at Together, guardians told at Heads up). (2) A coach could open emergency info at once by moving an event's start to "now": the database now stamps when a start was moved and the window stays closed for thirty minutes after.
+
+**Why it was safe to add the guard.** Every route that writes a post's caption or media was checked: all use the service role, so no screen is blocked.
+
+**Proof.** Migration 334 on staging: `334 APPLIED | 3 | false | true | 334`; `check:schema` OK. Staging, own port: `family-post-content` (new) and `guarded-columns` pass on `desktop`. Unit tests for both rules. Not tested end to end: the Heads up branch of an edit (needs approved consent), and the emergency route refusing after a moved start (the rule and the stamp are each tested, not the two together). Production: 334 to be run by Tom before this merges, since the emergency route reads the new column. Run on production Dec 9 (ledger head 336 with 335 and 336; `check:schema:prod` shows 334's column, three functions and three triggers live).
+
+## December 9, 2026 (03:37) — Family console: the screens in the states nobody demos
+
+**What.** `e2e/family-screen-states.spec.ts` (`@mobile`, tests only): a guardian with SIX athletes whose names are long (a 24-letter double surname): every plate fits the screen with no sideways scroll, in light and in dark, and a name is readable on its plate in dark; a Controls save that the server refuses puts the row back where it was, says "Not saved", writes nothing, and the next try saves.
+
+**Proof.** Staging, own port, switch on: passed on `mobile` (390 px) and `phone-320` (320 px).
+
+**Where the family console's test plan stands.** Every rule and state on the Dec 8 leftover list now has a test or is named as open. Open: #1717 (migration 334) waits for production; the question of a guardian seeing the athlete's own live video at "Nobody"; a lock-refused message still shows the route's own sentence; `brave-android` and `firefox-mobile` not run for the family specs.
+
+## December 9, 2026 (03:16) — Family console: the last rules without an end-to-end test
+
+**What.** `e2e/family-last-rules.spec.ts` (tests only): "who's taking them" asks about a timed event in three hours and not about an all-day one; a group made of managed kids only holds nobody, asks no guardian to join, and neither guardian can read it or sees it in their list, while the athlete reads it herself; a managed athlete's golf round still publishes when she posts it with Posts at Together (the kept exception of Aug 20 2026), while an ordinary post of hers at the same level waits.
+
+**Correction to the earlier lists.** The co-chat sweep at Together already has its test (`family-console-v2`, the co-chat test: an existing one-to-one chat with an adult becomes a co-chat when the level is saved).
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without a test:** the screen states only (a failed save rolling back, six athletes, long names, dark theme).
+
+## December 9, 2026 (02:58) — Family console: Comments and Chats with kids, level by level
+
+**What.** `e2e/family-levels.spec.ts` (tests only). Comments: Together holds the comment and bells the guardian for review; Heads up publishes and tells the guardian once; Their own publishes and tells nobody. Chats with kids: a new kid's first message is held at Together (the guardian is told, the contact is listed as held); at Heads up it goes through and the kid is on the guardian's list; at Their own it goes through and kids are not listed, except one still held. Never a co-chat request and never the "new adult" heads up for a kid.
+
+**A trap for the next test.** A "kid" is only a MANAGED athlete under 16 (`isKidAccount`; Tom, Dec 8: a birth date anyone can type proves nothing). The first draft used ordinary accounts with a young birth date; the server correctly treated them as adults and asked the guardian to join a co-chat.
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without an end-to-end test:** golf rounds skipping approval with the switch on; the co-chat sweep at Together; a kids-only group never shown to a guardian; rides skipping all-day events; the screen states (a failed save rolling back, six athletes, long names, dark theme).
+
+## December 9, 2026 (02:36) — Family console: five smaller rules get an end-to-end test
+
+**What.** `e2e/family-small-rules.spec.ts` (tests only): a guardian's Approve does not publish before the consent review is approved (403 `consent_required`; Reject is not gated); a second guardian's lock leaves the first lock's row and snapshot, and unlock puts back what was there before; a locked athlete cannot add a video (403 `account_locked`, no row); the share card's API answer and page are `noindex`; the record export writes `record_exported` in Recent for the guardian who did it, and a signed-out caller gets nothing.
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without an end-to-end test** (each has its rule in code; named so nobody assumes otherwise): Comments and Chats-with-kids at each level; golf rounds skipping approval with the switch on; the co-chat sweep at Together; a kids-only group never shown to a guardian; rides skipping all-day events; and the screen states (a failed save rolling back, six athletes, long names, dark theme).
+
+## December 9, 2026 (02:20) — Family console: device runs, the 320 px project, the production run
+
+**What.** A new Playwright project, `phone-320` (320 x 568, Chromium, emulation off), limited to the family console's `@mobile` specs. No app code.
+
+**Proof (staging, this checkout's own port, switch on, one project at a time).**
+- `webkit-mobile`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed.
+- `android`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed.
+- `phone-320`: `family-console-v2` 8 passed; `family-child` + `family-public-listing` 3 passed. No overflow found at 320 px.
+
+**Production (`c4c4d752`, disposable accounts, one project at a time).** `family-console-v2` on `mobile`: 8 passed (4.3 min); on `desktop`: the desktop test and `family-leftovers` passed. `/api/health` ok after each.
+
+**Traps.** (1) The production probe waits for `origin/main`'s head; after a docs/tests-only merge production never reaches it (the build is skipped). Pass `E2E_EXPECT_COMMIT=<the commit /api/health reports>`. (2) The family specs skip themselves unless `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` is in the RUNNER's environment, also against production: without it the run says "8 skipped" and exits 0.
+
+**Still open.** `brave-android` and `firefox-mobile` not run for the family specs. The other family specs carry no `@mobile` tag, so the phone projects do not run them.
+
+## December 9, 2026 (01:40) — Gym workout redesign, Task A: the existing screens in the new look, live on production (`469a79a4`)
+
+**What.** Tom's build document (`gym-workout-redesign-spec.md`, five tasks A to E). Task A is the look of the seven existing gym workout screens, in four PRs: #1710 (the workout's scope `.ea-mech.ea-gym`, the Start screen with "Slide to start"), #1711 (the live workout: the clock well, the exercise card, the bottom bar, two columns from 1024 px), #1713 (the rest target and the stopwatch as sheets), #1714 (the finish summary, preview and post, the feed card). No migration, no API change. Tom's decisions: the spec's colours inside the workout only (golf and the composer untouched); a post's "Sets" is one line per exercise that opens the per-set view. The two behaviour changes the spec allows: "Use for this workout" reads "Set target", and Finish stays on the clock's row at 375 px (the rest total moved inside the clock well). Rules and hooks: `docs/specs/workouts-and-sessions.md` (the Dec 8 section), `docs/specs/ui-conventions.md` (the scope).
+
+**Why this way.** The shared parts are not restyled in place: the workout has its own `GoldSwitch` and `EffortBars` (the same answers on the same hooks as `FeedToggle` and `EffortChips`), a new tone on `SlideToConfirm`, and a class that dresses the golf `NumberWheel` without editing it. The rest and stopwatch panels stay always mounted and take a sheet's look, so the bar's measured height still carries the page's clearance. One `WorkoutControls` is in the tree at every width (`useIsDesktop` picks the layout), so no hook is duplicated.
+
+**Proof.** `npm run verify` exit 0 on each part (7,516 tests on the last); `npm audit --omit=dev` 0; guardrails, blocklists, `check:schema` clean. Staging e2e from a production build, one project at a time: the workout specs pass in `mobile` and `desktop`. `/api/health` on production: commit `469a79a4`, database ok. Screenshots at 375 and 1280 px, dark and light, were read for every screen.
+
+**Still open.** The production `@smoke` probe was not run at the time: the task's worktree folder was removed from disk (Tom, freeing space) while #1714's checks ran, and the main checkout was in use by another session. Not run: `webkit-mobile`, `android`, `brave-android`, `firefox-mobile`, a real device. Not done as written (reported to Tom): the post card's two clip thumbnails (the post's carousel already shows the clips; the card's stats carry no clip URLs), the duration on the shared post header, "done of total" sets, 44 px wide effort bars (ten in a row at 375 px are about 30 px wide, 72 px tall), the 150 px drum (the golf wheel is 132 px), the stopwatch's "Save the time to" list. Tasks B to E follow in one plan (Tom, Dec 9): straight through to production, stopping only for each production migration paste and for the review of the muscle tags.
+
 ## December 9, 2026 (01:10) — Family console: the closing phase's four missing end-to-end tests
 
 **What.** `e2e/family-closing-gaps.spec.ts`: (1) a golf card an adult started with a managed player on it: her row follows who may watch live, the round stays the adult's, and she is back on the card once it is over; (2) her live video on Live Now follows the same setting; (3) with "never show the place", a feed post of her finished round carries the card without the course for someone who did not play; (4) with "both must agree" on, "show again on public team pages" waits for the other guardian (the asker cannot agree with themselves; "not yet" leaves her hidden). Tests only, no app code.
