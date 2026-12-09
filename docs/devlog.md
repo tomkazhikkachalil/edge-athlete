@@ -1,5 +1,15 @@
 # Development Log
 
+## December 8, 2026 (20:09) — Bullet-proof round: live on production (`2bf693e5`, migrations 331 and 332)
+
+**What.** Tom ran 331 and 332 on production (`331 APPLIED | 2 | false | 331`, `332 APPLIED | true | 85 | 332`). `check:schema:prod`: ledger head 332, every file run, grants correct. Merged in order: #1699 (`89c1c0ae`), #1700, #1701, #1702, #1703, #1704 (`2bf693e5`); `/api/health` reports `2bf693e5`.
+
+**Two things on the way.** #1701's own smoke run had been cancelled, so `merge-pr.sh` refused it; its commits went in with #1702, whose five checks (smoke included) passed on a head that contains them, and GitHub marks #1701 merged. Auto-merge did not fire for #1704 with every check green; merged with `merge-pr.sh`.
+
+**Proof on production** (`E2E_EXPECT_COMMIT=2bf693e5`, one project at a time, `--grep @smoke`): `desktop` 15 passed, 2 failed (`landing`, `org-site`: the launch gate, by design); `mobile` 3 passed, 1 failed (`tab-bar`'s signed-out step: the gate, by design). `family-refusals` passed inside the desktop smoke. With disposable accounts: `guarded-columns` and `family-safety-holds` pass (`desktop`); `family-child` 2 of 2 (`mobile`) once the sign-in test opened the form at `/?signin=1`, the only door the gate leaves (this entry's PR).
+
+**Not done.** webkit-mobile and android runs for this round; the eight `family-console-v2` tests against production; the leftovers listed in the spec (PR 2b, PR 3a, PR 4).
+
 ## December 8, 2026 (19:11) — Bullet-proof round, PR 2b: "both must agree" has no way around it
 
 **What.** With the switch on and a second guardian, four actions now wait for the other guardian instead of happening at once: turning the switch off, removing another guardian, pre-approving club coaches, turning quiet hours off. Each is a `control_agreements` request with its own words (`agreementWords`, one place for every sentence), its own Needs-you card, and one writer on agree. Removing a seat moved out of the route into one function (`removeManagerSeat`), used by the route and by an agreed request.
