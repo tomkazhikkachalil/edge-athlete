@@ -227,6 +227,16 @@ export function guardianGetsChildDigest(level: ControlLevel): boolean {
   return level !== 'their_own';
 }
 
+/**
+ * A managed athlete edits a post that is already published: does the edit
+ * go through the Posts level again, like a new post (Dec 9 2026)? Only the
+ * athlete's own edit of what people read (the words, the hashtags, who is
+ * tagged). A guardian's edit, the feed switch and an unchanged save do not.
+ */
+export function editGoesBackForReview(input: { status: string | null | undefined; editorIsAthlete: boolean; athleteManaged: boolean; contentChanged: boolean }): boolean {
+  return input.status === 'published' && input.editorIsAthlete && input.athleteManaged && input.contentChanged;
+}
+
 // ── Words ───────────────────────────────────────────────────────────────────
 
 /** The guardian's side of each row and level (SPEC 2.1). */

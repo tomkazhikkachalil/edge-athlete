@@ -1,5 +1,13 @@
 # Development Log
 
+## December 9, 2026 (00:57) — Family console: the two leftovers that need migration 334
+
+**What.** (1) A managed athlete could rewrite the words or swap the photos of a post a guardian had approved: by a direct table call, or simply by editing it in the app, with nobody seeing. Now the database keeps a browser's hands off the caption, tags, hashtags, location and media of such a post, and the app's own edit goes through the Posts level again (waits at Together, guardians told at Heads up). (2) A coach could open emergency info at once by moving an event's start to "now": the database now stamps when a start was moved and the window stays closed for thirty minutes after.
+
+**Why it was safe to add the guard.** Every route that writes a post's caption or media was checked: all use the service role, so no screen is blocked.
+
+**Proof.** Migration 334 on staging: `334 APPLIED | 3 | false | true | 334`; `check:schema` OK. Staging, own port: `family-post-content` (new) and `guarded-columns` pass on `desktop`. Unit tests for both rules. Not tested end to end: the Heads up branch of an edit (needs approved consent), and the emergency route refusing after a moved start (the rule and the stamp are each tested, not the two together). Production: 334 to be run by Tom before this merges, since the emergency route reads the new column.
+
 ## December 9, 2026 (00:19) — Family console: the leftovers that need no migration
 
 **What.** Ten small holes from the bullet-proof round's list (spec section "Leftovers"): the helper cap holds when two claims land together; an invite is refused once its sender is no longer a guardian; a parked account's share card answers nothing; a lookup error never makes a managed athlete the owner of their own profile; "who's taking them" and the weekly recap say when they did not load; the Controls panel and the page share one busy state; an open Ask is withdrawn when a guardian changes that row, and the athlete's view re-reads on return; the shield is in the desktop chat dock; a locked comment is said calmly; the athlete's own live game says who can watch and whether the place shows.
