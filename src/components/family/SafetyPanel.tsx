@@ -95,6 +95,8 @@ export default function SafetyPanel({
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not save the change');
       take(json as SafetyData);
+      // A loosening with "both must agree" on: nothing changed yet, and it says so.
+      if (method === 'PATCH' && (json as { waiting?: boolean }).waiting) showNotice('Sent to the other guardian. It changes when they agree.');
       return json as SafetyData & { waiting?: boolean };
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Could not save the change');
@@ -360,7 +362,8 @@ export default function SafetyPanel({
                   className={BTN_GHOST}
                   disabled={busy}
                   onClick={async () => {
-                    if (await send('PATCH', { quiet: null })) setEditingQuiet(false);
+                    const out = await send('PATCH', { quiet: null });
+                    if (out) setEditingQuiet(false);
                   }}
                   data-family-quiet-off=""
                 >

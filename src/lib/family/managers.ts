@@ -96,6 +96,107 @@ export function needsAgreement(input: { switchOn: boolean; guardianCount: number
   return input.switchOn && input.guardianCount >= 2 && input.loosened > 0;
 }
 
+/**
+ * What one guardian can ask the other to agree to. Controls (`rows` /
+ * `preset`) and `unlock` are the first two; the bullet-proof round (Dec 8
+ * 2026) adds the four ways around the switch: turning the switch itself off,
+ * removing the other guardian, pre-approving club coaches, and turning quiet
+ * hours off.
+ */
+export interface AgreementChange {
+  rows?: Record<string, string>;
+  preset?: string;
+  unlock?: boolean;
+  switchOff?: boolean;
+  removeGuardian?: string;
+  removeName?: string;
+  clubVerified?: 'pre_approved';
+  quietOff?: boolean;
+}
+
+/** Does an action other than a Controls change wait? The switch on, and a second guardian to ask. */
+export function actionNeedsAgreement(input: { switchOn: boolean; guardianCount: number }): boolean {
+  return input.switchOn && input.guardianCount >= 2;
+}
+
+export interface AgreementWords {
+  /** To the other guardian: "[Requester] wants to … Agree?" without the "Agree?". */
+  ask: string;
+  /** Under the ask, on the card. */
+  detail: string;
+  /** To the asker while it waits. */
+  mineWaiting: string;
+  /** To the asker, after the answer: "[Decider] agreed. …" / "[Decider] said not yet to …". */
+  agreed: string;
+  notYet: string;
+  /** To the one who just agreed. */
+  done: string;
+}
+
+/** Every sentence about a request, in one place. `viewerIsTarget`: the reader is the guardian being removed. */
+export function agreementWords(change: AgreementChange, requester: string, athlete: string, viewerIsTarget = false): AgreementWords {
+  const tail = 'Nothing changes until you agree.';
+  if (change.unlock) {
+    return {
+      ask: `${requester} wants to unlock ${athlete}'s account`,
+      detail: `The settings go back to how they were before the lock. ${tail}`,
+      mineWaiting: 'Your request to unlock the account is waiting for the other guardian to agree.',
+      agreed: `${athlete}'s account is unlocked`,
+      notYet: `unlocking ${athlete}'s account`,
+      done: `${athlete}'s account is unlocked.`,
+    };
+  }
+  if (change.switchOff) {
+    return {
+      ask: `${requester} wants to turn off "both must agree" for ${athlete}`,
+      detail: `Either guardian could then loosen settings alone. ${tail}`,
+      mineWaiting: 'Turning off "both must agree" is waiting for the other guardian to agree.',
+      agreed: `"Both must agree" is off for ${athlete}`,
+      notYet: `turning off "both must agree" for ${athlete}`,
+      done: `"Both must agree" is off for ${athlete}.`,
+    };
+  }
+  if (change.removeGuardian) {
+    const who = viewerIsTarget ? 'you' : change.removeName || 'a guardian';
+    return {
+      ask: `${requester} wants to remove ${who} as ${athlete}'s guardian`,
+      detail: viewerIsTarget ? `You would no longer manage ${athlete}'s account. ${tail}` : tail,
+      mineWaiting: `Removing ${change.removeName || 'the other guardian'} is waiting for the other guardian to agree.`,
+      agreed: `${change.removeName || 'The guardian'} no longer manages ${athlete}'s account`,
+      notYet: `removing ${change.removeName || 'a guardian'} from ${athlete}'s account`,
+      done: viewerIsTarget ? `You no longer manage ${athlete}'s account.` : `${change.removeName || 'The guardian'} no longer manages ${athlete}'s account.`,
+    };
+  }
+  if (change.clubVerified) {
+    return {
+      ask: `${requester} wants to pre-approve club coaches for ${athlete}`,
+      detail: `A verified coach of ${athlete}'s club could then start a chat without asking first. ${tail}`,
+      mineWaiting: 'Pre-approving club coaches is waiting for the other guardian to agree.',
+      agreed: `Club coaches are pre-approved for ${athlete}`,
+      notYet: `pre-approving club coaches for ${athlete}`,
+      done: `Club coaches are pre-approved for ${athlete}.`,
+    };
+  }
+  if (change.quietOff) {
+    return {
+      ask: `${requester} wants to turn off ${athlete}'s quiet hours`,
+      detail: `Messages would reach ${athlete} at any time. ${tail}`,
+      mineWaiting: 'Turning off quiet hours is waiting for the other guardian to agree.',
+      agreed: `${athlete}'s quiet hours are off`,
+      notYet: `turning off ${athlete}'s quiet hours`,
+      done: `${athlete}'s quiet hours are off.`,
+    };
+  }
+  return {
+    ask: `${requester} wants to give ${athlete} more freedom`,
+    detail: tail,
+    mineWaiting: 'Your change to Controls is waiting for the other guardian to agree.',
+    agreed: `${athlete}'s Controls are updated`,
+    notYet: `changing ${athlete}'s Controls`,
+    done: `${athlete}'s Controls are updated.`,
+  };
+}
+
 // ── Notices ─────────────────────────────────────────────────────────────────
 
 /** Requests a helper with the ability is told about. */

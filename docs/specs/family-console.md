@@ -259,6 +259,10 @@ Still to build from the plan's PR 2: "both must agree" for turning the switch of
 
 **Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
 
+### PR 2b: "both must agree" has no way around it
+
+With the switch on and a second guardian (`actionNeedsAgreement`), four more actions are a request to the other guardian, and nothing changes until they agree: turning the switch itself off, removing ANOTHER guardian, pre-approving club coaches, turning quiet hours off. Leaving yourself, removing a helper, setting or changing quiet hours, and "ask each time" never wait. The request is the same `control_agreements` row (`change`: `switchOff`, `removeGuardian` + `removeName`, `clubVerified`, `quietOff`); the route answers `{ ok: true, waiting: true, agreementId }`. On agree, `applyAgreed` runs the one writer for that kind, as the asker. Every sentence about a request is `agreementWords(change, requester, athlete, viewerIsTarget)` in `managers.ts`; the guardian being removed reads "wants to remove you". A seat's removal has one writer, `removeManagerSeat` (the route and an agreed request). One open request per athlete, as before: a newer one replaces it. While the account is locked only an unlock can be agreed to.
+
 ### PR 3a: the child's side (migration 332)
 
 Tom (Dec 8 2026): tell them, plainly.

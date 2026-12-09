@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  HELPER_CAP, abilitiesOf, managerCan, type AccessFacts, type ActivityKind, type AlertChoice, type ManagerAbility,
+  HELPER_CAP, abilitiesOf, actionNeedsAgreement, agreementWords, managerCan, type AccessFacts, type AgreementChange, type ActivityKind, type AlertChoice, type ManagerAbility,
 } from './managers';
 
 type Admin = SupabaseClient;
@@ -198,8 +198,8 @@ export interface AgreementRow {
   id: string;
   profileId: string;
   requestedBy: string;
-  /** `unlock` (328): lift a Lock now instead of changing Controls. */
-  change: { rows?: Record<string, string>; preset?: string; unlock?: boolean };
+  /** `unlock` (328) lifts a Lock now; the other kinds are in AgreementChange. */
+  change: AgreementChange;
   status: string;
   createdAt: string;
 }
@@ -238,7 +238,7 @@ export async function requestAgreement(
   const [actor, athlete] = await Promise.all([nameOf(admin, actorId), profileFirstName(admin, profileId)]);
   await notifyGuardians(admin, profileId, {
     type: 'control_agreement_request',
-    title: change.unlock ? `${actor} wants to unlock ${athlete}'s account. Agree?` : `${actor} wants to give ${athlete} more freedom. Agree?`,
+    title: `${agreementWords(change, actor, athlete).ask}. Agree?`,
     actionUrl: '/app/guardian',
     actorId,
     metadata: { agreement_id: data.id, rows: loosened },
@@ -293,9 +293,7 @@ export async function decideAgreement(
     .select('id');
   if (!claimed?.length) return { ok: false, reason: 'gone' };
   if (agree) {
-    const result = agreement.change.unlock
-      ? await (await import('./safety-server')).liftLock(admin, agreement.requestedBy, agreement.profileId)
-      : await (await import('./controls-server')).applyControls(admin, agreement.requestedBy, agreement.profileId, agreement.change as never);
+    const result = await applyAgreed(admin, agreement);
     if (!result.ok) {
       await admin.from('control_agreements').update({ status: 'pending', decided_by: null, decided_at: null }).eq('id', agreement.id);
       return { ok: false, reason: 'failed' };
@@ -303,16 +301,83 @@ export async function decideAgreement(
   }
   const { notifyUser, profileFirstName } = await import('../guardian-notify');
   const [actor, athlete] = await Promise.all([nameOf(admin, actorId), profileFirstName(admin, agreement.profileId)]);
+  const words = agreementWords(agreement.change, actor, athlete);
   await notifyUser(admin, agreement.requestedBy, {
     type: 'control_agreement_result',
-    title: agreement.change.unlock
-      ? (agree ? `${actor} agreed. ${athlete}'s account is unlocked` : `${actor} said not yet to unlocking ${athlete}'s account`)
-      : agree ? `${actor} agreed. ${athlete}'s Controls are updated` : `${actor} said not yet to changing ${athlete}'s Controls`,
+    title: agree ? `${actor} agreed. ${words.agreed}` : `${actor} said not yet to ${words.notYet}`,
     actionUrl: `/app/guardian/athlete/${agreement.profileId}`,
     actorId,
     metadata: { profile_id: agreement.profileId, agreement_id: agreement.id, agreed: agree },
   });
   await recordFamilyActivity(admin, agreement.profileId, actorId, agree ? 'agreement_agreed' : 'agreement_declined');
+  return { ok: true };
+}
+
+/** The agreed change, applied as the one who asked. Each kind has ONE writer. */
+async function applyAgreed(admin: Admin, agreement: AgreementRow): Promise<{ ok: boolean }> {
+  const { change, requestedBy, profileId } = agreement;
+  if (change.unlock) return (await import('./safety-server')).liftLock(admin, requestedBy, profileId);
+  if (change.switchOff) return setLoosenNeedsBoth(admin, requestedBy, profileId, false);
+  if (change.clubVerified) return (await import('./safety-server')).setClubVerified(admin, requestedBy, profileId, change.clubVerified);
+  if (change.quietOff) return (await import('./safety-server')).setQuietHours(admin, requestedBy, profileId, null);
+  if (change.removeGuardian) {
+    const out = await removeManagerSeat(admin, requestedBy, profileId, change.removeGuardian);
+    return { ok: out.ok };
+  }
+  return (await import('./controls-server')).applyControls(admin, requestedBy, profileId, change as never);
+}
+
+/** Does an action that is not a Controls change wait for the other guardian? */
+export async function waitsForOtherGuardian(admin: Admin, profileId: string): Promise<boolean> {
+  const [switchOn, count] = await Promise.all([readLoosenNeedsBoth(admin, profileId), guardianCount(admin, profileId)]);
+  return actionNeedsAgreement({ switchOn, guardianCount: count });
+}
+
+/**
+ * Remove a guardian's or a helper's seat: the ONE writer (the route, and an
+ * agreed request). Never the last guardian. Audit first (append-only), then
+ * the row; open requests are withdrawn, their rides open again, they leave
+ * the co-chats they sat in.
+ */
+export async function removeManagerSeat(
+  admin: Admin,
+  actorId: string,
+  profileId: string,
+  targetUserId: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const { data: accessRows } = await admin.from('profile_access').select('user_id, role').eq('profile_id', profileId).in('role', ['guardian', 'viewer']);
+  const rows = accessRows ?? [];
+  const target = rows.find(g => g.user_id === targetUserId);
+  if (!target) return { ok: false, status: 404, error: 'That person is not a guardian of this athlete.' };
+  if (target.role === 'guardian' && rows.filter(g => g.role === 'guardian').length <= 1) {
+    return { ok: false, status: 409, error: 'A supervised profile must always have a guardian. Invite a co-guardian first, or withdraw consent to delete the profile.' };
+  }
+  const { error: auditError } = await admin.from('profile_access_audit').insert({
+    profile_id: profileId, user_id: targetUserId, action: 'revoked', old_role: target.role, actor_id: actorId,
+  });
+  if (auditError) console.error('[managers] revoke audit insert failed:', auditError);
+  const { error: deleteError, count } = await admin
+    .from('profile_access')
+    .delete({ count: 'exact' })
+    .eq('profile_id', profileId)
+    .eq('user_id', targetUserId)
+    .eq('role', target.role);
+  if (deleteError || !count) {
+    console.error('[managers] revoke delete failed:', deleteError);
+    return { ok: false, status: 500, error: 'Could not remove the guardian. Please try again.' };
+  }
+  const { data: gone } = await admin.from('profiles').select('first_name, full_name').eq('id', targetUserId).maybeSingle();
+  // A request that waited on (or came from) a guardian who is gone answers nothing.
+  await admin.from('control_agreements').update({ status: 'withdrawn', decided_at: new Date().toISOString() }).eq('profile_id', profileId).eq('status', 'pending');
+  // 329: what they were taking the athlete to is open again.
+  await (await import('./rides-server')).clearRidesFor(admin, profileId, targetUserId);
+  await recordFamilyActivity(admin, profileId, actorId, 'manager_removed', { target: targetUserId, name: gone?.first_name || gone?.full_name || 'someone' });
+  // Co-chat (326): they leave the chats they sat in for this athlete.
+  try {
+    await (await import('./cochat-server')).removeGuardianSeats(admin, profileId, targetUserId);
+  } catch (e) {
+    console.error('[managers] co-chat seats not removed:', e);
+  }
   return { ok: true };
 }
 

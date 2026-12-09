@@ -11,6 +11,7 @@ import {
   ABILITY_LABEL, ABILITY_LINE, ALERT_CHOICES, ALERT_LABEL, MANAGER_ABILITIES, roleWord, type AlertChoice, type ManagerAbility,
 } from '@/lib/family/managers';
 import { BTN_GHOST, BTN_PRIMARY, CARD, CARD_WARN, Eyebrow, LoadFailed, loadFailed, RingAvatar } from './ui';
+import { agreementWords, type AgreementChange } from '@/lib/family/managers';
 
 export interface ManagerPerson {
   user_id: string;
@@ -29,7 +30,7 @@ interface ManagersData {
   alerts: AlertChoice;
   loosenNeedsBoth: boolean;
   guardianCount: number;
-  agreement: { id: string; requestedByName: string; mine: boolean; change: { rows?: Record<string, string>; preset?: string; unlock?: boolean } } | null;
+  agreement: { id: string; requestedByName: string; mine: boolean; aboutYou?: boolean; change: AgreementChange } | null;
   recent: Array<{ id: string; line: string; createdAt: string }>;
 }
 
@@ -121,13 +122,17 @@ export default function ManagersPanel({
 
   // A ref beside the state: two taps in one frame both read `busy` as false.
   const sending = useRef(false);
+  // Did the last save come back as a request to the other guardian?
+  const lastWaiting = useRef(false);
   const send = async (url: string, method: string, body: unknown, fail: string): Promise<boolean> => {
     if (sending.current) return false;
     sending.current = true;
     setBusy(true);
     try {
       const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || fail);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || fail);
+      lastWaiting.current = json.waiting === true;
       return true;
     } catch (e) {
       showError('Not saved', e instanceof Error ? e.message : fail);
@@ -151,7 +156,7 @@ export default function ManagersPanel({
     if (!data?.agreement) return;
     if (await send(`/api/guardian/control-agreements/${data.agreement.id}`, 'POST', { decision: agree ? 'agree' : 'not_yet' }, 'Could not record the decision')) {
       if (agree) {
-        showNotice('Agreed', data.agreement.change.unlock ? `${firstName}'s account is unlocked.` : `${firstName}'s Controls are updated.`);
+        showNotice('Agreed', agreementWords(data.agreement.change, data.agreement.requestedByName, firstName, !!data.agreement.aboutYou).done);
         onControlsChanged?.();
       }
       load();
@@ -165,6 +170,9 @@ export default function ManagersPanel({
     if (!(await send(`/api/guardian/athletes/${athleteId}/managers`, 'PATCH', { loosenNeedsBoth: on }, 'Could not save the change'))) {
       setData(d => (d ? { ...d, loosenNeedsBoth: !on } : d));
     } else {
+      // Turning it off with a second guardian is a request: the reload shows
+      // the switch still on and the waiting card.
+      if (!on && lastWaiting.current) showNotice('Sent to the other guardian', 'It turns off when they agree.');
       load();
     }
   };
@@ -200,14 +208,12 @@ export default function ManagersPanel({
         <div className={`${CARD_WARN} px-4 py-3`} data-family-agreement={data.agreement.mine ? 'mine' : 'theirs'}>
           {data.agreement.mine ? (
             <p className="text-sm text-secondary">
-              {data.agreement.change.unlock ? 'Your request to unlock the account is waiting for the other guardian to agree.' : 'Your change to Controls is waiting for the other guardian to agree.'}
+              {agreementWords(data.agreement.change, data.agreement.requestedByName, firstName).mineWaiting}
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-primary">
-                {data.agreement.change.unlock
-                  ? `${data.agreement.requestedByName} wants to unlock ${firstName}'s account.`
-                  : `${data.agreement.requestedByName} wants to give ${firstName} more freedom.`}
+                {agreementWords(data.agreement.change, data.agreement.requestedByName, firstName, !!data.agreement.aboutYou).ask}.
                 <span className="block text-xs font-normal text-muted">Nothing changes until you agree.</span>
               </p>
               <div className="flex shrink-0 gap-2">

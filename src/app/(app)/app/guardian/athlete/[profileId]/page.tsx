@@ -586,6 +586,11 @@ export default function GuardianAthletePage() {
       if (!res.ok) throw new Error(data.error || 'Could not remove the guardian');
       const removedSelf = removeTarget.user_id === user?.id;
       setRemoveTarget(null);
+      // "Both must agree": nothing was removed yet.
+      if (data.waiting) {
+        showNotice('Sent to the other guardian', 'They are removed when a guardian agrees.');
+        return;
+      }
       if (removedSelf) {
         // No longer a guardian of this profile — the console is the way out.
         router.replace('/app/guardian');

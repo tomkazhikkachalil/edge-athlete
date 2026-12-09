@@ -224,61 +224,22 @@ export async function DELETE(
       return NextResponse.json({ error: 'guardianUserId or inviteId required' }, { status: 400 });
     }
 
-    const { data: accessRows } = await admin
-      .from('profile_access')
-      .select('user_id, role')
-      .eq('profile_id', profileId)
-      .in('role', ['guardian', 'viewer']);
-    const rows = accessRows ?? [];
-    const target = rows.find(g => g.user_id === guardianUserId);
-    if (!target) {
-      return NextResponse.json({ error: 'That person is not a guardian of this athlete.' }, { status: 404 });
+    const managers = await import('@/lib/family/managers-server');
+    // "Both must agree" (Dec 8 2026): with the switch on, removing ANOTHER
+    // guardian waits for a guardian other than the one asking. Leaving
+    // yourself, and removing a helper, never wait.
+    if (guardianUserId !== user.id) {
+      const { data: seat } = await admin.from('profile_access').select('role').eq('profile_id', profileId).eq('user_id', guardianUserId).in('role', ['guardian', 'viewer']).maybeSingle();
+      if (seat?.role === 'guardian' && (await managers.waitsForOtherGuardian(admin, profileId))) {
+        const { data: them } = await admin.from('profiles').select('first_name, full_name').eq('id', guardianUserId).maybeSingle();
+        const agreement = await managers.requestAgreement(admin, user.id, profileId, { removeGuardian: guardianUserId, removeName: (them?.first_name || them?.full_name || 'the other guardian') as string }, []);
+        if (!agreement) return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500 });
+        return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id });
+      }
     }
-    if (target.role === 'guardian' && rows.filter(g => g.role === 'guardian').length <= 1) {
-      return NextResponse.json({
-        error: 'A supervised profile must always have a guardian. Invite a co-guardian first, or withdraw consent to delete the profile.'
-      }, { status: 409 });
-    }
-
-    // Audit BEFORE the delete (append-only, no FKs — survives everything).
-    const { error: auditError } = await admin.from('profile_access_audit').insert({
-      profile_id: profileId,
-      user_id: guardianUserId,
-      action: 'revoked',
-      old_role: target.role,
-      actor_id: user.id,
-    });
-    if (auditError) {
-      reportRouteError('[CO-GUARDIANS] revoke audit insert failed:', auditError);
-    }
-
-    const { error: deleteError, count } = await admin
-      .from('profile_access')
-      .delete({ count: 'exact' })
-      .eq('profile_id', profileId)
-      .eq('user_id', guardianUserId)
-      .eq('role', target.role);
-    if (deleteError || !count) {
-      reportRouteError('[CO-GUARDIANS] revoke delete failed:', deleteError);
-      return NextResponse.json({ error: 'Could not remove the guardian. Please try again.' }, { status: 500 });
-    }
-
-    {
-      const { recordFamilyActivity } = await import('@/lib/family/managers-server');
-      const { data: gone } = await admin.from('profiles').select('first_name, full_name').eq('id', guardianUserId).maybeSingle();
-      // A request that waited on (or came from) a guardian who is gone answers nothing.
-      await admin.from('control_agreements').update({ status: 'withdrawn', decided_at: new Date().toISOString() }).eq('profile_id', profileId).eq('status', 'pending');
-      // 329: what they were taking the athlete to is open again.
-      await (await import('@/lib/family/rides-server')).clearRidesFor(admin, profileId, guardianUserId);
-      await recordFamilyActivity(admin, profileId, user.id, 'manager_removed', { target: guardianUserId, name: gone?.first_name || gone?.full_name || 'someone' });
-    }
-    // Co-chat (326): they leave the chats they sat in for this athlete.
-    try {
-      const { removeGuardianSeats } = await import('@/lib/family/cochat-server');
-      await removeGuardianSeats(admin, profileId, guardianUserId);
-    } catch (e) {
-      reportRouteError('[CO-GUARDIANS] co-chat seats not removed:', e);
-    }
+    // One writer for the seat's removal (audit, the row, requests, rides, co-chats).
+    const removed = await managers.removeManagerSeat(admin, user.id, profileId, guardianUserId);
+    if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status }); // hardening-ok: crafted strings
 
     return NextResponse.json({ ok: true });
   } catch (error) {

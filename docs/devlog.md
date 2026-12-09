@@ -1,5 +1,17 @@
 # Development Log
 
+## December 8, 2026 (19:11) — Bullet-proof round, PR 2b: "both must agree" has no way around it
+
+**What.** With the switch on and a second guardian, four actions now wait for the other guardian instead of happening at once: turning the switch off, removing another guardian, pre-approving club coaches, turning quiet hours off. Each is a `control_agreements` request with its own words (`agreementWords`, one place for every sentence), its own Needs-you card, and one writer on agree. Removing a seat moved out of the route into one function (`removeManagerSeat`), used by the route and by an agreed request.
+
+**Why.** The Dec 7 audit: one guardian could turn the switch off and then loosen anything alone, or remove the other guardian, so the switch protected nothing.
+
+**One slip.** A scripted edit to the guardians route matched an earlier handler and cut 54 lines; typecheck caught it, the file was restored from git and edited at the right anchor.
+
+**Proof.** `npm run verify` exit 0 (7,495 tests), guardrails pass. Staging, switch on, `mobile`: co-managers (the four actions wait, the asker cannot answer, "not yet" changes nothing, agree applies) and safety pass.
+
+**Not done.** Helper cap in one statement; invite claim abilities only from rows a guardian set; the share card skipping an account being deleted; from PR 4: the untested spec rules, the real handover end to end, UI states, 320 px.
+
 ## December 8, 2026 (18:57) — Bullet-proof round, PR 4a: every family door refuses an outsider; CI builds as Production does
 
 **What.** `e2e/family-refusals.spec.ts`: one table of 31 family routes, each tried signed out, as a stranger, as the athlete and as a helper with no abilities. Each must answer 401, 403 or 404, and a snapshot of the athlete's rows (profile settings, lock, seats, Controls, share cards) must be identical afterwards. Tagged `@smoke`. The CI smoke job now builds with `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1`, matching Production (on since Dec 5), so the family routes answer in CI instead of 404ing.
