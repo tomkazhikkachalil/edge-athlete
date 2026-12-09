@@ -21,6 +21,7 @@ import { useDrafts } from '@/hooks/useDrafts';
 import { useHydrated } from '@/hooks/useHydrated';
 import { useStartWorkout } from '@/hooks/useStartWorkout';
 import { readTimedDefault, writeTimedDefault } from '@/lib/workouts/timer-prefs';
+import { exerciseCountLabel, lastDoneLabel } from '@/lib/workouts/routine-preview';
 import FaIcon from '@/components/FaIcon';
 import { faArrowLeft } from '@/lib/icons/fa/arrow-left';
 import { faPlay } from '@/lib/icons/fa/play';
@@ -36,14 +37,18 @@ export default function WorkoutStartScreen() {
   /** Unposted (Training fixes PR 4): a finished workout whose Post or Done was never reached — never "start another" over it unknowingly. */
   const unposted = inProgress ? null : drafts.drafts.find(d => d.kind === 'workout' && d.state === 'draft') ?? null;
   const [title, setTitle] = useState('');
-  const [routineId, setRoutineId] = useState<string | null>(null);
-  const [timed, setTimed] = useState<boolean>(() => readTimedDefault());
-  const chosen = routineId ? routines.find(r => r.id === routineId) ?? null : null;
+  const [timed, setTimedState] = useState<boolean>(() => readTimedDefault());
+  // The clock choice is remembered as it is made (B2): a routine's preview starts with it too.
+  const setTimed = (next: boolean) => {
+    setTimedState(next);
+    writeTimedDefault(next);
+  };
   const [infoRef, info] = useInfoDisclosure('timing and what will be recorded');
 
+  // This screen's slide starts an EMPTY workout; a routine is started from its preview.
   const go = () => {
     writeTimedDefault(timed);
-    void start(routineId, { title, timed });
+    void start(null, { title, timed });
   };
 
   const tile = 'ea-gym-key flex w-full items-center gap-3 rounded-[14px] px-4 text-left';
@@ -91,47 +96,52 @@ export default function WorkoutStartScreen() {
               value={title}
               maxLength={120}
               onChange={e => setTitle(e.target.value)}
-              placeholder={chosen ? chosen.name : 'My workout'}
+              placeholder="My workout"
               className="ea-mech-slot-input w-full text-base"
               data-workout-start-title=""
             />
           </span>
         </label>
 
-        <div role="radiogroup" aria-label="Start from" className="space-y-5" data-workout-start-routines="">
-          <div>
+        {/* B2 (Dec 9 2026): "Empty workout" is what this screen's slide starts; a saved routine opens its own preview,
+            which has the slide for it. The one radio stays a radio (its hook and its checked state are pinned). */}
+        <div className="space-y-5" data-workout-start-routines="">
+          <div role="radiogroup" aria-label="Start from">
             <span className="ea-mech-micro block">Start from</span>
             <button
               type="button"
               role="radio"
-              aria-checked={routineId === null}
-              onClick={() => setRoutineId(null)}
+              aria-checked="true"
               className={`${tile} mt-2 min-h-[56px]`}
               data-workout-start-routine="empty"
             >
               <span className="min-w-0 flex-1 font-semibold">Empty workout</span>
-              {routineId === null && <span className="ea-gym-lamp" aria-hidden="true" />}
+              <span className="ea-gym-lamp" aria-hidden="true" />
             </button>
           </div>
           {routines.length > 0 && (
             <div>
               <span className="ea-mech-micro block">Saved routines</span>
-              <div className="mt-2 grid grid-cols-2 gap-3">
+              <ul className="mt-2 grid grid-cols-2 gap-3">
                 {routines.map(r => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={routineId === r.id}
-                    onClick={() => setRoutineId(r.id)}
-                    className={`${tile} min-h-[64px] py-2`}
-                    data-workout-start-routine={r.id}
-                  >
-                    <span className="line-clamp-2 min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{r.name}</span>
-                    {routineId === r.id && <span className="ea-gym-lamp" aria-hidden="true" />}
-                  </button>
+                  <li key={r.id} className="min-w-0">
+                    <Link
+                      href={`/app/workout/routine/${r.id}`}
+                      className="ea-gym-key flex h-[108px] w-full flex-col justify-between rounded-[14px] p-3 text-left"
+                      aria-label={`${r.name}: ${exerciseCountLabel(r.exercises.length)}, ${r.weightsMode === 'weights' ? 'saved with weights' : 'saved empty'}, ${lastDoneLabel(r.lastDoneAt).toLowerCase()}`}
+                      data-workout-start-routine={r.id}
+                      data-workout-start-routine-mode={r.weightsMode}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="ea-mech-micro min-w-0 truncate">{exerciseCountLabel(r.exercises.length)}</span>
+                        <span className="ea-gym-tag shrink-0" data-tone={r.weightsMode === 'weights' ? 'gold' : undefined}>{r.weightsMode === 'weights' ? 'Weights' : 'Empty'}</span>
+                      </span>
+                      <span className="line-clamp-2 min-w-0 text-base font-semibold leading-5 [overflow-wrap:anywhere]">{r.name}</span>
+                      <span className="ea-mech-micro truncate" data-workout-start-routine-last="">{lastDoneLabel(r.lastDoneAt)}</span>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </div>

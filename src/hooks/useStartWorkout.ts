@@ -61,7 +61,7 @@ export function useStartWorkout(enabled: boolean) {
     setRoutinesReload(k => k + 1);
   };
 
-  const start = async (routineId: string | null = null, opts: { title?: string; timed?: boolean } = {}) => {
+  const start = async (routineId: string | null = null, opts: { title?: string; timed?: boolean; startWith?: 'saved' | 'last' | 'empty' } = {}) => {
     if (starting) return;
     setStarting(true);
     try {
@@ -75,6 +75,8 @@ export function useStartWorkout(enabled: boolean) {
           ...(routineId ? { routineId } : {}),
           ...(title ? { title } : {}),
           ...(typeof opts.timed === 'boolean' ? { timed: opts.timed } : {}),
+          // The routine preview's "Start with" (335): what the wells are prefilled with for this one workout.
+          ...(routineId && opts.startWith ? { startWith: opts.startWith } : {}),
         }),
       });
       const data = await response.json().catch(() => null);

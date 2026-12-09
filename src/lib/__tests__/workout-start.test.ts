@@ -59,7 +59,17 @@ describe('the Workout starts from /app/workout/start', () => {
     expect(screen).toMatch(/<SlideToConfirm\s+tone="gym"/);
     expect(screen).toMatch(/keyProps=\{\{ 'data-workout-start': '', 'data-workout-start-ready': hydrated \? 'yes' : 'no' \}\}/);
     expect(screen).toMatch(/onConfirm=\{go\}/);
-    expect(screen).toMatch(/writeTimedDefault\(timed\);\s*void start\(routineId, \{ title, timed \}\);/);
+    // Task B2 (Dec 9 2026): this screen's slide starts an EMPTY workout; a routine tile is a LINK to its preview, which has the slide for it.
+    expect(screen).toMatch(/writeTimedDefault\(timed\);\s*void start\(null, \{ title, timed \}\);/);
+    expect(screen).toMatch(/href=\{`\/app\/workout\/routine\/\$\{r\.id\}`\}/);
+    expect(screen).not.toMatch(/setRoutineId/);
+    const preview = fs.readFileSync(path.join(process.cwd(), 'src/components/workouts/RoutinePreviewScreen.tsx'), 'utf8');
+    // The preview writes nothing before its slide but "Update routine" (its own button, undoable); ONE read; every routine write invalidates the list.
+    expect(preview.match(/fetch\(/g) ?? []).toHaveLength(2);
+    expect(preview).toMatch(/\/api\/workout-routines\/\$\{routineId\}\/preview/);
+    expect(preview).toMatch(/invalidate\('\/api\/workout-routines'\)/);
+    expect(preview).toMatch(/void start\(routine\.id, \{ timed: readTimedDefault\(\), startWith: chosen \}\);/);
+    expect(preview).toMatch(/backOr\(router, START_FALLBACK\)/);
     expect(screen).toMatch(/data-workout-start-in-progress=\{inProgress\.id\}/);
     expect(screen).toMatch(/<GoldSwitch checked=\{timed\} onChange=\{setTimed\} label="Time this workout" hooks=\{\{ 'data-workout-start-timed': timed \? 'on' : 'off' \}\}/);
     // Start waits for hydration (Oct 20 2026: a pre-hydration tap on production did nothing).

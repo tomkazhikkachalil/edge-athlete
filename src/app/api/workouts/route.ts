@@ -7,6 +7,8 @@ import { validateEntriesPayload, type EntryExercise } from '@/lib/workouts/entri
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
+import { lastFill } from '@/lib/workouts/routine-preview';
+import { readRoutineSessions } from '@/lib/workouts/routine-server';
 import {
   resolveEventRoutine,
   type RoutinePlan,
@@ -236,7 +238,8 @@ export async function POST(request: NextRequest) {
         );
       }
       // 335: "Start with" — what the wells are prefilled with for THIS workout. It never changes the routine.
-      if (body.startWith !== undefined && !ROUTINE_FILLS.includes(body.startWith)) {
+      // 'saved' | 'empty' read the routine's own sets; 'last' takes the sets of the routine's previous workout (B3).
+      if (body.startWith !== undefined && body.startWith !== 'last' && !ROUTINE_FILLS.includes(body.startWith)) {
         return NextResponse.json({ error: 'Invalid startWith' }, { status: 400 });
       }
       const fill: RoutineFill = body.startWith === 'empty' ? 'empty' : 'saved';
@@ -289,6 +292,12 @@ export async function POST(request: NextRequest) {
         const own = serverToRoutine(routineRow as unknown as ServerRoutineRow);
         plan = { name: own.name, exercises: own.exercises };
         routineId = own.id;
+        // "Start with: Last": the same exercises, each with what was done in this routine's previous workout
+        // (lastFill keeps the saved sets for an exercise that workout skipped, and all of them when there is none).
+        if (body.startWith === 'last') {
+          const { sessions } = await readRoutineSessions(supabase, user.id, own.id, 1);
+          plan = { name: own.name, exercises: lastFill(own.exercises, sessions[0]) };
+        }
       }
 
       // Scheduled workout: any non-declined guest (or the organizer) starts
