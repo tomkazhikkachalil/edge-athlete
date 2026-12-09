@@ -240,7 +240,13 @@ export async function getProfileRole(
     console.error('[AUTHZ] profile_access lookup failed:', error);
     // Fail closed for cross-profile access; preserve self-access so a
     // transient DB error can't lock owners out of their own profile.
-    return userId === profileId ? 'owner' : null;
+    if (userId !== profileId) return null;
+    // But a MANAGED athlete is never handed 'owner' by an error (Dec 8
+    // 2026): their own row says what they are. If that read fails too, the
+    // answer is the narrower role.
+    const { data: self, error: selfError } = await admin.from('profiles').select('supervision_state').eq('id', userId).maybeSingle();
+    if (selfError) return 'supervised';
+    return self?.supervision_state === 'supervised' ? 'supervised' : 'owner';
   }
   return (data?.role as ProfileRole) ?? null;
 }

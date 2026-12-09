@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  HELPER_CAP, abilitiesOf, actionNeedsAgreement, agreementWords, managerCan, type AccessFacts, type AgreementChange, type ActivityKind, type AlertChoice, type ManagerAbility,
+  abilitiesOf, helperSeatKept, actionNeedsAgreement, agreementWords, managerCan, type AccessFacts, type AgreementChange, type ActivityKind, type AlertChoice, type ManagerAbility,
 } from './managers';
 
 type Admin = SupabaseClient;
@@ -408,8 +408,13 @@ export async function readRecent(admin: Admin, profileId: string, limit = 12): P
   }));
 }
 
-/** Is there room for one more helper? (The redesign's cap; today's is the route's.) */
-export async function helperSeatsLeft(admin: Admin, profileId: string): Promise<number> {
-  const { count } = await admin.from('profile_access').select('user_id', { count: 'exact', head: true }).eq('profile_id', profileId).eq('role', 'viewer');
-  return Math.max(0, HELPER_CAP - (count ?? 0));
+/**
+ * After a helper seat was written: is it inside the cap, counted in the
+ * order the seats were granted? False = the caller takes its seat back.
+ * A failed read keeps the seat (the route's own check already passed).
+ */
+export async function helperSeatHolds(admin: Admin, profileId: string, userId: string, cap: number): Promise<boolean> {
+  const { data, error } = await admin.from('profile_access').select('user_id, granted_at, id').eq('profile_id', profileId).eq('role', 'viewer').order('granted_at', { ascending: true }).order('id', { ascending: true });
+  if (error) return true;
+  return helperSeatKept((data ?? []).map(r => r.user_id as string), userId, cap);
 }

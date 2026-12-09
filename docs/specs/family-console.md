@@ -322,6 +322,19 @@ Tom's choices: quiet hours cover group chats; at "Heads up" a guardian is told w
 - **"Heads up" for adults.** Nothing is held. The first time a new adult's message is allowed at this level, the guardians get one `chat_heads_up` ("[Adult] messaged [Athlete] for the first time", opens People). Once per athlete and adult, ever: the notice is the memory (its metadata names the pair); `approved_contacts` still means "someone approved". It is not a Needs-you card.
 - **The handover.** On the confirm step the athlete sees the chats a guardian sits in (`GET /api/transfers/[id]/chats`, the athlete only, titles only) and ticks the ones to keep; the choice is saved with their confirm as `profile_transfers.keep_chats`, and only ids that are their open co-chats are kept. At the handover the guardian leaves every chat; a kept chat loses `cochat_for` and carries on as an ordinary chat; the rest are closed (read-only).
 
+## Leftovers (Dec 9 2026, no migration)
+
+- **Helper cap.** `helperCapFor(redesignOn)` is the one number (four, or two as before). Two claims can pass the room check at once, so after a seat is written `helperSeatHolds` reads the seats in the order granted: a seat past the cap is taken back, the link is re-opened, the answer is 409.
+- **An invite dies with its sender's seat.** A claim is refused (410) when the guardian who sent the link is no longer a guardian of that athlete (`inviteSenderStillGuardian`). An invite with no sender on record is as before.
+- **Share card.** A parked account (`deletion_requested_at`) answers nothing, like a locked one.
+- **`getProfileRole`.** A failed lookup for one's own profile no longer answers `owner` for a managed athlete: their own row decides, and if that read fails too the answer is `supervised`.
+- **Failed loads are said.** "Who's taking them" (`RidesLoadFailed` above the schedule) and the weekly recap show the shared `LoadFailed` with Retry.
+- **One busy state.** The Controls panel and the page's own switches write the same three settings; each waits while the other saves (`held`, `onBusyChange`).
+- **Asks.** An open Ask about a row is `withdrawn` when a guardian changes that row directly (`applyControls`); the athlete's view re-reads when they come back to the tab.
+- **The shield in the desktop chat dock.** `useShowGuardian` gives `MiniChatWindow` the same confirm and the same door (`POST /api/messages/[id]/escalate`).
+- **A locked comment is not an error.** `CommentSection` says "Comments are paused" in a calm card for the `account_locked` answer. A held comment already had its own chip. Not done: a locked athlete's refused MESSAGE still shows the route's own sentence (the lock closes messaging through `messaging_permission`, so the route has no `account_locked` answer to style).
+- **The athlete's own live game** says what applies (`MyLiveLine` on `/live/[id]`, from `managed-state`; `myLiveLine` is the wording). Nothing for anyone else, nothing when no limit is set.
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).

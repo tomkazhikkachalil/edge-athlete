@@ -9,35 +9,45 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { isOptimizableImageSrc } from '@/lib/media/image-src';
 import { recapStats, type Recap } from '@/lib/family/share-card';
-import { CARD, Eyebrow } from './ui';
+import { CARD, Eyebrow, LoadFailed, loadFailed } from './ui';
 
 export default function WeeklyRecap({ athletes }: { athletes: Array<{ id: string; firstName: string }> }) {
   const [recaps, setRecaps] = useState<Recap[]>([]);
+  // A failed load is said, with Retry (Dec 8 2026): before, the section was simply absent.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const key = athletes.map(a => a.id).join(',');
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const out: Recap[] = [];
+      let anyFailed = false;
       // One at a time: each is a handful of reads, and there are few athletes.
       for (const id of key ? key.split(',') : []) {
         try {
           const res = await fetch(`/api/guardian/athletes/${id}/recap`, { cache: 'no-store' });
-          if (!res.ok) continue;
+          if (!res.ok) {
+            if (loadFailed(res.status)) anyFailed = true;
+            continue;
+          }
           const json = (await res.json()) as { recap: Recap | null };
           if (json.recap) out.push(json.recap);
         } catch {
-          // No card.
+          anyFailed = true;
         }
       }
-      if (!cancelled) setRecaps(out);
+      if (!cancelled) {
+        setRecaps(out);
+        setFailed(anyFailed);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [key]);
+  }, [key, attempt]);
 
-  if (recaps.length === 0) return null;
+  if (recaps.length === 0) return failed ? <LoadFailed what="The weekly recap" onRetry={() => setAttempt(n => n + 1)} /> : null;
   return (
     <section aria-label="This week's recap" className="flex flex-col gap-3">
       <Eyebrow className="!text-primary">Weekly recap</Eyebrow>

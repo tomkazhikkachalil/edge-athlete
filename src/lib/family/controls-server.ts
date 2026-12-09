@@ -189,6 +189,16 @@ export async function applyControls(
     });
   }
 
+  // An open Ask about a row a guardian has just changed is answered by the
+  // change itself (Dec 8 2026): it is withdrawn, so the athlete's "Asked"
+  // pill and the guardian's card do not outlive it. An Ask being ALLOWED is
+  // already claimed (not pending) before it reaches here. Best-effort.
+  const changedRows = CONTROL_ROWS.filter(row => before.controls[row] !== next[row]);
+  if (changedRows.length > 0) {
+    const { error: askError } = await admin.from('control_asks').update({ status: 'withdrawn' }).eq('profile_id', profileId).eq('status', 'pending').in('control_row', changedRows);
+    if (askError) console.error('[controls] ask withdraw failed:', askError);
+  }
+
   const state = await readControlsState(admin, profileId);
   if (!state) return { ok: false, reason: 'update_failed' };
 

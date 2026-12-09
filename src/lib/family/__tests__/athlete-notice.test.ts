@@ -66,3 +66,15 @@ describe('the banner a managed athlete cannot miss', () => {
     expect(zoneWord('UTC')).toBe('UTC');
   });
 });
+
+describe('the line on a managed athlete\'s own live game', () => {
+  it('says only what is limited, and nothing when nothing is', async () => {
+    const { myLiveLine } = await import('../athlete-notice');
+    expect(myLiveLine(null)).toBeNull();
+    expect(myLiveLine({ watch: 'everyone', location: 'live' })).toBeNull();
+    expect(myLiveLine({ watch: 'fans', location: 'live' })).toBe('Who can watch live: your fans only. Set by your guardian.');
+    expect(myLiveLine({ watch: 'everyone', location: 'hidden' })).toBe('The place is never shown. Set by your guardian.');
+    expect(myLiveLine({ watch: 'nobody', location: 'after' })).toBe('Who can watch live: nobody, the place is shown after the game. Set by your guardian.');
+    expect(myLiveLine({ watch: 'nonsense' })).toBeNull();
+  });
+});

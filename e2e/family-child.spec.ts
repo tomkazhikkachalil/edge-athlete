@@ -25,7 +25,7 @@ test('a managed athlete is told when the account is locked or in quiet hours: fe
     const state = async () => (await childCtx.request.get('/api/profile/managed-state')).json();
 
     // Nothing to say: no banner anywhere, and an adult is simply "not managed".
-    expect(await state()).toEqual({ managed: true, locked: null, quiet: null });
+    expect(await state()).toEqual({ managed: true, locked: null, quiet: null, live: null });
     expect(await (await parentCtx.request.get('/api/profile/managed-state')).json()).toEqual({ managed: false });
     const page = await childCtx.newPage();
     page.setDefaultTimeout(20_000);

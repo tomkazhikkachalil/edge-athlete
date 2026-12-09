@@ -1,5 +1,17 @@
 # Development Log
 
+## December 9, 2026 (00:19) — Family console: the leftovers that need no migration
+
+**What.** Ten small holes from the bullet-proof round's list (spec section "Leftovers"): the helper cap holds when two claims land together; an invite is refused once its sender is no longer a guardian; a parked account's share card answers nothing; a lookup error never makes a managed athlete the owner of their own profile; "who's taking them" and the weekly recap say when they did not load; the Controls panel and the page share one busy state; an open Ask is withdrawn when a guardian changes that row, and the athlete's view re-reads on return; the shield is in the desktop chat dock; a locked comment is said calmly; the athlete's own live game says who can watch and whether the place shows.
+
+**Why.** Each was a way for the screen to say one thing while the data said another, or for a rule to be stepped around.
+
+**Trap found.** A second session was running tests from another checkout (`edge-athlete-workout`) with its server on port 3000. Playwright reuses whatever answers there, so two runs of the new test ran against that checkout's code and failed for a reason that was not mine; and before I saw whose it was I stopped that server once. Since then this checkout's runs use `PORT=3100 E2E_BASE_URL=http://localhost:3100`.
+
+**Also fixed.** `family-child`'s pin of the athlete's state: the live-limits PR (#1708) added `live` to it and left this test red on main.
+
+**Proof.** `npm run verify` exit 0 (7,505 tests). Staging on this checkout's own port: switch on, `mobile`: `family-console-v2`, `family-child`, `family-leftovers` all pass (12 tests; `family-leftovers` also on `desktop`); switch off, `desktop`: `guardian-console`, `guardian-claim-gate`, `guardian-roster`, `chat-dock`, `comments-paging`, `live-stage`, `live-stage-fit`, `family-safety-holds`, `family-refusals` (28 passed). Not proven end to end: the two-claims-at-once race (rule unit-tested), the lookup-error fallback (cannot be forced from a test), the dock shield and the calm comment card on a screen, the live line drawn on a managed athlete's live page (its data and wording are tested), the busy state between the two writers. webkit-mobile and android not run.
+
 ## December 8, 2026 (23:16) — Family console, closing phase: live on production (`da306b95`, migration 333)
 
 **What.** Tom ran migration 333 on production (`333 APPLIED | true | false | 2 | true | false | 333`); `check:schema:prod` clean, ledger head 333. Merged in order: #1706 (migration), #1707 (chats), #1708 (live limits per game, every sport), #1709 (public team pages: notes, `publicListingFor`, the guardian's switch). #1708 and #1709 were brought up to date with main first (devlog and spec entries kept from both sides, one import line joined), re-checked locally and by CI.
