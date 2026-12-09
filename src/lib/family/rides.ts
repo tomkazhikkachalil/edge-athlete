@@ -70,13 +70,19 @@ export const EMERGENCY_SETTLE_MS = 30 * 60_000;
 
 /**
  * Open from one hour before the start to one hour after the end, and only
- * for an event made at least thirty minutes ago (unreadable = closed).
+ * for an event made at least thirty minutes ago whose start was not moved
+ * in the last thirty minutes (334: moving the start to "now" must not open
+ * it at once). Unreadable = closed.
  */
-export function emergencyWindowOpen(startsAt: string | null, endsAt: string | null, nowMs: number, createdAt: string | null): boolean {
+export function emergencyWindowOpen(startsAt: string | null, endsAt: string | null, nowMs: number, createdAt: string | null, startMovedAt: string | null = null): boolean {
   const start = startsAt ? Date.parse(startsAt) : NaN;
   if (!Number.isFinite(start)) return false;
   const written = createdAt ? Date.parse(createdAt) : NaN;
   if (!Number.isFinite(written) || nowMs - written < EMERGENCY_SETTLE_MS) return false;
+  if (startMovedAt) {
+    const moved = Date.parse(startMovedAt);
+    if (!Number.isFinite(moved) || nowMs - moved < EMERGENCY_SETTLE_MS) return false;
+  }
   const parsedEnd = endsAt ? Date.parse(endsAt) : NaN;
   const end = Number.isFinite(parsedEnd) && parsedEnd >= start ? Math.min(parsedEnd, start + EMERGENCY_MAX_LENGTH) : start + DEFAULT_LENGTH;
   return nowMs >= start - HOUR && nowMs <= end + HOUR;
