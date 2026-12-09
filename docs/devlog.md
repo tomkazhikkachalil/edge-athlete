@@ -1,5 +1,13 @@
 # Development Log
 
+## December 9, 2026 (02:36) — Family console: five smaller rules get an end-to-end test
+
+**What.** `e2e/family-small-rules.spec.ts` (tests only): a guardian's Approve does not publish before the consent review is approved (403 `consent_required`; Reject is not gated); a second guardian's lock leaves the first lock's row and snapshot, and unlock puts back what was there before; a locked athlete cannot add a video (403 `account_locked`, no row); the share card's API answer and page are `noindex`; the record export writes `record_exported` in Recent for the guardian who did it, and a signed-out caller gets nothing.
+
+**Proof.** Staging, own port, switch on, `desktop`: passed.
+
+**Still without an end-to-end test** (each has its rule in code; named so nobody assumes otherwise): Comments and Chats-with-kids at each level; golf rounds skipping approval with the switch on; the co-chat sweep at Together; a kids-only group never shown to a guardian; rides skipping all-day events; and the screen states (a failed save rolling back, six athletes, long names, dark theme).
+
 ## December 9, 2026 (02:20) — Family console: device runs, the 320 px project, the production run
 
 **What.** A new Playwright project, `phone-320` (320 x 568, Chromium, emulation off), limited to the family console's `@mobile` specs. No app code.
