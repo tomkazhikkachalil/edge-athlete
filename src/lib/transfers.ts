@@ -266,7 +266,9 @@ export async function executeTransfer(
       // Best-effort: the account is already the athlete's.
       try {
         const { endCoChatsAtHandover } = await import('./family/cochat-server');
-        await endCoChatsAtHandover(admin, transfer.profile_id);
+        // 333: the chats the athlete chose to keep carry on without the guardian.
+        const { data: kept } = await admin.from('profile_transfers').select('keep_chats').eq('id', transfer.id).maybeSingle();
+        await endCoChatsAtHandover(admin, transfer.profile_id, Array.isArray(kept?.keep_chats) ? (kept.keep_chats as string[]) : []);
       } catch (e) {
         console.error('[transfers] co-chat close failed (continuing):', e);
       }

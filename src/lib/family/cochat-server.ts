@@ -402,11 +402,40 @@ export async function sweepForTogether(admin: Admin, athleteId: string, actorId:
   }
 }
 
+/** The chats a guardian sits in for this athlete that are still open: what
+ *  the athlete chooses from at the handover. `title` is the other people. */
+export async function listOpenCoChats(admin: Admin, athleteId: string): Promise<Array<{ id: string; title: string }>> {
+  const { data: convs } = await admin.from('conversations').select('id, name').eq('cochat_for', athleteId).is('closed_at', null).order('created_at', { ascending: true }).limit(50);
+  const rows = convs ?? [];
+  if (rows.length === 0) return [];
+  const { data: people } = await admin
+    .from('conversation_participants')
+    .select('conversation_id, profile_id, seat_for, profile:profiles(first_name, full_name)')
+    .in('conversation_id', rows.map(r => r.id as string))
+    .is('left_at', null);
+  return rows.map(r => {
+    const names = (people ?? [])
+      .filter(p => p.conversation_id === r.id && !p.seat_for && p.profile_id !== athleteId)
+      .map(p => {
+        const raw = (p as { profile: unknown }).profile;
+        const prof = (Array.isArray(raw) ? raw[0] : raw) as { first_name: string | null; full_name: string | null } | null;
+        return prof?.full_name || prof?.first_name || 'Someone';
+      });
+    return { id: r.id as string, title: (r.name as string | null)?.trim() || names.join(', ') || 'A chat' };
+  });
+}
+
 /** The athlete took over their account: guardians leave every chat they sat
- *  in for them; co-chats become read-only history; nothing stays hidden. */
-export async function endCoChatsAtHandover(admin: Admin, athleteId: string): Promise<void> {
+ *  in for them; nothing stays hidden. A co-chat becomes read-only history,
+ *  unless the athlete chose to keep it (333, `keep`): then it simply carries
+ *  on as an ordinary chat without the guardian. */
+export async function endCoChatsAtHandover(admin: Admin, athleteId: string, keep: readonly string[] = []): Promise<void> {
   const now = new Date().toISOString();
   await admin.from('conversation_participants').update({ left_at: now }).eq('seat_for', athleteId).is('left_at', null);
+  if (keep.length > 0) {
+    // Only a chat that IS this athlete's co-chat can be kept (the filter is the check).
+    await admin.from('conversations').update({ cochat_for: null, paused_at: null }).eq('cochat_for', athleteId).is('closed_at', null).in('id', [...keep]);
+  }
   await admin.from('conversations').update({ closed_at: now, paused_at: null }).eq('cochat_for', athleteId).is('closed_at', null);
   await admin.from('conversation_participants').update({ held_at: null }).eq('profile_id', athleteId).not('held_at', 'is', null);
 }

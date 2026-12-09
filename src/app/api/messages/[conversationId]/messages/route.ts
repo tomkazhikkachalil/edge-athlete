@@ -211,11 +211,13 @@ export async function POST(
     }
 
     // Quiet hours (328): a message to a managed athlete in their quiet hours
-    // waits for them (their one-to-one chats and their co-chats; an ordinary
-    // group is not held). Everyone else in the chat sees it at once; their
-    // own guardian's message is never held.
+    // waits for them. Everyone else in the chat sees it at once; their own
+    // guardian's message is never held. One-to-one chats and co-chats use
+    // the row's own quiet_for; an ordinary GROUP holds per member (333,
+    // message_holds), because each managed member has their own hours.
     let quietFor: string | null = null;
     let deliverAfter: string | null = null;
+    const groupHolds: Array<{ profile_id: string; deliver_after: string }> = [];
     {
       const first = others[0] ?? null;
       const target = conversationType === 'direct'
@@ -227,6 +229,14 @@ export async function POST(
         if (until) {
           quietFor = target;
           deliverAfter = until.toISOString();
+        }
+      }
+      if (conversationType !== 'direct') {
+        const managed = others.filter(m => m.profile_id !== target && one(m.profile)?.supervision_state === 'supervised');
+        if (managed.length > 0) {
+          const { quietHoldFor } = await import('@/lib/family/safety-server');
+          const waits = await Promise.all(managed.map(async m => ({ id: m.profile_id, until: await quietHoldFor(supabase, m.profile_id, user.id) })));
+          for (const w of waits) if (w.until) groupHolds.push({ profile_id: w.id, deliver_after: w.until.toISOString() });
         }
       }
     }
@@ -276,11 +286,22 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to send message' }, { status: 500 });
     }
 
+    // 333: the per-member holds of a group message. A failed write delivers
+    // (the same choice quietHoldFor makes for a failed read).
+    if (groupHolds.length > 0) {
+      const { error: holdError } = await supabase.from('message_holds').insert(groupHolds.map(h => ({ ...h, message_id: message.id })));
+      if (holdError) {
+        reportRouteError('POST /api/messages/[id]/messages hold insert error:', holdError);
+        groupHolds.length = 0;
+      }
+    }
+    const heldMembers = new Set(groupHolds.map(h => h.profile_id));
+
     // Fan out notifications to non-muted, non-sender active participants —
     // the rows from the one pass above. Held children (131) are excluded —
     // their bell rings on approval, via the conversation simply appearing
     // with its unread count.
-    const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor);
+    const recipients = others.filter(m => m.is_muted === false && !m.held_at && m.profile_id !== quietFor && !heldMembers.has(m.profile_id));
 
     if (recipients.length > 0) {
       const senderName = senderProfile?.full_name ||

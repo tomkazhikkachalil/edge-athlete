@@ -53,6 +53,23 @@ export default function TransferPage() {
   const [codeResent, setCodeResent] = useState(false);
   // Athlete dual-confirm choice:
   const [postRole, setPostRole] = useState<'viewer' | 'removed'>('viewer');
+  // 333: the chats a guardian sits in, and which of them the athlete keeps.
+  const [guardianChats, setGuardianChats] = useState<Array<{ id: string; title: string }>>([]);
+  const [keepChats, setKeepChats] = useState<string[]>([]);
+  const chatsFor = viewerRole === 'supervised' && transfer?.state === 'dual_confirm' ? transfer.id : null;
+  useEffect(() => {
+    if (!chatsFor) return;
+    let live = true;
+    fetch(`/api/transfers/${chatsFor}/chats`, { cache: 'no-store' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (!live || !Array.isArray(data?.chats)) return;
+        setGuardianChats(data.chats as Array<{ id: string; title: string }>);
+        if (Array.isArray(data.kept)) setKeepChats(data.kept as string[]);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [chatsFor]);
   // Cooling-off countdown ticker:
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -458,7 +475,25 @@ export default function TransferPage() {
                   ))}
                 </fieldset>
               )}
-              {(isAthlete && !bothConfirmView.athlete) && primaryButton("Confirm — I'm ready", () => act({ action: 'confirm', guardianPostRole: postRole }))}
+              {isAthlete && !bothConfirmView.athlete && guardianChats.length > 0 && (
+                <fieldset className="mb-4" data-handover-chats="">
+                  <legend className="text-sm font-medium text-secondary mb-1">Chats your guardian sits in</legend>
+                  <p className="text-sm text-muted mb-2">Your guardian leaves all of them. Tick the ones you want to carry on; the rest stay to read, and nobody can write in them.</p>
+                  {guardianChats.map(chat => (
+                    <label key={chat.id} className="flex min-h-[44px] items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={keepChats.includes(chat.id)}
+                        onChange={() => setKeepChats(list => (list.includes(chat.id) ? list.filter(id => id !== chat.id) : [...list, chat.id]))}
+                        className="accent-control"
+                        data-handover-keep={chat.id}
+                      />
+                      <span className="min-w-0 truncate text-sm text-primary">{chat.title}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {(isAthlete && !bothConfirmView.athlete) && primaryButton("Confirm — I'm ready", () => act({ action: 'confirm', guardianPostRole: postRole, keepChats }))}
               {(isGuardian && !bothConfirmView.guardian) && primaryButton('Confirm the handover', () => act({ action: 'confirm' }))}
               {((isAthlete && bothConfirmView.athlete) || (isGuardian && bothConfirmView.guardian)) && (
                 <p className="text-sm text-tertiary mb-2">
@@ -500,7 +535,7 @@ export default function TransferPage() {
                 {/* What else changes, said before it happens (Dec 8 2026). */}
                 <li data-handover-changes="">{isAthlete ? 'You will sign in with that email, not your username and PIN.' : `${athleteName} signs in with that email, not a username and PIN.`}</li>
                 <li>{isAthlete ? 'Controls, quiet hours and approvals end: your posts and comments go up without an OK.' : 'Controls, quiet hours and approvals end.'}</li>
-                <li>{isAthlete ? 'Chats a guardian sits in become read-only. You can start new ones.' : 'Chats you sit in become read-only.'}</li>
+                <li>{isAthlete ? 'Your guardian leaves the chats they sit in. The ones you chose carry on; the rest stay to read.' : 'You leave the chats you sit in.'}</li>
                 <li>{isAthlete ? 'Your privacy settings stay as they are until you change them.' : 'Privacy settings stay as they are until they are changed.'}</li>
               </ul>
               <p className="text-sm text-tertiary mb-4">
