@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { openPostSets, savedAfter, slideConfirm } from './helpers/workouts';
 
 // Training: three changes (Oct 22 2026, items 2 and 3), Tom: a posted workout
 // is ONE light bubble per exercise holding its name and everything for it,
@@ -52,7 +52,7 @@ async function exerciseBubbles(page: Page, context: BrowserContext, phone: boole
     await expect(page.getByRole('heading', { name: 'Preview and post' })).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-share-clips]')).toContainText('Bench Press · clip 1');
     await expect(page.locator('[data-share-clips]')).not.toContainText(/set \d/);
-    await page.locator('[data-share-done="post"]').click();
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id, { timeout: 20_000 }).toBeTruthy();
     postId = (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id as string;
 
@@ -63,7 +63,22 @@ async function exerciseBubbles(page: Page, context: BrowserContext, phone: boole
     await page.goto('/feed');
     const card = page.locator('[data-testid="post-card"]').filter({ hasText: title }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await card.getByRole('button', { name: 'Details' }).click();
+    // The redesign (Dec 8 2026): "Sets" is closed by default and lists ONE line per exercise — its name and a
+    // compact summary; a line opens that exercise's per-set card (the same card as before).
+    await expect(card.locator('[data-post-workout-details]')).toHaveCount(0);
+    await card.locator('[data-post-sets-toggle="closed"]').click();
+    const benchLine = card.locator('[data-post-set-line]').filter({ hasText: 'Bench Press' });
+    await expect(benchLine).toBeVisible({ timeout: 20_000 });
+    await expect(benchLine).toHaveAttribute('aria-expanded', 'false');
+    await expect(card.locator('[data-post-exercise-card]')).toHaveCount(0);
+    await benchLine.click();
+    await expect(benchLine).toHaveAttribute('aria-expanded', 'true');
+    await expect(card.locator('[data-post-exercise-card]')).toHaveCount(1);
+    await benchLine.click();
+    await expect(card.locator('[data-post-exercise-card]')).toHaveCount(0);
+    await card.locator('[data-post-sets-toggle="open"]').click();
+    await expect(card.locator('[data-post-workout-details]')).toHaveCount(0);
+    await openPostSets(card);
 
     // ONE outer bubble per exercise; ONE inner bubble with every set as a line.
     const bench = card.locator('[data-post-exercise-card]').filter({ hasText: 'Bench Press' });
@@ -135,7 +150,7 @@ async function exerciseBubbles(page: Page, context: BrowserContext, phone: boole
     await page.goto(`/feed?post=${postId}`);
     const modal = page.locator('[data-post-detail]');
     await expect(modal).toBeVisible({ timeout: 30_000 });
-    await modal.getByRole('button', { name: 'Details' }).click();
+    await openPostSets(modal);
     const roundShot = modal.locator('[data-post-round-images="1"] [data-exercise-media-tile="1"]').first();
     await expect(roundShot).toBeVisible({ timeout: 20_000 });
     await roundShot.click();

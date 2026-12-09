@@ -31,7 +31,11 @@ describe('one switch: Post to feed (C3)', () => {
   it('every host mounts FeedToggle with its kind (memory per kind), an edit without memory', () => {
     const hosts: Array<[string, RegExp]> = [
       ['src/components/activities/record/FinishSheet.tsx', /<FeedToggle [^>]*kind="activity"/],
-      ['src/components/workouts/FinishFlow.tsx', /<FeedToggle [^>]*kind="workout"/],
+      // The gym redesign (Dec 8 2026): the workout's Finish wears its own gold switch — the same one decision,
+      // the same hook, the same per-kind memory (the shared FeedToggle is not restyled for it).
+      ['src/components/workouts/FinishFlow.tsx', /<GoldSwitch checked=\{onFeed\} onChange=\{flipFeed\} label=\{COPY\.AUDIENCE\.FEED_TOGGLE\}[^>]*'data-feed-toggle': onFeed \? 'on' : 'off'/],
+      ['src/components/workouts/FinishFlow.tsx', /rememberFeedChoice\('workout', next\)/],
+      ['src/components/workouts/FinishFlow.tsx', /readFeedDefault\('workout'\)/],
       ['src/app/(app)/athlete/drafts/[postId]/page.tsx', /<FeedToggle [^>]*kind="sport"/],
       ['src/components/CreatePostModal.tsx', /<FeedToggle [^>]*kind=\{feedKind\}/],
       ['src/components/AddBodyMetricModal.tsx', /<FeedToggle [^>]*kind="workout"/],

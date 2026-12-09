@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
+import { slideConfirm, slideDrag } from './helpers/workouts';
 
 // Drafts round PR 5 (Oct 2026): no 6 h auto-complete; an unfinished workout
 // stays in progress (the prompt, Drafts). Training fixes PR 4 (Oct 21 2026,
@@ -108,7 +109,13 @@ test('workout drafts: Finish records, the steps are history entries, leaving kee
     await page.waitForURL(`**/app/workout/${id}?step=preview`, { timeout: 20_000 });
 
     // Post: the decision, the post, and Back never re-enters the flow.
-    await page.locator('[data-share-done="post"]').click();
+    // The redesign (Dec 8 2026): Post is a slide — a tap on its key posts nothing; the drag does.
+    const postKey = page.locator('[data-share-done="post"]');
+    await expect(postKey).toHaveAttribute('aria-label', 'Slide to post');
+    await postKey.click();
+    await page.waitForTimeout(800);
+    expect((await (await api.get(`/api/workouts/${id}`)).json()).session.post_id ?? null).toBeNull();
+    await slideDrag(page, postKey);
     await page.waitForURL('**/athlete', { timeout: 20_000 });
     await expect.poll(async () => (await (await api.get(`/api/workouts/${id}`)).json()).session.post_id ?? null, { timeout: 15_000 }).toBeTruthy();
     const posted = (await (await api.get(`/api/workouts/${id}`)).json()).session;
@@ -137,8 +144,12 @@ test('workout drafts: Finish records, the steps are history entries, leaving kee
     await page.waitForURL(`**/app/workout/${liveId}?step=preview`, { timeout: 20_000 });
     await expect(page.locator('[data-feed-toggle]')).toHaveAttribute('aria-checked', 'true');
     await page.locator('[data-feed-toggle="on"]').click();
-    await expect(page.locator('[data-share-done="done"]')).toHaveText('Done');
-    await page.locator('[data-share-done="done"]').click();
+    // Off: "Only you", the card dims and cannot be used, and the slide saves instead of posting.
+    await expect(page.locator('[data-feed-toggle]')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('[data-feed-toggle-line]')).toHaveText('Only you');
+    await expect(page.locator('[data-finish-preview-card]')).toHaveAttribute('data-finish-preview-card', 'dimmed');
+    await expect(page.locator('[data-share-done="done"]')).toHaveAttribute('aria-label', 'Slide to save');
+    await slideConfirm(page.locator('[data-share-done="done"]'));
     await page.waitForURL('**/athlete?tab=training', { timeout: 20_000 });
     await page.evaluate(() => localStorage.removeItem('ea:post:feed:v1'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${liveId}`)).json()).session.share_decided_at ?? null, { timeout: 15_000 }).toBeTruthy();

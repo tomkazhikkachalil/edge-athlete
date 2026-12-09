@@ -1,13 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
+import { ChevronDown } from 'lucide-react';
 import { exerciseRefOf } from '@/lib/workout-config';
 import MediaLightbox from '@/components/media/MediaLightbox';
 import GroupDetailCard from './GroupDetailCard';
 import ExerciseMediaStrip from './ExerciseMediaStrip';
 import ExerciseName from './ExerciseName';
-import { formatSetLine } from '@/lib/workouts/summary';
+import { exerciseSummaryLine, formatSetLine } from '@/lib/workouts/summary';
 import { renderItems } from '@/lib/workouts/groups';
 import { exerciseMedia, exerciseMediaIdAt, workoutCollageItems } from '@/lib/workouts/collage';
 import type { EntryExercise } from '@/lib/workouts/entries';
@@ -37,9 +38,11 @@ interface Props {
   tone: 'post' | 'history';
   /** Training's session page: an exercise's name row carries the door to its own page (its identity, its name). */
   onOpenExercise?: (ref: string, name: string) => void;
+  /** The feed post: one line per exercise that opens its sets (closed by default). */
+  lines?: boolean;
 }
 
-export default function WorkoutDetailItems({ exercises, tone, onOpenExercise }: Props) {
+export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, lines = false }: Props) {
   const items = useMemo(() => workoutCollageItems(exercises), [exercises]);
   const [viewing, setViewing] = useState<number | null>(null);
   const open = (id: string | null) => {
@@ -55,11 +58,37 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise }: 
   // The inner bubble — all the sets — a shade deeper than its card.
   const bubbleClass = tone === 'post' ? 'bg-violet-100/60 dark:bg-violet-900/30' : 'bg-surface-muted';
 
+  // The post's "Sets" list (the gym redesign, Dec 8 2026, A6): with `lines`, each exercise (or group) is ONE line —
+  // its name, a compact summary — that opens the per-set view below it (the same card as ever: sets, clips, rounds).
+  const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
+  const line = (key: string, name: string, summary: string, body: ReactElement) => {
+    if (!lines) return body;
+    const isOpen = openLines.has(key);
+    const flip = () => setOpenLines(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+    return (
+      <div key={key} className="ea-gym-line" data-post-set-line-open={isOpen ? 'true' : 'false'}>
+        <button type="button" onClick={flip} aria-expanded={isOpen} className="flex min-h-[44px] w-full items-center gap-3 py-1 text-left text-sm" data-post-set-line={key}>
+          <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+          <span className="ea-mech-readout shrink-0 text-sm">{summary}</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        {isOpen && <div className="pb-2">{body}</div>}
+      </div>
+    );
+  };
+
   return (
     <>
-      {renderItems(exercises).map(item => item.type === 'group' ? (
+      {renderItems(exercises).map(item => item.type === 'group' ? line(
+        `g:${item.group.groupId}`,
+        `${item.group.kind === 'superset' ? 'Superset' : 'Circuit'} · ${item.group.members.map(m => m.name).join(', ')}`,
+        `${item.group.rounds} ${item.group.rounds === 1 ? 'round' : 'rounds'}`,
         <GroupDetailCard key={item.group.groupId} kind={item.group.kind} rounds={item.group.rounds} members={item.group.members} tone={tone} onOpenMedia={open} />
-      ) : (
+      ) : line(`e:${item.index}`, item.exercise.name, exerciseSummaryLine(item.exercise.sets),
         <div key={item.index} className={`rounded-lg border ${cardClass} p-2`} data-post-exercise-card="">
           {onOpenExercise ? (
             <div className="flex items-center justify-between gap-2">

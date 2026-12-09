@@ -34,6 +34,21 @@ export async function slideDrag(page: Page, key: Locator): Promise<void> {
   await page.mouse.up();
 }
 
+/**
+ * Open a posted workout's "Sets" (the redesign, Dec 8 2026; was "Details") and
+ * every line in it, so each exercise's per-set card is on screen. `scope` is
+ * the post card or the post detail modal.
+ */
+export async function openPostSets(scope: Locator): Promise<void> {
+  await scope.locator('[data-post-sets-toggle="closed"]').click();
+  const lines = scope.locator('[data-post-set-line]');
+  await expect(lines.first()).toBeVisible({ timeout: 20_000 });
+  const count = await lines.count();
+  for (let i = 0; i < count; i++) {
+    if ((await lines.nth(i).getAttribute('aria-expanded')) !== 'true') await lines.nth(i).click();
+  }
+}
+
 /** A savedAt the server can never call stale for a session just started. */
 export function savedAfter(session: { last_activity_at?: string | null }): number {
   const stamp = session.last_activity_at ? Date.parse(session.last_activity_at) : NaN;

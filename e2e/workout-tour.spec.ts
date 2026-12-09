@@ -241,7 +241,12 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
     await page.locator('[data-finish-continue]').click();
     await expect(page.locator('[data-finish-preview-card]')).toBeVisible({ timeout: 20_000 });
     await shot('35-preview-and-post', { full: true });
-    await page.locator('[data-share-done="post"]').click();
+    await attempt('preview, only you', async () => {
+      await page.locator('[data-feed-toggle="on"]').click();
+      await shot('35b-preview-only-you', { full: true });
+      await page.locator('[data-feed-toggle="off"]').click();
+    });
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id, { timeout: 20_000 }).toBeTruthy();
     postId = (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id as string;
 
@@ -253,10 +258,12 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
       // The card alone: a whole-page picture repeats the sticky header across it.
       await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {});
       await card.screenshot({ path: `${dir}/36-feed-card.png` });
-      await card.getByRole('button', { name: /Details/ }).click();
-      await expect(card.locator('[data-post-workout-details]')).toBeVisible();
+      await card.locator('[data-post-sets-toggle="closed"]').click();
+      await expect(card.locator('[data-post-set-line]').first()).toBeVisible({ timeout: 20_000 });
+      await card.screenshot({ path: `${dir}/37-feed-card-sets.png` });
+      await card.locator('[data-post-set-line]').first().click();
       await page.waitForTimeout(1_500);
-      await card.screenshot({ path: `${dir}/37-feed-card-details.png` });
+      await card.screenshot({ path: `${dir}/38-feed-card-sets-line-open.png` });
     });
     await attempt('training history', async () => {
       await page.goto('/athlete?tab=training&view=history');

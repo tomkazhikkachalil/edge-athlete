@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Award, ChevronDown, ChevronUp, Dumbbell, Timer, TrendingUp } from 'lucide-react';
-import { formatDuration, formatVolume } from '@/lib/workouts/summary';
+import { Award, ChevronDown } from 'lucide-react';
+import { formatDuration, formatVolume, splitUnit } from '@/lib/workouts/summary';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import type { EntryExercise } from '@/lib/workouts/entries';
 import WorkoutDetailItems from './WorkoutDetailItems';
@@ -20,10 +20,12 @@ type DetailState =
   | { status: 'unavailable' };
 
 /**
- * Compact workout summary card on feed posts — collapsed renders entirely
- * from the denormalized stats_data (zero fetches while scrolling); Details
- * lazy-fetches the full session breakdown once. Built to stay scannable
- * when a profile holds hundreds of workouts.
+ * The workout on a feed post — collapsed it renders entirely from the
+ * denormalized stats_data (zero fetches while scrolling); "Sets" lazy-fetches
+ * the session once and lists ONE line per exercise, each opening its sets.
+ * The gym redesign's card (Tom's spec, Dec 8 2026, A6): the workout's own
+ * look (`.ea-mech.ea-gym`) wherever the card is drawn — the feed, the finish
+ * preview, the calendar. Rest is never shown here (personal, Oct 22 2026).
  */
 export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
   const [detail, setDetail] = useState<DetailState>({ status: 'collapsed' });
@@ -83,29 +85,33 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
     }
   };
 
+  const readout = (value: string | number, label: string) => (
+    <div className="min-w-0 px-1 text-center">
+      <div className="ea-mech-readout truncate text-lg">{value}</div>
+      <div className="ea-mech-micro leading-[13px]">{label}</div>
+    </div>
+  );
+  // The number alone in the well, its unit in the label: a third of a phone's card cannot hold "12,450 lbs".
+  const volume = splitUnit(totalVolumeLbs > 0 ? formatVolume(totalVolumeLbs) : '—');
+
   return (
-    <div className="rounded-xl border border-violet-100 dark:border-violet-900 bg-brand-soft/60 overflow-hidden mb-2">
+    <div className="ea-mech ea-gym ea-gym-panel mb-2 overflow-hidden rounded-2xl" data-post-workout-card="">
       {/* Collapsed summary — all from denormalized stats_data */}
-      <div className="px-3.5 pt-3 pb-2.5">
-        <div className="flex items-center gap-2.5 mb-2.5">
-          <div className="w-8 h-8 rounded-full bg-brand flex items-center justify-center shrink-0">
-            <Dumbbell className="w-4 h-4 text-white" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-primary truncate">{title}</p>
-            {topLine && <p className="text-xs text-brand-fg-strong truncate">Top set: {topLine}</p>}
-          </div>
-        </div>
+      <div className="px-4 pb-3 pt-4">
+        <p className="break-words text-[22px] font-bold leading-7">{title}</p>
+        {topLine && (
+          <p className="mt-0.5 truncate text-sm">
+            <span className="ea-mech-micro mr-1.5" style={{ color: 'var(--mech-gold-text)' }}>Top set</span>
+            {topLine}
+          </p>
+        )}
 
         {/* PR ribbon — the post wears its confirmed personal bests */}
         {prs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mb-2.5">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {shownPrs.map((pr, i) => (
-              <span
-                key={i}
-                className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300"
-              >
-                <Award className="w-3 h-3" aria-hidden="true" />
+              <span key={i} className="ea-gym-well inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" style={{ color: 'var(--mech-gold-text)' }}>
+                <Award className="h-3 w-3" aria-hidden="true" />
                 PR · {pr.label} {pr.display}
               </span>
             ))}
@@ -117,7 +123,8 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
                   setAllPrs(true);
                 }}
                 aria-label={`Show ${cappedPrs.more} more personal ${cappedPrs.more === 1 ? 'record' : 'records'}`}
-                className="ea-interactive inline-flex min-h-[28px] items-center rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300"
+                className="ea-gym-key inline-flex min-h-[28px] items-center rounded-full px-2.5 py-1 text-xs font-bold"
+                style={{ color: 'var(--mech-gold-text)' }}
                 data-post-prs-more={cappedPrs.more}
               >
                 +{cappedPrs.more}
@@ -126,76 +133,51 @@ export default function WorkoutPostCard({ statsData }: WorkoutPostCardProps) {
           </div>
         )}
 
-        {/* Oct 21 2026 (item 2): an untimed workout posts no time — two tiles, no placeholder block. */}
-        <div className={`grid gap-2 ${durationSeconds === null ? 'grid-cols-2' : 'grid-cols-3'}`} data-post-workout-tiles={durationSeconds === null ? 'untimed' : 'timed'}>
+        {/* One well, three readouts. Oct 21 2026 (item 2): an untimed workout posts no time — two, no placeholder. */}
+        <div className={`ea-gym-well mt-3 grid items-center rounded-[14px] py-3 ${durationSeconds === null ? 'grid-cols-2' : 'grid-cols-3'}`} data-post-workout-tiles={durationSeconds === null ? 'untimed' : 'timed'}>
+          {readout(volume.value, volume.unit ? `Volume · ${volume.unit}` : 'Volume')}
+          {readout(totalSets, `Sets · ${exerciseCount} ${exerciseCount === 1 ? 'exercise' : 'exercises'}`)}
           {durationSeconds !== null && (
-            <div className="bg-surface rounded-lg px-2 py-1.5 text-center">
-              <div className="flex items-center justify-center gap-1 text-sm font-bold text-primary">
-                <Timer className="w-3 h-3 text-violet-500" aria-hidden="true" />
-                {formatDuration(durationSeconds)}
-              </div>
-              <div className="text-[10px] font-semibold text-muted uppercase tracking-wide">Duration</div>
-            </div>
+            readout(formatDuration(durationSeconds), 'Duration')
           )}
-          <div className="bg-surface rounded-lg px-2 py-1.5 text-center">
-            <div className="text-sm font-bold text-primary">
-              {exerciseCount} · {totalSets}
-            </div>
-            <div className="text-[10px] font-semibold text-muted uppercase tracking-wide">Exercises · Sets</div>
-          </div>
-          <div className="bg-surface rounded-lg px-2 py-1.5 text-center">
-            <div className="flex items-center justify-center gap-1 text-sm font-bold text-primary">
-              <TrendingUp className="w-3 h-3 text-violet-500" aria-hidden="true" />
-              {totalVolumeLbs > 0 ? formatVolume(totalVolumeLbs) : '—'}
-            </div>
-            <div className="text-[10px] font-semibold text-muted uppercase tracking-wide">Volume</div>
-          </div>
         </div>
+
+        {groups.length > 0 && (
+          <p className="mt-2 text-xs" style={{ color: 'var(--mech-label)' }} data-post-workout-extras="">
+            {groups.map(g => `${g.kind === 'superset' ? 'Superset' : 'Circuit'} ${typeof g.completed === 'number' ? `${g.completed}/${g.rounds}` : g.rounds} rounds`).join(' · ')}
+          </p>
+        )}
       </div>
 
-      {groups.length > 0 && (
-        <p className="px-3.5 pb-2 text-xs text-tertiary" data-post-workout-extras="">
-          {groups.map(g => `${g.kind === 'superset' ? 'Superset' : 'Circuit'} ${typeof g.completed === 'number' ? `${g.completed}/${g.rounds}` : g.rounds} rounds`).join(' · ')}
-        </p>
-      )}
-
-      {/* Expanded details — lazy-fetched once */}
-      {/* Oct 21 2026 (item 1): inside the expanded post the fill is the PAGE background (bg-canvas);
-          the header, the violet exercise cards and set bubbles, and the Hide details bar stay purple. */}
+      {/* "Sets": closed by default; open, one line per exercise, lazy-fetched once. A line opens that exercise's sets. */}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={expanded}
+        className="ea-gym-bar flex min-h-[44px] w-full items-center justify-between gap-2 px-4 text-sm font-semibold"
+        data-post-sets-toggle={expanded ? 'open' : 'closed'}
+      >
+        Sets
+        <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
       {detail.status === 'loading' && (
-        <div className="flex justify-center py-4 border-t border-violet-100 dark:border-violet-900 bg-canvas">
-          <span className="animate-spin rounded-full h-5 w-5 border-b-2 border-violet-500" aria-hidden="true" />
+        <div className="flex justify-center py-4">
+          <span className="h-5 w-5 animate-spin rounded-full border-b-2" style={{ borderColor: 'var(--mech-selected-border)' }} aria-hidden="true" />
         </div>
       )}
       {detail.status === 'unavailable' && (
-        <p className="px-3.5 py-3 border-t border-violet-100 dark:border-violet-900 bg-canvas text-xs text-muted">
+        <p className="px-4 py-3 text-xs" style={{ color: 'var(--mech-label)' }}>
           Full details unavailable.
         </p>
       )}
       {detail.status === 'loaded' && (
-        <div className="px-3.5 py-3 border-t border-violet-100 dark:border-violet-900 bg-canvas space-y-3" data-post-workout-details="">
+        <div className="px-4 pb-2" data-post-workout-details="">
           {detail.exercises.length === 0 && (
-            <p className="text-xs text-muted">No exercises logged.</p>
+            <p className="py-3 text-xs" style={{ color: 'var(--mech-label)' }}>No exercises logged.</p>
           )}
-          <WorkoutDetailItems exercises={detail.exercises} tone="post" />
+          <WorkoutDetailItems exercises={detail.exercises} tone="post" lines />
         </div>
       )}
-
-      <button
-        type="button"
-        onClick={toggle}
-        className="w-full flex items-center justify-center gap-1 py-1.5 border-t border-violet-100 dark:border-violet-900 text-xs font-semibold text-brand-fg-strong hover:bg-violet-100/60 dark:hover:bg-violet-950/40 transition-colors"
-      >
-        {expanded ? (
-          <>
-            Hide details <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-          </>
-        ) : (
-          <>
-            Details <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-          </>
-        )}
-      </button>
     </div>
   );
 }
