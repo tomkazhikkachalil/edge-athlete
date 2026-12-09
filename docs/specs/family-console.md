@@ -226,6 +226,14 @@ Tom said go on 6c, Dec 4 2026 (SPEC 2.7 F4, F7, F9, F10). His decisions: hints r
 - Hints cannot see a jersey, a street sign or a house number in a photo; the SPEC's photo hints are not built.
 - Approvals made before Phase 5 (327) are not in the record: nothing wrote them down then.
 
+## The bullet-proof round (Dec 8 2026)
+
+Tom, Dec 7: make everything bullet proof, test what has no test, then the child's side. His decisions, Dec 8: the child is told plainly what a guardian does; a lock stops everything public; only a managed kid counts as a kid in chats. The plan is five PRs, safety first.
+
+**PR 1a, migration 331: a browser cannot write the columns a route decides.** `group_posts` taught this in 329; `profiles` and `posts` had the same hole and it was wider. The rule, the columns and the reason are in the migration's header and `database/MIGRATIONS.md`. What it means for code: a route that must change `posts.status`, a managed athlete's safety settings, anyone's `supervision_state` or moderation state writes with the service role, after its own checks. A write with a user's session keeps the old value, silently. Proof: `e2e/guarded-columns.spec.ts` (direct table calls as the athlete, as the guardian, as an adult); the file's shape is pinned by `src/lib/__tests__/guarded-columns-331.test.ts`, which also reads `SUPERVISED_LOCKED_FIELDS` from `PUT /api/profile` so the two lists cannot drift.
+
+**Still open after 331:** a managed athlete can edit the caption or media of an already-approved post with a direct call (the approval is of a status, not of a version).
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).
