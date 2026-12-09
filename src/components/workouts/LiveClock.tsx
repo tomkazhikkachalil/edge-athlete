@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Timer } from 'lucide-react';
 import { formatElapsed } from '@/lib/workouts/summary';
 import { workoutElapsedS } from '@/lib/workouts/timing';
 
@@ -42,9 +41,9 @@ export default function LiveClock({ startedAt, pausedSeconds = 0, pausedAt = nul
   }, []);
   const elapsedSeconds = workoutElapsedS({ started_at: startedAt, paused_seconds: pausedSeconds, paused_at: pausedAt }, now);
   return (
-    <div className={`flex items-center gap-1.5 ${pausedAt ? 'text-muted' : 'text-brand-fg-strong'}`} data-live-clock-state={pausedAt ? 'paused' : 'running'}>
-      <Timer className="w-5 h-5" aria-hidden="true" />
-      <span className="text-2xl font-bold tabular-nums" data-live-clock="">{formatElapsed(elapsedSeconds)}</span>
+    <div className="flex items-center" style={pausedAt ? { color: 'var(--mech-label)' } : undefined} data-live-clock-state={pausedAt ? 'paused' : 'running'}>
+      {/* The redesign (Dec 8 2026): the clock is a readout in a well — mono 700 at 26 px, muted while paused. */}
+      <span className="ea-mech-readout text-[26px] leading-7" style={{ color: 'inherit' }} data-live-clock="">{formatElapsed(elapsedSeconds)}</span>
     </div>
   );
 }

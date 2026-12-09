@@ -208,11 +208,15 @@ describe('the screen', () => {
     const bar = read('src/components/workouts/WorkoutControls.tsx');
     expect(bar).toMatch(/const phase = restPhase\(rest, targetS, now\);/);
     expect(bar).toMatch(/data-workout-rest-phase=\{phase\}/);
-    expect(bar).toMatch(/phase === 'running' \? 'bg-brand text-white'/);
-    expect(bar).toMatch(/phase === 'warning' \? 'bg-amber-400 text-black'/);
-    expect(bar).toMatch(/phase === 'reached' \? 'bg-red-600 text-white'\s*:/);
-    expect(bar).toMatch(/phase === 'overdue' \? 'bg-red-600 text-white animate-pulse'/);
+    // The redesign (Dec 8 2026): the colours are the phase attribute's, in globals.css; only the flash is a class.
+    expect(bar).toMatch(/const restClass = phase === 'overdue' \? 'animate-pulse' : '';/);
     expect((bar.match(/animate-pulse/g) ?? []).length).toBe(1);
+    const gymCss = read('src/app/globals.css');
+    expect(gymCss).toMatch(/\.ea-gym-rest\[data-workout-rest-phase="running"\] \{ background-color: var\(--gym-primary-edge\); color: #ffffff;/);
+    expect(gymCss).toMatch(/\.ea-gym-rest\[data-workout-rest-phase="warning"\] \{ background-color: var\(--mech-warn\); color: var\(--gym-on-gold\);/);
+    expect(gymCss).toMatch(/\.ea-gym-rest\[data-workout-rest-phase="reached"\], \.ea-gym-rest\[data-workout-rest-phase="overdue"\] \{ background-color: var\(--mech-bad\); color: var\(--gym-on-gold\);/);
+    // The key fills toward the target; full with the target Off; empty when no rest runs.
+    expect(bar).toMatch(/const restFillPct = rest\.startedAt === null \? 0 : targetS \? Math\.min\(100, Math\.round\(\(restS \/ targetS\) \* 100\)\) : 100;/);
     expect(bar).toMatch(/startRest\(rest, Date\.now\(\)\)/);
     expect(bar).not.toMatch(/reached \? 'bg-brand text-white' : 'bg-red-600 text-white'/);
     const clock = read('src/components/workouts/LiveClock.tsx');
@@ -230,7 +234,8 @@ describe('the screen', () => {
   });
   it('the bar takes its own space (Oct 13 2026): it publishes its measured height, the editor\'s clearance follows it, the panel animates in place', () => {
     const bar = read('src/components/workouts/WorkoutControls.tsx');
-    expect(bar).toMatch(/root\.style\.setProperty\('--ea-workout-bar-h', `\$\{el\.offsetHeight\}px`\)/);
+    // In the side column (a large screen, the redesign Dec 8 2026) nothing is pinned: the bar's height is 0.
+    expect(bar).toMatch(/root\.style\.setProperty\('--ea-workout-bar-h', side \? '0px' : `\$\{el\.offsetHeight\}px`\)/);
     expect(bar).toMatch(/new ResizeObserver\(update\)/);
     expect(bar).toMatch(/data-workout-stopwatch-open=\{stopwatchOpen \? 'true' : 'false'\}/);
     expect(bar).toMatch(/transition-\[max-height,opacity\]/);
@@ -259,7 +264,11 @@ describe('the screen', () => {
     // Item 4 (already true, pinned): the editor holds the wake lock for the whole live workout, the one mode the bar mounts in.
     const screen = read('src/components/workouts/WorkoutEditorScreen.tsx');
     expect(screen).toMatch(/useWakeLock\(effectiveMode === 'live' && phase === 'editing'\)/);
-    expect(screen).toMatch(/\{effectiveMode === 'live' && session && \(\s*<WorkoutControls/);
+    expect(screen).toMatch(/const live = effectiveMode === 'live' && !!session;/);
+    expect(screen).toMatch(/\{live && \([\s\S]{0,400}<WorkoutControls/);
+    // One WorkoutControls in the tree at every width: the layout is a prop, never a second mount.
+    expect((screen.match(/<WorkoutControls/g) ?? []).length).toBe(1);
+    expect(screen).toMatch(/layout=\{sideLayout \? 'side' : 'bar'\}/);
     // Two writes from one tap (end the rest, start the stopwatch) must both land: the editor patches the LATEST timers, never a stale spread.
     expect(screen).toMatch(/setTimers\(prev => \{\s*const next = \{ \.\.\.prev, \.\.\.patch \};\s*writeTimers\(draftId, next\);\s*return next;/);
     expect(screen).toMatch(/onRest=\{\(rest: RestTimer\) => persistTimers\(\{ rest \}\)\}/);

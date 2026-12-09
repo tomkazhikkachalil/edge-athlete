@@ -91,7 +91,7 @@ export default function ExerciseGroupCard({ group, uploads, view, onSetView, onC
   );
 
   return (
-    <section className="rounded-xl border-2 border-violet-200 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20 p-2 sm:p-3" data-exercise-group={group.groupId} data-group-kind={group.kind} data-group-rounds={group.rounds} data-group-view={view}>
+    <section className="ea-gym-outline rounded-2xl p-2 sm:p-3" data-exercise-group={group.groupId} data-group-kind={group.kind} data-group-rounds={group.rounds} data-group-view={view}>
       <div className="flex items-center gap-2 px-1 pb-2">
         <Icon className="w-4 h-4 text-brand-fg-strong shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">

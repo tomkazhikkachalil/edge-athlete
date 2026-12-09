@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Copy, Pencil, Plus, RotateCw, StickyNote, Upload, Video, X } from 'lucide-react';
+import { Camera, Check, Pencil, Plus, RotateCw, StickyNote, Upload, Video, X } from 'lucide-react';
+import { formatElapsed } from '@/lib/workouts/summary';
 import ActionMenu from '@/components/ActionMenu';
 import SetMediaThumb from './SetMediaThumb';
 import ExerciseName from './ExerciseName';
@@ -249,23 +250,27 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
     onValue: (v: number | null) => void,
     placeholder: string,
     max: number,
-    width = 'w-16'
+    width = 'w-16',
+    /** The well's corner label; `null` when the caller draws its own (the weight's unit key, the shared min:sec). */
+    corner: string | null = placeholder
   ) => (
-    <input
-      type="number"
-      inputMode="decimal"
-      min={0}
-      max={max}
-      value={value ?? ''}
-      onChange={e => onValue(numOrNull(e.target.value, max))}
-      placeholder={placeholder}
-      className={`${width} px-1 py-2 min-h-[44px] border border-border-strong rounded-lg text-base text-center focus:outline-none focus:ring-2 focus:ring-violet-500`}
-      aria-label={placeholder}
-    />
+    <span className={`${corner === null ? 'flex-1 min-w-0' : `ea-gym-well rounded-[10px] ${width}`} relative flex h-11 items-center`}>
+      <input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={max}
+        value={value ?? ''}
+        onChange={e => onValue(numOrNull(e.target.value, max))}
+        className="ea-mech-slot-input ea-mech-readout h-full w-full min-w-0 px-1 text-center text-[17px]"
+        aria-label={placeholder}
+      />
+      {corner !== null && <span className="ea-mech-micro ea-gym-corner pointer-events-none absolute bottom-0 right-1.5" aria-hidden="true">{corner}</span>}
+    </span>
   );
 
   return (
-    <div className={`py-1.5 ${done ? 'opacity-80' : ''}`}>
+    <div className="py-1.5">
     {/* items-start + h-11 anchors: if inputs ever wrap (duration/distance
         modes on narrow phones), extra lines stack cleanly under the first
         line instead of floating vertically centered beside the action
@@ -274,7 +279,7 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
         always fits one line even at 360px, where page+card padding leaves
         only ~300px for the whole row. */}
     <div className="flex items-start gap-1.5">
-      <span className="w-5 h-11 flex items-center justify-center text-sm font-semibold text-faint shrink-0">
+      <span className="ea-mech-readout w-6 h-11 flex items-center justify-center text-sm shrink-0" style={{ color: 'var(--mech-label)' }}>
         {roundLabel ? `R${set.setNumber}` : set.setNumber}
       </span>
 
@@ -283,25 +288,27 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
           numberInput(set.reps, v => patch({ reps: v }), 'reps', 1000, 'flex-1 min-w-[2.75rem] max-w-[4.5rem]')}
 
         {inputMode === 'reps_weight' && (
-          <>
-            {numberInput(set.weight, v => patch({ weight: v, weightUnit: set.weightUnit ?? 'lbs' }), 'wt', 5000, 'flex-1 min-w-[3rem] max-w-[5rem]')}
+          /* The weight's well: the number, and its unit as the corner label — a key the full height of the well (lbs ↔ kg). */
+          <span className="ea-gym-well flex h-11 flex-1 min-w-[4.5rem] max-w-[6.5rem] items-stretch rounded-[10px]">
+            {numberInput(set.weight, v => patch({ weight: v, weightUnit: set.weightUnit ?? 'lbs' }), 'wt', 5000, '', null)}
             <button
               type="button"
               onClick={() => patch({ weightUnit: set.weightUnit === 'kg' ? 'lbs' : 'kg' })}
-              className="px-1 min-h-[44px] min-w-[36px] text-xs font-semibold text-tertiary bg-surface-sunken hover:bg-gray-200 dark:hover:bg-stone-800 rounded-lg transition-colors"
+              className="ea-mech-micro ea-gym-corner flex min-w-[30px] shrink-0 items-end justify-end rounded-r-[10px] pr-1.5"
               aria-label="Toggle weight unit"
             >
               {set.weightUnit ?? 'lbs'}
             </button>
-          </>
+          </span>
         )}
 
         {(inputMode === 'duration' || inputMode === 'distance_duration') && (
-          <div className="flex items-center gap-1">
-            {numberInput(durationMin, v => setDuration(v, durationSec), 'min', 1440, 'w-14')}
-            <span className="text-decor text-sm">:</span>
-            {numberInput(durationSec, v => setDuration(durationMin, v === null ? null : Math.min(v, 59)), 'sec', 59, 'w-14')}
-          </div>
+          <span className="ea-gym-well relative flex h-11 w-[7.5rem] items-center rounded-[10px] px-1">
+            {numberInput(durationMin, v => setDuration(v, durationSec), 'min', 1440, '', null)}
+            <span className="ea-mech-readout text-[17px]" aria-hidden="true">:</span>
+            {numberInput(durationSec, v => setDuration(durationMin, v === null ? null : Math.min(v, 59)), 'sec', 59, '', null)}
+            <span className="ea-mech-micro ea-gym-corner pointer-events-none absolute bottom-0 right-1.5" aria-hidden="true">min:sec</span>
+          </span>
         )}
 
         {inputMode === 'distance_duration' && (
@@ -310,7 +317,7 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
             <select
               value={set.distanceUnit ?? 'mi'}
               onChange={e => patch({ distanceUnit: e.target.value as EntrySet['distanceUnit'] })}
-              className="px-1 py-2 min-h-[44px] border border-border-strong rounded-lg text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-violet-500"
+              className="ea-gym-key px-1 py-2 min-h-[44px] rounded-[10px] text-base"
               aria-label="Distance unit"
             >
               <option value="mi">mi</option>
@@ -336,11 +343,8 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
                 warmEditorChunk();
               }}
               disabled={uploading || set.media.length >= MAX_MEDIA_PER_SET}
-              className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center transition-colors ${
-                set.media.length > 0
-                  ? 'bg-violet-100 dark:bg-violet-950/60 text-brand-fg'
-                  : 'bg-surface-sunken text-faint hover:bg-gray-200 dark:hover:bg-stone-800'
-              } disabled:opacity-50`}
+              className={`ea-gym-key w-11 h-11 shrink-0 rounded-full flex items-center justify-center ${set.media.length > 0 ? 'ea-mech-icon' : ''}`}
+              data-set-has-media={set.media.length > 0 ? '' : undefined}
               aria-label="Attach photo or video to this set"
               aria-expanded={mediaMenuOpen}
             >
@@ -400,9 +404,8 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
       <button
         type="button"
         onClick={() => patch({ completedAt: done ? null : new Date().toISOString() })}
-        className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center transition-colors ${
-          done ? 'bg-emerald-500 text-white' : 'bg-surface-sunken text-faint hover:bg-gray-200 dark:hover:bg-stone-800'
-        }`}
+        className="ea-gym-key ea-gym-tick w-11 h-11 shrink-0 rounded-full flex items-center justify-center"
+        data-set-done={done ? '' : undefined}
         aria-label={done ? 'Mark set incomplete' : 'Mark set complete'}
       >
         <Check className="w-5 h-5" />
@@ -411,12 +414,17 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
       <button
         type="button"
         onClick={onDelete}
-        className="w-6 h-11 shrink-0 flex items-center justify-center text-gray-300 dark:text-stone-600 hover:text-red-500 transition-colors"
+        className="w-6 h-11 shrink-0 flex items-center justify-center"
+        style={{ color: 'var(--mech-chevron)' }}
         aria-label="Delete set"
       >
-        <X className="w-4 h-4" />
+        <X className="w-3.5 h-3.5" />
       </button>
     </div>
+    {/* The rest this set took (the redesign, Dec 8 2026): shown on the live screen only — never on a post. */}
+    {done && typeof set.restSeconds === 'number' && set.restSeconds > 0 && (
+      <p className="ea-mech-micro mr-8 mt-0.5 text-right" data-set-rest={set.restSeconds}>Rest {formatElapsed(set.restSeconds)}</p>
+    )}
 
     {/* Media thumbnails for this set */}
     {set.media.length > 0 && (
@@ -551,8 +559,10 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
     onChange({ ...exercise, sets: [...exercise.sets, clone] });
   };
 
+  const doneCount = exercise.sets.filter(s => s.completedAt).length;
+
   return (
-    <div className="bg-surface rounded-xl border border-border p-3 sm:p-4">
+    <div className="ea-gym-panel rounded-2xl p-3 sm:p-4">
       <div className="flex items-center gap-2 mb-2" data-exercise-card={exercise.clientId}>
         {renaming !== null ? (
           <input
@@ -568,25 +578,32 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
             }}
             aria-label="Exercise name"
             data-exercise-rename-input=""
-            className="flex-1 min-w-0 px-2 py-1 border border-border-strong rounded-lg text-base font-bold text-primary focus:outline-none focus:ring-2 focus:ring-violet-500"
+            className="ea-gym-well flex-1 min-w-0 h-11 px-3 rounded-[10px] text-[17px] font-semibold"
           />
         ) : (
-          <ExerciseName as="h3" name={exercise.name} className="text-base font-bold text-primary flex-1" />
+          <ExerciseName as="h3" name={exercise.name} className="text-[17px] font-semibold flex-1" />
+        )}
+        {/* Ticked sets of all sets (the redesign): beside the name, never inside it. */}
+        {exercise.sets.length > 0 && (
+          <span className="ea-mech-readout shrink-0 text-xs font-medium" style={{ color: 'var(--mech-label)' }} aria-label={`${doneCount} of ${exercise.sets.length} sets done`} data-exercise-done-count={`${doneCount}/${exercise.sets.length}`}>
+            {doneCount} / {exercise.sets.length}
+          </span>
         )}
         <button
           type="button"
           onClick={() => onChange({ ...exercise, notes: showNotes ? null : '' })}
-          className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-            showNotes ? 'bg-violet-100 dark:bg-violet-950/60 text-brand-fg' : 'text-gray-300 dark:text-stone-600 hover:text-muted'
-          }`}
+          className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center ${showNotes ? 'ea-gym-key ea-mech-icon' : ''}`}
+          style={showNotes ? undefined : { color: 'var(--mech-chevron)' }}
           aria-label="Toggle exercise notes"
+          aria-pressed={showNotes}
+          data-tone="plain"
         >
           <StickyNote className="w-4 h-4" />
         </button>
         <ActionMenu
           ariaLabel={`Options for ${exercise.name}`}
           triggerTestAttr="exercise-menu"
-          triggerClassName="text-gray-300 dark:text-stone-600"
+          triggerClassName="ea-gym-key shrink-0"
           items={[
             { key: 'rename', label: 'Rename', icon: faPen, onSelect: () => setRenaming(exercise.name), testId: 'exercise-menu-rename' },
             ...(grouped ? [{ key: 'ungroup-one', label: 'Remove from group', icon: faObjectUngroup, onSelect: grouped.onRemoveFromGroup, testId: 'exercise-menu-remove-from-group' }] : []),
@@ -601,11 +618,11 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
           value={exercise.notes ?? ''}
           onChange={e => onChange({ ...exercise, notes: e.target.value.slice(0, 500) })}
           placeholder="Notes (tempo, cues, how it felt…)"
-          className="w-full mb-2 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-violet-500"
+          className="ea-gym-well w-full mb-2 h-11 px-3 rounded-[10px] text-base"
         />
       )}
 
-      <div className="divide-y divide-gray-50 dark:divide-stone-800">
+      <div>
         {exercise.sets.map((set, index) => (grouped?.onlyRound === undefined || grouped.onlyRound === index) && (
           <SetRow
             key={index}
@@ -626,10 +643,12 @@ export default function ExerciseCard({ exercise, onChange, onDelete, uploads, gr
           type="button"
           onClick={addSet}
           disabled={exercise.sets.length >= MAX_SETS_PER_EXERCISE}
-          className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2.5 bg-surface-muted hover:bg-surface-sunken text-secondary rounded-lg text-sm font-semibold transition-colors disabled:opacity-50"
+          className="ea-gym-outline mt-2 w-full flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-sm font-semibold disabled:opacity-50"
+          aria-label="Add set"
+          data-exercise-add-set=""
         >
-          {exercise.sets.length > 0 ? <Copy className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-          {exercise.sets.length > 0 ? 'Add set (copies last)' : 'Add first set'}
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          Set
         </button>
       )}
     </div>
