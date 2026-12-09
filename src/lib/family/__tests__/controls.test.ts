@@ -192,3 +192,15 @@ describe('Controls: Ask and words', () => {
     expect(auditValueLabel('visibility', 'public')).toBeNull();
   });
 });
+
+describe('a managed athlete edits a published post (334)', () => {
+  it('only the athlete\'s own change to what people read goes back for review', async () => {
+    const { editGoesBackForReview } = await import('../controls');
+    const base = { status: 'published', editorIsAthlete: true, athleteManaged: true, contentChanged: true };
+    expect(editGoesBackForReview(base)).toBe(true);
+    expect(editGoesBackForReview({ ...base, contentChanged: false })).toBe(false);
+    expect(editGoesBackForReview({ ...base, editorIsAthlete: false })).toBe(false);
+    expect(editGoesBackForReview({ ...base, athleteManaged: false })).toBe(false);
+    for (const status of ['pending_approval', 'changes_requested', 'draft', 'rejected', null]) expect(editGoesBackForReview({ ...base, status })).toBe(false);
+  });
+});

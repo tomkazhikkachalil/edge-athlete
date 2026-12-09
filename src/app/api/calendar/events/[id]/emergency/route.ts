@@ -31,7 +31,7 @@ async function candidates(eventId: string, coachId: string): Promise<{ title: st
   const admin = getSupabaseAdmin();
   const { data: event } = await admin
     .from('events')
-    .select('id, title, starts_at, ends_at, status, org_id, division_id, team_id, created_at')
+    .select('id, title, starts_at, ends_at, status, org_id, division_id, team_id, created_at, starts_at_changed_at')
     .eq('id', eventId)
     .maybeSingle();
   if (!event || event.status !== 'active') return null;
@@ -41,8 +41,8 @@ async function candidates(eventId: string, coachId: string): Promise<{ title: st
   const { canScheduleForScope } = await import('@/lib/calendar/scope-authz-server');
   if (!(await canScheduleForScope(admin, scope, coachId))) return null;
   const title = (event.title as string) || 'an event';
-  // An event made in the last thirty minutes does not open the window.
-  if (!emergencyWindowOpen(event.starts_at as string | null, event.ends_at as string | null, Date.now(), (event.created_at as string | null) ?? null)) {
+  // An event made, or whose start was moved, in the last thirty minutes does not open the window.
+  if (!emergencyWindowOpen(event.starts_at as string | null, event.ends_at as string | null, Date.now(), (event.created_at as string | null) ?? null, (event.starts_at_changed_at as string | null) ?? null)) {
     return { title, open: false, rows: [] };
   }
 
