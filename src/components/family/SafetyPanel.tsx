@@ -299,7 +299,7 @@ export default function SafetyPanel({
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted">{LIVE_WATCH_LINE[data.liveWatch]}. Applies to rounds {firstName} starts, from the next one.</p>
+        <p className="mt-2 text-xs text-muted">{LIVE_WATCH_LINE[data.liveWatch]}. Applies to every sport, from {firstName}&rsquo;s next game.</p>
         <p className="mt-4 text-sm font-semibold text-primary">Live location</p>
         <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Live location" data-family-live-location={data.liveLocation}>
           {LIVE_LOCATION.map(key => (

@@ -279,6 +279,19 @@ Tom (Dec 8 2026): tell them, plainly.
 - **Live rounds.** The notice states the setting in words ("Who can watch your live rounds: your fans only").
 - Known edges, not built: the shield is not in the desktop chat dock (the full thread has it); the child's own round screen does not show the guardians' live limit (the notice and the stamp on the round carry it); a held comment's and a locked message's wording are the server's sentence shown as an error, not a designed state; the "Asked" pill's closing rules were not revisited.
 
+## The closing phase: live limits are per game, for every sport (Dec 8 2026, migration 333)
+
+Tom: "It can't be just golf. It's game specific." The two settings (who can watch live, the place) are one rule for every sport; no wording names a sport (`live.test.ts` pins that).
+
+- **A game the athlete starts** (any `group_posts` type since 333): the database stamps it as before (participants-only with a stamp, put back when it ends).
+- **A shared game** (an event, a game or round someone else runs): the game stays as it is for everyone. While it is live, the athlete is left out of it for a viewer the setting does not allow: their row in the field and groups (`fetchSportEventView`), their stat line (`readRoundStats`), their card on a shared scorecard (`group-posts/[id]/scorecard`), their name in Live Now (`golf/live-now`). The athlete, their managers, everyone playing in the same game and the people running it always see them. Once the game is over they are in the result like everyone.
+- **One reader**: `liveLimitsFor(admin, athleteIds, viewerId, players)` in `safety-server.ts`; the pure rule is `mayWatchLive`. An athlete with nothing set costs one read and is untouched. It holds in every build.
+- **Live video**: a managed athlete's own live video follows the same watch setting (`listLiveVideos`).
+- **The place after the game**: a card embedded in the feed or on a single post keeps a hidden place from someone who did not play (`scorecardForViewer`; "hidden" holds after the game, "after" only while live). The title becomes "Game" (or "[Sport] game" when the caller knows the sport).
+- **An allowed fan or manager** can now open the athlete's own live game from the round page and sees it in Live Now (before: 404 and absent).
+- `GET /api/profile/managed-state` carries `live: { watch, location }` when a limit is set.
+- Not touched, on purpose: the event cards in Live Now (counts only, no names), a league game's link list (the card behind it applies the rule).
+- Left open: the line on the athlete's own live screen that says what applies (the data is served, the line is not drawn yet); a finished game's stat totals on a public profile.
 ## The closing phase (Dec 8 2026, migration 333)
 
 Tom's choices: quiet hours cover group chats; at "Heads up" a guardian is told when a new adult first messages the athlete; the athlete picks which chats carry on at the handover; live limits are per game for every sport.

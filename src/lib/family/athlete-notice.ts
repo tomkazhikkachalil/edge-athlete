@@ -38,7 +38,7 @@ const ROW_WORD: Record<string, string> = {
 };
 
 const LIVE_WATCH_WORD: Record<string, string> = { nobody: 'nobody', managers: 'your guardians only', fans: 'your fans only', everyone: 'everyone who can see your profile' };
-const LIVE_LOCATION_WORD: Record<string, string> = { hidden: 'never shown', after: 'shown after the round', live: 'shown while you play' };
+const LIVE_LOCATION_WORD: Record<string, string> = { hidden: 'never shown', after: 'shown after the game', live: 'shown while you play' };
 
 function clock(hhmm: unknown): string | null {
   if (typeof hhmm !== 'string' || !/^\d{2}:\d{2}/.test(hhmm)) return null;
@@ -57,7 +57,7 @@ export function athleteNotice(kind: string, actor: string, detail: Record<string
     case 'locked':
       return {
         title: `${actor} locked your account`,
-        message: 'You can still look around. Posting, comments, messages and live rounds are paused until it is unlocked. Nothing was deleted.',
+        message: 'You can still look around. Posting, comments, messages and live games are paused until it is unlocked. Nothing was deleted.',
         actionUrl: SETTINGS,
       };
     case 'unlocked':
@@ -103,9 +103,9 @@ export function athleteNotice(kind: string, actor: string, detail: Record<string
       // The setting itself, in words: the athlete should not have to guess.
       const watch = typeof detail.watch === 'string' ? LIVE_WATCH_WORD[detail.watch] : undefined;
       const location = typeof detail.location === 'string' ? LIVE_LOCATION_WORD[detail.location] : undefined;
-      if (watch) return { title: `Who can watch your live rounds: ${watch}`, message: `Set by ${actor}. It applies to rounds you start from now on.`, actionUrl: SETTINGS };
-      if (location) return { title: `The course on your live rounds: ${location}`, message: `Set by ${actor}. It applies to rounds you start from now on.`, actionUrl: SETTINGS };
-      return { title: `${actor} changed your live round settings`, message: null, actionUrl: SETTINGS };
+      if (watch) return { title: `Who can watch your live games: ${watch}`, message: `Set by ${actor}. It applies to every sport, from your next game.`, actionUrl: SETTINGS };
+      if (location) return { title: `The place of your live games: ${location}`, message: `Set by ${actor}. It applies to every sport, from your next game.`, actionUrl: SETTINGS };
+      return { title: `${actor} changed your live game settings`, message: null, actionUrl: SETTINGS };
     }
     case 'emergency_changed':
       return detail.setting === 'during_events'
@@ -147,7 +147,7 @@ export function managedBanner(state: ManagedState | null | undefined): { tone: '
     return {
       tone: 'locked',
       title: state.locked.byFirstName ? `Locked by ${state.locked.byFirstName}` : 'Your account is locked',
-      line: 'You can still look around. Posting, comments, messages and live rounds are paused until a guardian unlocks it.',
+      line: 'You can still look around. Posting, comments, messages and live games are paused until a guardian unlocks it.',
     };
   }
   if (state.quiet) {

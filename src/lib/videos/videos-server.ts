@@ -261,6 +261,11 @@ export async function listLiveVideos(admin: Admin, viewerId: string | null): Pro
   }
   const out: VideoView[] = [];
   const orgReach = new Map<string, boolean>();
+  // Family console, live limits (every sport, the one reader): a managed
+  // athlete's own live video follows who their guardians let watch live.
+  const ownerIds = ((data ?? []) as unknown as ReadRow[]).filter(r => !r.org_id && r.profile_id).map(r => r.profile_id as string);
+  const { liveLimitsFor } = await import('@/lib/family/safety-server');
+  const limits = await liveLimitsFor(admin, ownerIds, viewerId, []);
   for (const row of (data ?? []) as unknown as ReadRow[]) {
     if (out.length >= 10) break;
     if (row.org_id) {
@@ -276,6 +281,7 @@ export async function listLiveVideos(admin: Admin, viewerId: string | null): Pro
       continue;
     }
     if (!row.profile_id) continue;
+    if (limits.get(row.profile_id)?.mayWatch === false) continue;
     const visible = row.profile_id === viewerId
       ? true
       : viewerId ? (await canViewProfile(row.profile_id, viewerId)).canView : await anonymousProfileCanView(admin, row.profile_id);
