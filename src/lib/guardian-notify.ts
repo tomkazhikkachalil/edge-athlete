@@ -34,6 +34,8 @@ export type GuardianNotificationType =
   | 'safety_alert'
   // 332: a plain notice to the MANAGED ATHLETE about a guardian's action.
   | 'family_notice'
+  // 333: at Heads up, a new adult messaged the athlete for the first time.
+  | 'chat_heads_up'
   | 'calendar_alert'
   // Wave 9 (mig 139): carpool coordination on calendar events.
   | 'carpool_offer'

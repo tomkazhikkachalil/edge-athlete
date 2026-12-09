@@ -74,6 +74,7 @@ describe('tab buckets (behavior frozen from the pre-registry literal arrays)', (
       'athlete_added',
       'authority_notice',
       'calendar_alert',
+      'chat_heads_up',
       'club_update',
       'cochat_request',
       'cochat_result',

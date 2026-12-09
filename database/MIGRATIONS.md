@@ -1140,3 +1140,7 @@ Found by a probe on staging (devlog, Dec 8 2026): with one direct table call and
 
 `notifications_type_check` gains one value, `family_notice`: the 326 list re-declared whole, so it only allows more. Sent by `recordFamilyActivity` to the managed athlete when a guardian locks, unlocks, sets quiet hours, changes Controls, joins or declines a chat, takes them to an event, makes or turns off a share card, changes live or emergency settings, or a manager is added or removed. Words: `src/lib/family/athlete-notice.ts`. Expected result on both databases: `332 APPLIED | true | 85 | 332`. Staging: applied Dec 8. Production: not yet (run after 331).
 
+## The Family console's closing phase (migration 333, Dec 8 2026)
+
+Five parts, one file. `message_holds` (quiet hours for group chats: one row per message per managed member it waits for; service role only; the messages read policy, `get_unread_message_count` and `get_conversation_list` also skip a message the viewer has a hold on, through `private.message_waits_for`). `profile_transfers.keep_chats` (the chats an athlete keeps at the handover). `notifications_type_check` gains `chat_heads_up`. `athlete_family_settings.public_listing` (`masked` / `hidden`, read by `publicListingFor`). `family_live_stamp` stamps any game, not only a golf round. Expected result on both databases: `333 APPLIED | true | false | 2 | true | false | 333`. Staging: applied Dec 8. Production: not yet.
+
