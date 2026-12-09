@@ -1829,6 +1829,20 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-rest[data-workout-rest-phase="warning"] > [data-rest-fill] { background-color: var(--mech-warn); }
 .ea-gym-rest[data-workout-rest-phase="reached"], .ea-gym-rest[data-workout-rest-phase="overdue"] { background-color: var(--mech-bad); color: var(--gym-on-gold); box-shadow: inset 0 0 0 2px var(--mech-bad); }
 .ea-gym-rest[data-workout-rest-phase="reached"] > [data-rest-fill], .ea-gym-rest[data-workout-rest-phase="overdue"] > [data-rest-fill] { background-color: var(--mech-bad); }
+/* The effort bars (the finish summary): a bar is the track colour until lit; lit, its band's colour. The number under
+   the chosen bar is bright; the value and its name are written beside the heading, so it is never the colour alone. */
+.ea-gym-effort { color: var(--mech-label); }
+.ea-gym-effort > span:first-child { background-color: var(--gym-track); transition: background-color 160ms var(--ea-ease); }
+.ea-gym-effort[data-lit="good"] > span:first-child { background-color: var(--mech-good); }
+.ea-gym-effort[data-lit="warn"] > span:first-child { background-color: var(--mech-warn); }
+.ea-gym-effort[data-lit="bad"] > span:first-child { background-color: var(--mech-bad); }
+.ea-gym-effort[aria-checked="true"] > span:last-child { color: var(--mech-text); }
+.ea-gym-effort:disabled { opacity: 0.45; }
+/* A small count on a thumbnail (a clip's place in the post). */
+.ea-gym-count { background-color: var(--gym-primary); color: #ffffff; }
+/* A line of a post's Sets list: a row that opens, a hairline between rows. */
+.ea-gym-line { box-shadow: inset 0 -1px 0 var(--gym-ring); transition: background-color 160ms var(--ea-ease); }
+.ea-gym-line:last-child { box-shadow: none; }
 /* A segment of the count up / down control: plain in its well, the accent when pressed. */
 .ea-gym-seg { color: var(--mech-label); transition: background-color 160ms var(--ea-ease), color 160ms var(--ea-ease); }
 .ea-gym-seg[aria-pressed="true"] { background-color: var(--gym-primary); color: #ffffff; }

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { openPostSets, savedAfter, slideConfirm } from './helpers/workouts';
 
 // Workout fixes (Oct 13 2026): a circuit's rounds are a horizontal stack —
 // "Round 1 of 4" and dots, one round per slide; completing the round in view
@@ -140,7 +140,7 @@ test('rounds as a swipe: one round per slide, auto-advance, Copy previous round,
     // Finish → post: the post's Details show the group as a compact swipe card with its volume.
     await page.getByRole('button', { name: 'Finish' }).click();
     await page.getByRole('button', { name: 'Continue' }).click({ timeout: 20_000 });
-    await page.locator('[data-share-done="post"]').click();
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id, { timeout: 20_000 }).toBeTruthy();
     postId = (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id as string;
     // Posting takes the athlete to their profile; let that land first, or
@@ -149,7 +149,10 @@ test('rounds as a swipe: one round per slide, auto-advance, Copy previous round,
     await page.goto('/feed');
     const card = page.locator('[data-testid="post-card"]').filter({ hasText: title }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
-    await card.getByRole('button', { name: 'Details' }).click();
+    // The redesign (Dec 8 2026): "Sets" lists one line per exercise or group; a line opens its card.
+    await expect(card.locator('[data-post-sets-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await openPostSets(card);
+    await expect(card.locator('[data-post-set-line]')).toHaveCount(2);
     const groupCard = card.locator('[data-post-group-card="circuit"]');
     await expect(groupCard).toBeVisible({ timeout: 20_000 });
     await expect(groupCard).toHaveAttribute('data-post-group-expanded', 'false');

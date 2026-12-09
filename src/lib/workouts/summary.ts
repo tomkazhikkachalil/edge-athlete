@@ -174,6 +174,12 @@ export function formatVolume(lbs: number): string {
   return `${Math.round(lbs).toLocaleString('en-US')} lbs`;
 }
 
+/** "12,450 lbs" → the number and its unit apart, for a narrow readout whose label carries the unit; anything else is returned whole. */
+export function splitUnit(text: string): { value: string; unit: string | null } {
+  const m = /^([\d.,]+)\s+([a-z]+)$/i.exec(text.trim());
+  return m ? { value: m[1], unit: m[2] } : { value: text, unit: null };
+}
+
 /** "5 reps × 185 lbs", "3:00", "3 mi × 24:00" — one set's data as a line. */
 export function formatSetLine(set: EntrySet): string {
   const parts: string[] = [];
@@ -182,6 +188,38 @@ export function formatSetLine(set: EntrySet): string {
   if (set.durationSeconds !== null && set.durationSeconds > 0) parts.push(formatElapsed(set.durationSeconds));
   if (set.distance !== null && set.distance > 0) parts.push(`${set.distance} ${set.distanceUnit ?? 'mi'}`);
   return parts.join(' × ') || '—';
+}
+
+/**
+ * One exercise as ONE line of a post's "Sets" list (the gym redesign, Dec 8
+ * 2026, A6): "3 × 5 · 105" when every set is the same; otherwise the count
+ * and the heaviest (or longest) set. Only sets that carry data count. The
+ * weight's unit is written only for kg (lbs is the unmarked default).
+ */
+export function exerciseSummaryLine(sets: EntrySet[]): string {
+  const done = sets.filter(setHasData);
+  if (done.length === 0) return '—';
+  const n = done.length;
+  const weightOf = (s: EntrySet) => `${s.weight}${s.weightUnit === 'kg' ? ' kg' : ''}`;
+  const lifted = done.filter(s => (s.reps ?? 0) > 0);
+  if (lifted.length === n) {
+    const first = done[0];
+    const same = done.every(s => s.reps === first.reps && (s.weight ?? 0) === (first.weight ?? 0) && s.weightUnit === first.weightUnit);
+    if (same) return (first.weight ?? 0) > 0 ? `${n} × ${first.reps} · ${weightOf(first)}` : `${n} × ${first.reps}`;
+    const weighted = done.filter(s => (s.weight ?? 0) > 0);
+    if (weighted.length > 0) {
+      const top = weighted.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a));
+      return `${n} sets · top ${top.reps} × ${weightOf(top)}`;
+    }
+    return `${n} sets`;
+  }
+  const held = done.filter(s => (s.durationSeconds ?? 0) > 0);
+  if (held.length === n) {
+    const first = done[0];
+    if (done.every(s => s.durationSeconds === first.durationSeconds)) return `${n} × ${formatElapsed(first.durationSeconds ?? 0)}`;
+    return `${n} sets · longest ${formatElapsed(Math.max(...done.map(s => s.durationSeconds ?? 0)))}`;
+  }
+  return n === 1 ? '1 set' : `${n} sets`;
 }
 
 export interface CollectedMedia extends SetMedia {

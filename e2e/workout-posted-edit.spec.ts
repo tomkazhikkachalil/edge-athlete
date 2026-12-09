@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { savedAfter, slideConfirm } from './helpers/workouts';
 
 // Training fixes PR 5 (Oct 21 2026): a posted workout's menu offers "Edit
 // workout" (the editor, in review), and the post's summary follows the
@@ -28,7 +28,7 @@ test('a posted workout: Edit workout from the post menu opens the editor; an edi
     expect(fin.ok(), await readErrorBody(fin)).toBe(true);
     // Post it through the preview step.
     await page.goto(`/app/workout/${workoutId}?share=1`);
-    await page.locator('[data-share-done="post"]').click({ timeout: 20_000 });
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id ?? null, { timeout: 20_000 }).toBeTruthy();
     postId = (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id as string;
     await page.waitForURL('**/athlete', { timeout: 20_000 });
@@ -63,7 +63,9 @@ test('a posted workout: Edit workout from the post menu opens the editor; an edi
     await page.goto('/feed');
     const after = page.locator('[data-testid="post-card"]').filter({ hasText: `${title} renamed` }).first();
     await expect(after).toBeVisible({ timeout: 30_000 });
-    await expect(after).toContainText('1 · 3');
+    // The redesign (Dec 8 2026): one well — Volume, then the sets with the exercise count in the label.
+    await expect(after.locator('[data-post-workout-tiles]')).toContainText('2,600Volume · lbs');
+    await expect(after.locator('[data-post-workout-tiles]')).toContainText('3Sets · 1 exercise');
   } finally {
     if (postId) await api.delete(`/api/posts?postId=${postId}`).catch(() => undefined);
     if (workoutId) await api.delete(`/api/workouts/${workoutId}`).catch(() => undefined);

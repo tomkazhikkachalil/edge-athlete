@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test';
 import { apiAs, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { savedAfter, slideConfirm } from './helpers/workouts';
 
 // Workout screen PR 5 (Oct 12 2026): the finish summary shows total / active /
 // rest time, volume per exercise, the groups' rounds and the average rest, and
@@ -42,7 +42,7 @@ test('the summary and the post carry rests, active time, volume per exercise and
 
     // Share: the post carries the rests, the active time and the group.
     await page.getByRole('button', { name: 'Continue' }).click();
-    await page.locator('[data-share-done="post"]').click();
+    await slideConfirm(page.locator('[data-share-done="post"]'));
     await expect.poll(async () => (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id, { timeout: 20_000 }).toBeTruthy();
     postId = (await (await api.get(`/api/workouts/${workoutId}`)).json()).session.post_id as string;
     const post = await api.get(`/api/posts?postId=${postId}`);
