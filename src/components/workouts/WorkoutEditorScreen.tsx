@@ -42,7 +42,7 @@ import { isTimed, workoutElapsedS } from '@/lib/workouts/timing';
 import { readGroupView, readTimerHidden, writeGroupView, writeTimerHidden } from '@/lib/workouts/timer-prefs';
 import ActionMenu from '@/components/ActionMenu';
 import { isPendingMedia, stripPendingMedia } from '@/lib/workouts/set-media-pending';
-import { entriesToRoutineExercises } from '@/lib/workouts/routines';
+import { entriesToRoutineExercises, type RoutineWeightsMode } from '@/lib/workouts/routines';
 import {
   MANUAL_DRAFT_ID,
   clearDraft,
@@ -216,9 +216,13 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   // Save-as-routine (summary phase). Name is null until the user types, so
   // the input tracks the final title without an effect.
   const [routineName, setRoutineName] = useState<string | null>(null);
-  const [routineSaving, setRoutineSaving] = useState(false);
-  const [routineSaved, setRoutineSaved] = useState(false);
+  const [routineSaving, setRoutineSaving] = useState<'new' | 'update' | null>(null);
+  const [routineSaved, setRoutineSaved] = useState<'new' | 'update' | null>(null);
   const [routineError, setRoutineError] = useState('');
+  // B1 (335): what the routine keeps. "With weights" is the default.
+  const [routineMode, setRoutineMode] = useState<RoutineWeightsMode>('weights');
+  // The routine this workout was started from (workout_sessions.routine_id); cleared if the update finds it deleted.
+  const [fromRoutineId, setFromRoutineId] = useState<string | null>(session?.routine_id ?? null);
 
   // ── Live timer ───────────────────────────────────────────────────────────
   // Derived from started_at, never counted — and it TICKS IN A LEAF
@@ -640,30 +644,40 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     }
   };
 
-  const saveRoutine = async () => {
+  // B1 (335): "Save as new" (POST) or "Update routine" (PATCH the routine this workout was started from). Both send
+  // the sets with the chosen mode; the server blanks the weights of an "Empty" routine whatever is sent.
+  const saveRoutine = async (kind: 'new' | 'update') => {
     if (routineSaving) return;
+    if (kind === 'update' && !fromRoutineId) return;
     const name = (routineName ?? title ?? '').trim() || 'Workout';
-    setRoutineSaving(true);
+    setRoutineSaving(kind);
     setRoutineError('');
     try {
-      const response = await fetch('/api/workout-routines', {
-        method: 'POST',
+      const planned = { exercises: entriesToRoutineExercises(exercises, routineMode), weightsMode: routineMode };
+      const response = await fetch(kind === 'update' ? `/api/workout-routines/${fromRoutineId}` : '/api/workout-routines', {
+        method: kind === 'update' ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ name, exercises: entriesToRoutineExercises(exercises) }),
+        // An update keeps the routine's own name; only a new routine takes the name in the well.
+        body: JSON.stringify(kind === 'update' ? planned : { name, ...planned }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (kind === 'update' && response.status === 404) {
+          setFromRoutineId(null);
+          setRoutineError('That routine was deleted. Save this workout as a new one.');
+          return;
+        }
         setRoutineError(data.error || 'Failed to save routine');
         return;
       }
       invalidate('/api/workout-routines');
-      setRoutineSaved(true);
+      setRoutineSaved(kind);
     } catch (err) {
       console.error('Failed to save routine:', err);
       setRoutineError('Failed to save routine');
     } finally {
-      setRoutineSaving(false);
+      setRoutineSaving(null);
     }
   };
 
@@ -943,10 +957,13 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
                   setRoutineName(next);
                   setRoutineError('');
                 },
+                mode: routineMode,
+                onModeChange: setRoutineMode,
                 saving: routineSaving,
                 saved: routineSaved,
                 error: routineError,
-                onSave: saveRoutine,
+                onSaveNew: () => void saveRoutine('new'),
+                onUpdate: fromRoutineId ? () => void saveRoutine('update') : null,
               }
             : null
         }

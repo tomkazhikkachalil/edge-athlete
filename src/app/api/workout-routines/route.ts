@@ -3,6 +3,7 @@ import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import {
   MAX_ROUTINES,
   ROUTINE_SELECT,
+  routineExerciseRow,
   serverToRoutine,
   validateRoutinePayload,
   type ServerRoutineRow,
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
 
     const { data: routine, error: routineError } = await supabase
       .from('workout_routines')
-      .insert({ profile_id: user.id, name: validated.name })
+      .insert({ profile_id: user.id, name: validated.name, weights_mode: validated.weightsMode })
       .select('id')
       .single();
 
@@ -85,19 +86,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { error: exercisesError } = await supabase.from('workout_routine_exercises').insert(
-      validated.exercises.map((exercise, index) => ({
-        routine_id: routine.id,
-        profile_id: user.id,
-        name: exercise.name,
-        exercise_key: exercise.exerciseKey,
-        category: exercise.category,
-        position: index,
-        notes: exercise.notes,
-        target_sets: exercise.targetSets,
-        group_id: exercise.groupId ?? null,
-        group_kind: exercise.groupKind ?? null,
-        group_rounds: exercise.groupRounds ?? null,
-      }))
+      validated.exercises.map((exercise, index) => routineExerciseRow(routine.id, user.id, exercise, index))
     );
 
     if (exercisesError) {

@@ -20,6 +20,7 @@ import {
   type WorkoutSummary, formatElapsed, splitUnit } from '@/lib/workouts/summary';
 import { capPRs, formatPr, PR_LABELS, rankPRs, type PrHit } from '@/lib/workouts/prs';
 import ExerciseName from './ExerciseName';
+import type { RoutineWeightsMode } from '@/lib/workouts/routines';
 
 // The gym workout redesign (Tom's spec, Dec 8 2026, Task A parts A5 and A6):
 // both steps wear the workout's own look (`.ea-mech.ea-gym`, globals.css). The
@@ -32,11 +33,22 @@ import ExerciseName from './ExerciseName';
 export interface RoutineSaveProps {
   name: string;
   onNameChange: (next: string) => void;
-  saving: boolean;
-  saved: boolean;
+  /** B1 (335): what the routine keeps — each set's weight, or reps only. */
+  mode: RoutineWeightsMode;
+  onModeChange: (next: RoutineWeightsMode) => void;
+  /** Which of the two writes is in flight, and which one landed. */
+  saving: 'new' | 'update' | null;
+  saved: 'new' | 'update' | null;
   error: string;
-  onSave: () => void;
+  onSaveNew: () => void;
+  /** Present only when the workout was started from a routine that still exists: "Update routine". */
+  onUpdate: (() => void) | null;
 }
+
+const ROUTINE_MODES: Array<{ value: RoutineWeightsMode; label: string }> = [
+  { value: 'weights', label: 'With weights' },
+  { value: 'empty', label: 'Empty' },
+];
 
 interface FinishSummaryProps {
   title: string;
@@ -205,32 +217,61 @@ export function FinishSummary({
 
         {/* Save as routine — optional, saves immediately, never blocks Continue */}
         {routineSave && (
-          <div className="ea-gym-panel rounded-[14px] p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <Bookmark className="h-4 w-4" style={{ color: 'var(--mech-accent-light)' }} aria-hidden="true" />
-              <h2 className="text-base font-bold">Save as routine</h2>
-            </div>
+          <div className="ea-gym-panel rounded-[14px] p-4" data-finish-routine={routineSave.saved ?? 'open'}>
+            <h2 className="ea-mech-micro mb-2">Save as routine</h2>
             {routineSave.saved ? (
               <p className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--mech-good-text)' }}>
                 <Check className="h-4 w-4" aria-hidden="true" />
-                Saved — pick it next time you start a workout.
+                {routineSave.saved === 'update' ? 'Routine updated.' : 'Saved — pick it next time you start a workout.'}
               </p>
             ) : (
               <>
-                <div className="flex gap-2">
-                  <div className="ea-gym-well flex h-12 min-w-0 flex-1 items-center rounded-[14px] px-3">
-                    <input
-                      type="text"
-                      value={routineSave.name}
-                      onChange={e => routineSave.onNameChange(e.target.value.slice(0, 120))}
-                      placeholder="Routine name"
-                      aria-label="Routine name"
-                      className="w-full min-w-0 bg-transparent text-base"
-                    />
-                  </div>
-                  <button type="button" onClick={routineSave.onSave} disabled={routineSave.saving} className="ea-gym-key h-12 shrink-0 rounded-[14px] px-5 text-sm font-bold">
-                    {routineSave.saving ? 'Saving…' : 'Save'}
+                {/* B1: the name in a well, behind the bookmark. */}
+                <div className="ea-gym-well flex h-12 min-w-0 items-center gap-2 rounded-[14px] px-3">
+                  <Bookmark className="h-4 w-4 shrink-0" style={{ color: 'var(--mech-accent-light)' }} aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={routineSave.name}
+                    onChange={e => routineSave.onNameChange(e.target.value.slice(0, 120))}
+                    placeholder="Routine name"
+                    aria-label="Routine name"
+                    className="w-full min-w-0 bg-transparent text-base"
+                  />
+                </div>
+                {/* B1: what the routine keeps. "With weights" is the default — the weight used to be dropped. */}
+                <div role="radiogroup" aria-label="What the routine keeps" className="mt-2 grid grid-cols-2 gap-2">
+                  {ROUTINE_MODES.map(option => {
+                    const on = routineSave.mode === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => routineSave.onModeChange(option.value)}
+                        className={`ea-gym-key flex h-16 flex-col items-start justify-center gap-1 rounded-[14px] px-3 text-left ${on ? 'ea-gym-selected' : ''}`}
+                        data-finish-routine-mode={option.value}
+                      >
+                        <span className="text-sm font-semibold">{option.label}</span>
+                        {/* A tiny sample set: reps, and the weight or a blank well. */}
+                        <span className="flex items-center gap-1" aria-hidden="true">
+                          <span className="ea-gym-well ea-mech-readout inline-flex h-5 w-8 items-center justify-center rounded-md text-[11px]">5</span>
+                          <span className="ea-gym-well ea-mech-readout inline-flex h-5 w-10 items-center justify-center rounded-md text-[11px]">{option.value === 'weights' ? '100' : ''}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={routineSave.onSaveNew} disabled={routineSave.saving !== null} className="ea-gym-key h-12 min-w-0 flex-1 rounded-[14px] px-3 text-sm font-bold" data-finish-routine-save="">
+                    {routineSave.saving === 'new' ? 'Saving…' : 'Save as new'}
                   </button>
+                  {/* Only when this workout was started from a routine: the same routine takes this workout's sets. */}
+                  {routineSave.onUpdate && (
+                    <button type="button" onClick={routineSave.onUpdate} disabled={routineSave.saving !== null} className="ea-gym-gold h-12 min-w-0 flex-1 rounded-[14px] px-3 text-sm font-bold" data-finish-routine-update="">
+                      {routineSave.saving === 'update' ? 'Updating…' : 'Update routine'}
+                    </button>
+                  )}
                 </div>
                 {routineSave.error && (
                   <p className="mt-2 text-xs" style={{ color: 'var(--mech-bad-text)' }}>{routineSave.error}</p>

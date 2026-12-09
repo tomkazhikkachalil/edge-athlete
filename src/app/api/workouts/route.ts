@@ -6,9 +6,8 @@ import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { validateEntriesPayload, type EntryExercise } from '@/lib/workouts/entries';
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
-import { routineToEntries, type ServerRoutineRow } from '@/lib/workouts/routines';
+import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
 import {
-  buildRoutineSnapshot,
   resolveEventRoutine,
   type RoutinePlan,
 } from '@/lib/calendar/event-routine';
@@ -27,15 +26,20 @@ import { resolveActivityAccess } from '@/lib/activities/read-server';
  *   (>6h idle) — no cron.
  *
  * POST /api/workouts
- *   { mode: 'live', title?, routineId? } → start a live session (409 if one
+ *   { mode: 'live', title?, routineId?, startWith? }
+ *                                        → start a live session (409 if one
  *                                          is already in progress). With
  *                                          routineId, the routine's exercises
  *                                          are MATERIALIZED into the session
- *                                          (copy-on-start: target_sets empty
- *                                          set rows each; the routine itself
- *                                          is never referenced again) before
- *                                          the response, so a refresh right
- *                                          after starting still sees them.
+ *                                          (copy-on-start: target_sets set
+ *                                          rows each, prefilled from the
+ *                                          routine's planned sets per
+ *                                          startWith 'saved' | 'empty'; the
+ *                                          session keeps routine_id, 335, and
+ *                                          shares no rows with the routine)
+ *                                          before the response, so a refresh
+ *                                          right after starting still sees
+ *                                          them.
  *   { mode: 'manual', title?, startedAt, durationSeconds, notes?, exercises }
  *                                        → back-log a completed workout
  *                                          atomically (compensating delete)
@@ -231,6 +235,11 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+      // 335: "Start with" — what the wells are prefilled with for THIS workout. It never changes the routine.
+      if (body.startWith !== undefined && !ROUTINE_FILLS.includes(body.startWith)) {
+        return NextResponse.json({ error: 'Invalid startWith' }, { status: 400 });
+      }
+      const fill: RoutineFill = body.startWith === 'empty' ? 'empty' : 'saved';
 
       // One live session at a time: 409 with the open one — however old it
       // is (Drafts round: nothing finishes at read time; the reopen prompt
@@ -253,6 +262,8 @@ export async function POST(request: NextRequest) {
       // authorize + load the plan BEFORE creating the session, so a bad id
       // never leaves an empty session behind
       let plan: RoutinePlan | null = null;
+      // 335: the routine this workout is started from (the owner's own routine only — never an event's), and what its wells start with.
+      let routineId: string | null = null;
       if (body.routineId !== undefined) {
         if (typeof body.routineId !== 'string' || body.routineId.length === 0) {
           return NextResponse.json({ error: 'Invalid routine' }, { status: 400 });
@@ -260,9 +271,9 @@ export async function POST(request: NextRequest) {
         const { data: routineRow, error: routineError } = await supabase
           .from('workout_routines')
           .select(
-            `id, name, created_at, updated_at, profile_id,
+            `id, name, weights_mode, created_at, updated_at, profile_id,
              exercises:workout_routine_exercises (
-               name, exercise_key, category, position, notes, target_sets, group_id, group_kind, group_rounds
+               name, exercise_key, category, position, notes, target_sets, group_id, group_kind, group_rounds, sets
              )`
           )
           .eq('id', body.routineId)
@@ -273,7 +284,11 @@ export async function POST(request: NextRequest) {
         if (routineRow.profile_id !== user.id) {
           return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
         }
-        plan = buildRoutineSnapshot(routineRow as unknown as ServerRoutineRow);
+        // The owner's routine WITH its planned sets. (An event's plan below goes through buildRoutineSnapshot, which
+        // carries no sets on purpose: a guest never starts on the organizer's weights.)
+        const own = serverToRoutine(routineRow as unknown as ServerRoutineRow);
+        plan = { name: own.name, exercises: own.exercises };
+        routineId = own.id;
       }
 
       // Scheduled workout: any non-declined guest (or the organizer) starts
@@ -327,6 +342,7 @@ export async function POST(request: NextRequest) {
           started_at: now,
           last_activity_at: now,
           ...(typeof body.timed === 'boolean' ? { timed: body.timed } : {}),
+          ...(routineId ? { routine_id: routineId } : {}),
         })
         .select()
         .single();
@@ -337,8 +353,8 @@ export async function POST(request: NextRequest) {
       }
 
       if (plan) {
-        // Copy-on-start: materialize the plan's exercises with empty sets
-        const seeded = routineToEntries(plan.exercises);
+        // Copy-on-start: materialize the plan's exercises — each set prefilled from the routine's planned set (335), never ticked
+        const seeded = routineToEntries(plan.exercises, undefined, fill);
         const result = await insertSessionEntries(supabase, session.id, user.id, seeded);
         if (!result.ok) {
           reportRouteError(`Routine start failed at ${result.step}:`, result.error);

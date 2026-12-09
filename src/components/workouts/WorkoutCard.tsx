@@ -79,7 +79,8 @@ export default function WorkoutCard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ name, exercises: entriesToRoutineExercises(entries) }),
+        // 335: a routine saved from a past workout keeps its weights (the finish step offers the choice; this door has one answer).
+        body: JSON.stringify({ name, weightsMode: 'weights', exercises: entriesToRoutineExercises(entries, 'weights') }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
