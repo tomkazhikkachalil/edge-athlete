@@ -90,12 +90,24 @@ export async function GET(request: NextRequest) {
     );
     const courseHidden = (sc: { group_post: { id: string }; participants?: Array<{ participant: { profile_id: string } }> }) =>
       !!stamps.get(sc.group_post.id)?.family_live_location && !(sc.participants || []).some(p => p.participant.profile_id === viewer.id);
+    // Live limits (the one reader, any sport's rule): who among the players
+    // has a limit, and what it says for this viewer. A managed athlete's own
+    // round their guardians opened to fans or managers is admitted for them;
+    // in a round someone else started, a limited player is left out for a
+    // viewer who is not playing.
+    const everyPlayer = [...new Set(groupRows.flatMap(r => ((r as { participants?: Array<{ profile_id?: string }> }).participants ?? []).map(p => p.profile_id).filter((v): v is string => !!v)))];
+    const limits = await (await import('@/lib/family/safety-server')).liveLimitsFor(getSupabaseAdmin(), everyPlayer, viewer.id, []);
+    const familyAdmits = (roundId: string) => {
+      const stamp = stamps.get(roundId);
+      return !!stamp?.creator_id && stamp.family_live_watch !== 'nobody' && limits.get(stamp.creator_id)?.mayWatch === true;
+    };
     const rounds = (groupRows || [])
       .map(row => transformGroupPostToScorecard(row))
       .filter(sc => sc !== null)
       .filter(sc => isRoundLive(sc.group_post))
       .filter(sc =>
         sc.group_post.visibility === 'public' ||
+        familyAdmits(sc.group_post.id) ||
         (sc.participants || []).some(
           (p: { participant: { profile_id: string } }) => p.participant.profile_id === viewer.id
         )
@@ -108,6 +120,8 @@ export async function GET(request: NextRequest) {
         date: sc.group_post.date,
         players: (sc.participants || [])
           .filter((p: { participant: { status: string } }) => isActiveParticipant(p.participant.status))
+          .filter((p: { participant: { profile_id: string } }) =>
+            limits.get(p.participant.profile_id)?.mayWatch !== false || (sc.participants || []).some((q: { participant: { profile_id: string } }) => q.participant.profile_id === viewer.id))
           .map((p: {
             participant: { profile_id: string; profile: { first_name: string | null; last_name: string | null; full_name: string | null; avatar_url: string | null } | null };
             scores: { total_score: number | null; to_par: number | null; holes_completed: number };

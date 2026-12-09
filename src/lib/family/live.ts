@@ -1,5 +1,6 @@
-// Family console, Phase 6b (docs/specs/family-console.md): who can watch a
-// managed athlete's own live round, and whether the course is shown. Pure
+// Family console, Phase 6b and the closing phase (docs/specs/family-console.md):
+// who can watch a managed athlete's live GAME, and whether the place is shown.
+// One rule for every sport (Tom, Dec 8 2026): nothing here names a sport. Pure
 // rules, no imports. The stored value NULL is today's behaviour ("everyone",
 // "live"), so an athlete nobody set anything for is untouched.
 
@@ -9,17 +10,17 @@ export type LiveLocation = 'live' | 'after' | 'hidden';
 export const LIVE_WATCH: readonly LiveWatch[] = ['nobody', 'managers', 'fans', 'everyone'];
 export const LIVE_LOCATION: readonly LiveLocation[] = ['hidden', 'after', 'live'];
 export const LIVE_WATCH_LABEL: Record<LiveWatch, string> = { nobody: 'Nobody', managers: 'Managers', fans: 'Fans only', everyone: 'Everyone' };
-export const LIVE_LOCATION_LABEL: Record<LiveLocation, string> = { hidden: 'Hidden', after: 'After the round', live: 'Live' };
+export const LIVE_LOCATION_LABEL: Record<LiveLocation, string> = { hidden: 'Hidden', after: 'After the game', live: 'Live' };
 export const LIVE_WATCH_LINE: Record<LiveWatch, string> = {
-  nobody: 'Only the players in the round see it while it is live',
+  nobody: 'Only the players in the game see them while it is live',
   managers: 'You and the other managers can watch',
   fans: 'Approved fans and managers can watch',
-  everyone: 'Anyone who can open the round can watch',
+  everyone: 'Anyone who can open the game can watch',
 };
 export const LIVE_LOCATION_LINE: Record<LiveLocation, string> = {
-  hidden: 'The course is never shown on the live round page',
-  after: 'The course shows once the round is finished',
-  live: 'The course shows while they play',
+  hidden: 'The place is never shown with their live game',
+  after: 'The place shows once the game is finished',
+  live: 'The place shows while they play',
 };
 
 export function isLiveWatch(v: unknown): v is LiveWatch {
@@ -60,7 +61,25 @@ export function hidesLocation(stampedLocation: string | null | undefined, live: 
   return stampedLocation === 'hidden' || (stampedLocation === 'after' && live);
 }
 
-export const HIDDEN_ROUND_TITLE = 'Golf round';
+/** The title shown in place of one that names the place. `sportName` is the
+ *  sport's own display name when the caller knows it. */
+export function hiddenGameTitle(sportName?: string | null): string {
+  return sportName && sportName.trim() ? `${sportName.trim()} game` : 'Game';
+}
+
+/**
+ * A SHARED game (one the athlete did not start, an event with many players):
+ * may this viewer see the athlete in it while it is live? The game itself
+ * stays as it is for everyone; only the athlete's own row is left out.
+ * `isPlayer`: the viewer is in the same game. The athlete and their managers
+ * always may.
+ */
+export function mayWatchLive(watch: LiveWatch, viewer: { isSelf: boolean; isManager: boolean; isFan: boolean; isPlayer: boolean }): boolean {
+  if (viewer.isSelf || viewer.isManager || viewer.isPlayer) return true;
+  if (watch === 'everyone') return true;
+  if (watch === 'fans') return viewer.isFan;
+  return false;
+}
 
 interface ScorecardLike {
   group_post: Record<string, unknown>;
@@ -68,10 +87,10 @@ interface ScorecardLike {
 }
 
 /** The same scorecard with every place the course shows through removed. */
-export function stripScorecardLocation<T extends ScorecardLike>(scorecard: T): T {
+export function stripScorecardLocation<T extends ScorecardLike>(scorecard: T, title: string = hiddenGameTitle()): T {
   return {
     ...scorecard,
-    group_post: { ...scorecard.group_post, title: HIDDEN_ROUND_TITLE, location: null },
+    group_post: { ...scorecard.group_post, title, location: null },
     golf_data: {
       ...scorecard.golf_data,
       course: null,
@@ -83,4 +102,21 @@ export function stripScorecardLocation<T extends ScorecardLike>(scorecard: T): T
       wind_speed: null,
     },
   };
+}
+
+interface StampedScorecard extends ScorecardLike {
+  participants?: Array<{ participant?: { profile_id?: string | null } | null }> | null;
+}
+
+/**
+ * A game's card as THIS viewer may see it wherever it is embedded (the feed,
+ * a single post): the place is kept back when the family's stamp says so and
+ * the viewer is not a player in it. `hidden` holds after the game too (the
+ * stamp stays on the row); `after` only while it is live.
+ */
+export function scorecardForViewer<T extends StampedScorecard>(scorecard: T, viewerId: string | null, live: boolean): T {
+  const stamp = scorecard.group_post.family_live_location as string | null | undefined;
+  if (!hidesLocation(stamp, live)) return scorecard;
+  const inGame = !!viewerId && (scorecard.group_post.creator_id === viewerId || (scorecard.participants ?? []).some(p => p?.participant?.profile_id === viewerId));
+  return inGame ? scorecard : stripScorecardLocation(scorecard);
 }

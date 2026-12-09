@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, it, expect } from 'vitest';
-import { familyWatchAllows, hidesLocation, liveLocationOf, liveWatchOf, stripScorecardLocation } from '../live';
+import { familyWatchAllows, hiddenGameTitle, hidesLocation, liveLocationOf, liveWatchOf, mayWatchLive, scorecardForViewer, stripScorecardLocation, LIVE_LOCATION_LABEL, LIVE_LOCATION_LINE, LIVE_WATCH_LINE } from '../live';
 
 describe('live event controls', () => {
   it('nothing saved is today: everyone, live', () => {
@@ -33,7 +33,7 @@ describe('live event controls', () => {
       golf_data: { course_name: 'Pine Hills', course_id: 'c', course: { lat: 1, lng: 2 }, course_composition: {}, weather_conditions: 'sunny', temperature: 20, wind_speed: 5, holes_played: 18 },
       participants: [1],
     });
-    expect(out.group_post).toEqual({ id: 'g', title: 'Golf round', location: null, status: 'active' });
+    expect(out.group_post).toEqual({ id: 'g', title: 'Game', location: null, status: 'active' });
     expect(out.golf_data).toEqual({ course_name: null, course_id: null, course: null, course_composition: null, weather_conditions: null, temperature: null, wind_speed: null, holes_played: 18 });
     expect(out.participants).toEqual([1]);
   });
@@ -57,5 +57,40 @@ describe('the stamp is the database\'s own (329)', () => {
     expect(sql).toContain("WHERE s.profile_id = NEW.creator_id AND p.supervision_state = 'supervised'");
     expect(sql).toContain("IF COALESCE(NEW.visibility, 'public') = 'public' THEN");
     expect(sql).toMatch(/family_live_stamp\(\)[\s\S]*?SECURITY DEFINER\s+SET search_path TO ''/);
+  });
+});
+
+describe('live limits are per game, for every sport', () => {
+  const stranger = { isSelf: false, isManager: false, isFan: false, isPlayer: false };
+  it('a shared game: who may see the athlete in it while it is live', () => {
+    expect(mayWatchLive('everyone', stranger)).toBe(true);
+    for (const w of ['fans', 'managers', 'nobody'] as const) expect(mayWatchLive(w, stranger)).toBe(false);
+    expect(mayWatchLive('fans', { ...stranger, isFan: true })).toBe(true);
+    expect(mayWatchLive('managers', { ...stranger, isFan: true })).toBe(false);
+    // The athlete, a manager and anyone playing in the same game always may.
+    for (const w of ['fans', 'managers', 'nobody'] as const) {
+      expect(mayWatchLive(w, { ...stranger, isSelf: true })).toBe(true);
+      expect(mayWatchLive(w, { ...stranger, isManager: true })).toBe(true);
+      expect(mayWatchLive(w, { ...stranger, isPlayer: true })).toBe(true);
+    }
+  });
+  it('no wording names a sport', () => {
+    const words = [...Object.values(LIVE_WATCH_LINE), ...Object.values(LIVE_LOCATION_LINE), ...Object.values(LIVE_LOCATION_LABEL), hiddenGameTitle(), hiddenGameTitle('  ')].join(' ').toLowerCase();
+    for (const golf of ['golf', 'round', 'course', 'hole', 'tee']) expect(words).not.toContain(golf);
+    expect(hiddenGameTitle('Basketball')).toBe('Basketball game');
+  });
+  it('an embedded card keeps the place from someone who did not play', () => {
+    const card = (stamp: string | null) => ({
+      group_post: { id: 'g', creator_id: 'kid', title: 'Golf at Pine Hills', location: 'Pine Hills', family_live_location: stamp },
+      golf_data: { course_name: 'Pine Hills' },
+      participants: [{ participant: { profile_id: 'kid' } }, { participant: { profile_id: 'pal' } }],
+    });
+    // hidden: after the game too. after: only while live. Nothing stamped: untouched.
+    expect(scorecardForViewer(card('hidden'), 'fan', false).golf_data.course_name).toBeNull();
+    expect(scorecardForViewer(card('hidden'), null, false).group_post.title).toBe('Game');
+    expect(scorecardForViewer(card('after'), 'fan', true).golf_data.course_name).toBeNull();
+    expect(scorecardForViewer(card('after'), 'fan', false).golf_data.course_name).toBe('Pine Hills');
+    expect(scorecardForViewer(card(null), 'fan', true).golf_data.course_name).toBe('Pine Hills');
+    for (const player of ['kid', 'pal']) expect(scorecardForViewer(card('hidden'), player, true).golf_data.course_name).toBe('Pine Hills');
   });
 });

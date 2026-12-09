@@ -1435,7 +1435,7 @@ test('Family console v2, schedule and live: who can watch a live round, the cour
     const fanView = await card(fanCtx.request, live);
     expect(fanView.status).toBe(200);
     expect(fanView.sc?.golf_data.course_name).toBeNull();
-    expect(fanView.sc?.group_post.title).toBe('Golf round');
+    expect(fanView.sc?.group_post.title).toBe('Game');
     expect((await card(strangerCtx.request, live)).status).toBe(404);
     // The round ends: it is public again, and the course shows.
     res = await child.patch(`/api/group-posts/${live}`, { data: { status: 'completed' } });
