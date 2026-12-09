@@ -94,7 +94,8 @@ test('a managed athlete signs in with a username and PIN, skips the adult wizard
     const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport, baseURL: E2E_BASE_URL });
     const page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
-    await page.goto('/');
+    // The launch gate lets the login form through at /?signin=1 only; harmless when the gate is off.
+    await page.goto('/?signin=1');
     const form = page.locator('form').filter({ has: page.locator('input[name="password"]') }).first();
     await expect(form.getByText('Password or PIN', { exact: true })).toBeVisible();
     await expect(form.locator('[data-login-username-help]')).toContainText('Your guardian set your password or PIN');
