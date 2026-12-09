@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EXERCISE_CATALOG } from '../workout-config';
 import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
-import { MUSCLE_GROUPS } from '../workouts/set-fields';
-import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf } from '../workouts/muscles';
+import { LEGACY_MUSCLES, MUSCLE_GROUPS, MUSCLE_REGIONS, cleanMuscles } from '../workouts/set-fields';
+import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf, platesOf } from '../workouts/muscles';
 import { buildWorkoutStatsData, computeSummary } from '../workouts/summary';
 
 // The gym redesign, Task E (Dec 9 2026): muscle tags, hard sets per muscle, the map.
@@ -28,7 +28,26 @@ describe('the tags (E1)', () => {
     }
     // No tag for an exercise that is not in the catalog.
     expect(Object.keys(MUSCLE_TAGS).every(k => EXERCISE_CATALOG.some(e => e.key === k))).toBe(true);
-    expect(Object.keys(MUSCLE_LABELS)).toEqual([...MUSCLE_GROUPS]);
+    // A name for each of the 20 muscles, then for the four retired group names (still on older posts).
+    expect(Object.keys(MUSCLE_LABELS)).toEqual([...MUSCLE_GROUPS, ...Object.keys(LEGACY_MUSCLES)]);
+    // Every muscle sits under exactly one of the picker's regions.
+    expect(MUSCLE_REGIONS.flatMap(r => r.muscles)).toEqual([...MUSCLE_GROUPS]);
+  });
+
+  it('individual muscles (Dec 9 2026): a retired group name is still read — a stored choice becomes the muscles it was split into, and the database allows both', () => {
+    expect(cleanMuscles(['chest', 'upper_chest', 'shoulders', 'core', 'traps', 'quads'])).toEqual(['upper_chest', 'lower_chest', 'front_delts', 'side_delts', 'abs', 'upper_traps', 'mid_back', 'quads']);
+    expect(cleanMuscles(['neck'])).toBeNull();
+    for (const [old, now] of Object.entries(LEGACY_MUSCLES)) {
+      expect(MUSCLE_GROUPS, old).not.toContain(old);
+      for (const m of now) expect(MUSCLE_GROUPS, `${old} → ${m}`).toContain(m);
+    }
+    const migration = root('database/migrations/337_muscle_detail.sql');
+    for (const m of [...MUSCLE_GROUPS, ...Object.keys(LEGACY_MUSCLES)]) expect(migration, m).toContain(`''${m}''`);
+    // The split shows where exercises differ: incline is upper chest, dips are lower chest, a lateral raise is the side delt, a row reaches the rear delt.
+    expect(MUSCLE_TAGS.incline_bench_press).toEqual({ primary: ['upper_chest'], secondary: ['lower_chest', 'front_delts', 'triceps'] });
+    expect(MUSCLE_TAGS.dips.primary).toEqual(['triceps', 'lower_chest']);
+    expect(MUSCLE_TAGS.lateral_raise.primary).toEqual(['side_delts']);
+    expect(MUSCLE_TAGS.barbell_row.secondary).toContain('rear_delts');
   });
 
   it('a custom name copies the closest catalog exercise: the alias first, then shared words; a tie or nothing is no tags', () => {
@@ -41,12 +60,12 @@ describe('the tags (E1)', () => {
     expect(matchExercise('Hammer Curl')).toBeNull(); // bicep curl or leg curl: not guessed
     expect(matchExercise('Sled Push')).toBeNull();
     expect(matchMuscles('Sled Push')).toEqual({ primary: [], secondary: [] });
-    expect(matchMuscles('Bench').primary).toEqual(['chest']);
+    expect(matchMuscles('Bench').primary).toEqual(['upper_chest', 'lower_chest']);
   });
 
   it('the athlete\'s own choice wins, an empty choice counts nothing; a cardio or mobility custom has none', () => {
-    expect(musclesOf(ex('Bench Press', 'bench_press', [])).primary).toEqual(['chest']);
-    expect(musclesOf(ex('Bench Press', 'bench_press', [], { primaryMuscles: ['triceps'], secondaryMuscles: ['triceps', 'chest'] }))).toEqual({ primary: ['triceps'], secondary: ['chest'] });
+    expect(musclesOf(ex('Bench Press', 'bench_press', [])).primary).toEqual(['upper_chest', 'lower_chest']);
+    expect(musclesOf(ex('Bench Press', 'bench_press', [], { primaryMuscles: ['triceps'], secondaryMuscles: ['triceps', 'lower_chest'] }))).toEqual({ primary: ['triceps'], secondary: ['lower_chest'] });
     expect(musclesOf(ex('Bench Press', 'bench_press', [], { primaryMuscles: [] }))).toEqual({ primary: [], secondary: [] });
     expect(musclesOf(ex('Squat jumps', null, [], { category: 'cardio' })).primary).toEqual([]);
     expect(musclesOf(ex('Hammer Curl', null, [], { primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'] }))).toEqual({ primary: ['biceps'], secondary: ['forearms'] });
@@ -59,14 +78,16 @@ describe('counting (E2)', () => {
     ex('Dips', 'dips', [set(1, 8, null), set(2, 8, null)]),
     ex('Run', 'run', [{ ...emptyEntrySet(1), distance: 5, durationSeconds: 1500 }], { category: 'cardio' }),
   ];
+  const FINE = [
+    { group: 'lower_chest', sets: 5 },
+    { group: 'triceps', sets: 3.5 },
+    { group: 'upper_chest', sets: 3 },
+    { group: 'front_delts', sets: 2.5 },
+  ];
 
   it('1 per primary and 0.5 per secondary for each work set; warm ups and empty sets are not counted; highest first', () => {
-    // Bench: 3 work sets → chest 3, triceps 1.5, shoulders 1.5. Dips: 2 → triceps 2, chest 2, shoulders 1.
-    expect(muscleSets(workout)).toEqual([
-      { group: 'chest', sets: 5 },
-      { group: 'triceps', sets: 3.5 },
-      { group: 'shoulders', sets: 2.5 },
-    ]);
+    // Bench: 3 work sets → upper chest 3, lower chest 3, front delts 1.5, triceps 1.5. Dips: 2 → triceps 2, lower chest 2, front delts 1.
+    expect(muscleSets(workout)).toEqual(FINE);
     expect(muscleSets([workout[2]])).toEqual([]);
   });
 
@@ -74,7 +95,12 @@ describe('counting (E2)', () => {
     expect([9, 6.5, 6, 3.5, 3, 0.5, 0].map(n => muscleLevel(n, 9))).toEqual([3, 3, 2, 2, 1, 1, 0]);
     expect(muscleLevel(4, 0)).toBe(0);
     const levels = muscleLevels(muscleSets(workout));
-    expect(levels).toMatchObject({ chest: 3, triceps: 3, shoulders: 2, quads: 0 });
+    expect(levels).toMatchObject({ lower_chest: 3, triceps: 3, upper_chest: 2, front_delts: 2, side_delts: 0, quads: 0 });
+    // A post made before the split (group names): each name paints every muscle it became, at the level it had.
+    const old = muscleCountsOf([{ group: 'chest', sets: 3 }, { group: 'shoulders', sets: 1.5 }, { group: 'triceps', sets: 1.5 }, { group: 'core', sets: 1 }, { group: 'traps', sets: 0.5 }]);
+    expect(old.map(c => MUSCLE_LABELS[c.group])).toEqual(['Chest', 'Shoulders', 'Triceps', 'Core', 'Traps']);
+    expect(muscleLevels(old)).toMatchObject({ upper_chest: 3, lower_chest: 3, front_delts: 2, side_delts: 2, rear_delts: 0, triceps: 2, abs: 1, obliques: 0, upper_traps: 1, mid_back: 1 });
+    expect(platesOf('quads')).toEqual(['quads']);
     expect(muscleSetsLabel(9)).toBe('9 sets');
     expect(muscleSetsLabel(1)).toBe('1 set');
     expect(muscleSetsLabel(3.5)).toBe('3.5 sets');
@@ -82,7 +108,7 @@ describe('counting (E2)', () => {
 
   it('the post carries them only when there are any: an untagged workout keeps the keys it always had', () => {
     const stats = (exercises: EntryExercise[]) => buildWorkoutStatsData({ sessionId: 's', title: 'T', durationSeconds: 600, summary: computeSummary(exercises) } as Parameters<typeof buildWorkoutStatsData>[0]);
-    expect(stats(workout).muscles).toEqual([{ group: 'chest', sets: 5 }, { group: 'triceps', sets: 3.5 }, { group: 'shoulders', sets: 2.5 }]);
+    expect(stats(workout).muscles).toEqual(FINE);
     expect(Object.keys(stats([workout[2]]))).not.toContain('muscles');
     // What a post stored reads back tolerant: unknown groups, bad numbers and repeats are dropped.
     expect(muscleCountsOf([{ group: 'chest', sets: 2 }, { group: 'wings', sets: 9 }, { group: 'quads', sets: 'x' }, { group: 'chest', sets: 7 }, null, { group: 'lats', sets: 4 }])).toEqual([{ group: 'lats', sets: 4 }, { group: 'chest', sets: 2 }]);
@@ -109,8 +135,17 @@ describe('the map (E3) — source pins', () => {
       const body = map.slice(map.indexOf(`const ${name}: Plate[]`), map.indexOf('];', map.indexOf(`const ${name}: Plate[]`)));
       return [...body.matchAll(/'([a-z_]+)'/g)].map(m => m[1]);
     };
-    expect(groupsIn('FRONT')).toEqual(['shoulders', 'chest', 'core', 'biceps', 'forearms', 'quads', 'calves']);
-    expect(groupsIn('BACK')).toEqual(['traps', 'shoulders', 'lats', 'lower_back', 'triceps', 'forearms', 'glutes', 'hamstrings', 'calves']);
+    expect(groupsIn('FRONT')).toEqual(['side_delts', 'front_delts', 'upper_chest', 'lower_chest', 'abs', 'obliques', 'biceps', 'forearms', 'quads', 'adductors', 'calves']);
+    expect(groupsIn('BACK')).toEqual(['upper_traps', 'side_delts', 'rear_delts', 'mid_back', 'lats', 'lower_back', 'triceps', 'forearms', 'abductors', 'glutes', 'hamstrings', 'adductors', 'calves']);
+    // Every one of the 20 muscles has a plate on at least one figure.
+    for (const m of MUSCLE_GROUPS) expect([...groupsIn('FRONT'), ...groupsIn('BACK')], m).toContain(m);
+  });
+
+  it('the list: four rows then "+N more" that opens the rest in place; under 420 px it sits under the figures', () => {
+    expect(map).toMatch(/const listed = open \? counts : counts\.slice\(0, MUSCLE_LIST_MAX\);/);
+    expect(map).toMatch(/data-post-muscles-more=/);
+    expect(map).toMatch(/flex-col items-center gap-3 pt-3 min-\[420px\]:flex-row/);
+    expect(map).toMatch(/grid-cols-2 gap-x-4 gap-y-2 min-\[420px\]:grid-cols-1/);
   });
 
   it('the word is never used', () => {

@@ -62,7 +62,8 @@ describe('what a set carries since 336 (one chain)', () => {
     expect(bad({ isPb: 'yes' })).toMatchObject({ ok: false });
     expect(bad({}, { primaryMuscles: ['neck'] })).toMatchObject({ ok: false });
     expect(bad({}, { primaryMuscles: 'chest' })).toMatchObject({ ok: false });
-    expect(MUSCLE_GROUPS).toHaveLength(13);
+    // Individual muscles (Dec 9 2026): 20, not 13 groups.
+    expect(MUSCLE_GROUPS).toHaveLength(20);
   });
 
   it('a copied set carries its values, never what belonged to the original', () => {

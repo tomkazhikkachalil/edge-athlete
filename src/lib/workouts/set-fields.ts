@@ -12,9 +12,43 @@
 export const SET_TYPES = ['warmup', 'drop', 'failure'] as const;
 export type SetType = (typeof SET_TYPES)[number];
 
-/** The 13 muscle groups (Task E). The database check in 336 lists the same thirteen. */
-export const MUSCLE_GROUPS = ['chest', 'shoulders', 'triceps', 'biceps', 'forearms', 'core', 'lats', 'traps', 'lower_back', 'glutes', 'quads', 'hamstrings', 'calves'] as const;
+/**
+ * The 20 muscles the app counts (Tom, Dec 9 2026: individual muscles
+ * everywhere), in the body's order. The database check in 337 lists the same
+ * twenty plus the four retired names below.
+ */
+export const MUSCLE_GROUPS = [
+  'upper_chest', 'lower_chest',
+  'front_delts', 'side_delts', 'rear_delts',
+  'triceps', 'biceps', 'forearms',
+  'abs', 'obliques',
+  'lats', 'upper_traps', 'mid_back', 'lower_back',
+  'glutes', 'abductors', 'adductors', 'quads', 'hamstrings', 'calves',
+] as const;
 export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
+
+/**
+ * The four names of the first day (336) that were split. A stored choice or a
+ * post's stored count may still hold one: it reads as the muscles it became.
+ */
+export const LEGACY_MUSCLES = {
+  chest: ['upper_chest', 'lower_chest'],
+  shoulders: ['front_delts', 'side_delts'],
+  core: ['abs'],
+  traps: ['upper_traps', 'mid_back'],
+} as const satisfies Record<string, readonly MuscleGroup[]>;
+export type LegacyMuscle = keyof typeof LEGACY_MUSCLES;
+export const isLegacyMuscle = (m: string): m is LegacyMuscle => Object.prototype.hasOwnProperty.call(LEGACY_MUSCLES, m);
+
+/** The picker's headings: every muscle under one region, in the body's order. */
+export const MUSCLE_REGIONS: ReadonlyArray<{ label: string; muscles: readonly MuscleGroup[] }> = [
+  { label: 'Chest', muscles: ['upper_chest', 'lower_chest'] },
+  { label: 'Shoulders', muscles: ['front_delts', 'side_delts', 'rear_delts'] },
+  { label: 'Arms', muscles: ['triceps', 'biceps', 'forearms'] },
+  { label: 'Core', muscles: ['abs', 'obliques'] },
+  { label: 'Back', muscles: ['lats', 'upper_traps', 'mid_back', 'lower_back'] },
+  { label: 'Hips and legs', muscles: ['glutes', 'abductors', 'adductors', 'quads', 'hamstrings', 'calves'] },
+];
 
 /** Reps left: 0–5, where 5 means "5 or more". */
 export const RIR_MAX = 5;
@@ -86,13 +120,15 @@ export function validateSetExtras(s: Record<string, unknown>): { ok: true; extra
   return { ok: true, extras };
 }
 
-/** A muscle list as sent: known groups only, no repeats, in the order given. `null` = not a list. */
+/** A muscle list as sent or stored: known muscles only, no repeats, in the order given; a retired name becomes the muscles it was split into. `null` = not a list. */
 export function cleanMuscles(raw: unknown): MuscleGroup[] | null {
   if (!Array.isArray(raw)) return null;
   const out: MuscleGroup[] = [];
   for (const m of raw) {
-    if (typeof m !== 'string' || !MUSCLE_GROUPS.includes(m as MuscleGroup)) return null;
-    if (!out.includes(m as MuscleGroup)) out.push(m as MuscleGroup);
+    if (typeof m !== 'string') return null;
+    const now: readonly MuscleGroup[] | null = isLegacyMuscle(m) ? LEGACY_MUSCLES[m] : MUSCLE_GROUPS.includes(m as MuscleGroup) ? [m as MuscleGroup] : null;
+    if (!now) return null;
+    for (const x of now) if (!out.includes(x)) out.push(x);
   }
   return out;
 }
