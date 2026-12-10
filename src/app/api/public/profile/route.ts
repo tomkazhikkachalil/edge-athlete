@@ -10,6 +10,7 @@ import { SPORT_REGISTRY, type SportKey } from '@/lib/sports/SportRegistry';
 import { coverProxyUrl } from '@/lib/media/cover-url';
 import { aspectHidden, parseTrainingPrivacy } from '@/lib/training-privacy';
 import { reportRouteError } from '@/lib/observability/report';
+import { ageForVisitors } from '@/lib/profiles/age-server';
 
 export async function GET(request: NextRequest) {
   try {
@@ -60,7 +61,12 @@ export async function GET(request: NextRequest) {
     // over every accepted edge per view used to sit here (Round 3).
     // cover_url leaves only as its public proxy form (`cover` below) — the raw
     // bucket URL 404s since the uploads bucket went private.
-    const { followers_count: followersCountCol, following_count: followingCountCol, cover_url: coverUrlCol, vitals_privacy: trainingPrivacyCol, ...profileFields } = profile;
+    // dob never leaves in this answer (Tom, Dec 10 2026): it is CDN-cached for anyone. The age below is a number.
+    const { followers_count: followersCountCol, following_count: followingCountCol, cover_url: coverUrlCol, vitals_privacy: trainingPrivacyCol, dob: dobCol, ...profileFields } = profile;
+    delete (profileFields as { birthday?: unknown }).birthday;
+    // The stranger's view of the age: a supervised profile's only when a guardian turned it on (339). One small read
+    // more, and only for a profile that has a date of birth.
+    const age = await ageForVisitors(supabase, profile.id, dobCol);
 
     // Fetch posts count — media-only since the statements split (074): the
     // headline number counts portfolio posts, matching the athlete pages'
@@ -185,6 +191,7 @@ export async function GET(request: NextRequest) {
       profile: {
         ...profileFields,
         ...(bodyHidden ? { height_cm: null, weight_kg: null, weight_unit: null } : {}),
+        age,
         cover: coverProxyUrl(profile.id, coverUrlCol),
         followersCount: followersCountCol ?? 0,
         followingCount: followingCountCol ?? 0,

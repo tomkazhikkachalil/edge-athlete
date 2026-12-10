@@ -52,7 +52,7 @@ export default function MetricBubbleCard({ metricKey, entries, staggerIndex = 0,
           <Star className="w-2.5 h-2.5 text-amber-500" aria-hidden="true" />
           Personal Best
         </span>
-      ) : best.value !== null && (
+      ) : best && best.value !== null && (
         <span className="text-xs text-muted">
           PB: <span className="font-semibold">{formatEntryValue(best)}</span>
           <span className="text-faint ml-1">

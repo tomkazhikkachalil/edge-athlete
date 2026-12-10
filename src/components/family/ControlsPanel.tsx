@@ -44,6 +44,8 @@ interface ControlsPayload {
   saved: boolean;
   /** 338: the guardian allows weight suggestions in the gym for this athlete. */
   weightSuggestions?: boolean;
+  /** 339: visitors see this athlete's age (the number, never the birth date). */
+  showAge?: boolean;
   updatedAt: string | null;
   updatedByName: string | null;
   visibility: string | null;
@@ -128,17 +130,17 @@ export default function ControlsPanel({
     void load();
   }, [load]);
 
-  /** The weight suggestions switch: its own change through the same route; put back if the save is refused. */
-  const saveWeightSuggestions = async (allowed: boolean) => {
+  /** A switch of its own (weight suggestions, the age): one change through the same route; put back if the save is refused. */
+  const saveSwitch = async (key: 'weightSuggestions' | 'showAge', on: boolean) => {
     if (!data || blocked || !canEdit) return;
     const before = data;
-    setData({ ...data, weightSuggestions: allowed });
+    setData({ ...data, [key]: on });
     setBusy(true);
     try {
       const res = await fetch(`/api/guardian/athletes/${athleteId}/controls`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weightSuggestions: allowed }),
+        body: JSON.stringify({ [key]: on }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not save the change');
@@ -349,11 +351,40 @@ export default function ControlsPanel({
               aria-checked={!!data.weightSuggestions}
               aria-label={`Allow weight suggestions for ${firstName}`}
               disabled={blocked || !canEdit}
-              onClick={() => void saveWeightSuggestions(!data.weightSuggestions)}
+              onClick={() => void saveSwitch('weightSuggestions', !data.weightSuggestions)}
               data-family-weight-suggestions-switch=""
               className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-60 ${data.weightSuggestions ? 'border-brand bg-brand' : 'border-border-strong bg-surface-sunken'}`}
             >
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${data.weightSuggestions ? 'left-6' : 'left-0.5'}`} />
+            </button>
+          </div>
+        </div>
+      )}
+      {/* The age (339, Tom Dec 10 2026): a visitor sees a child's age only when a guardian turns this on, and then the
+          number only. Off by default; a switch of its own, like the one above. */}
+      {!asAthlete && (
+        <div className={`${CARD} px-4 py-3`} data-family-show-age={data.showAge ? 'on' : 'off'}>
+          <Eyebrow>Profile</Eyebrow>
+          <div className="mt-2 flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-primary">Show age</p>
+              <p className="text-xs text-muted" data-family-show-age-line="">
+                {data.showAge
+                  ? `Shown. People who can see ${firstName}'s profile see their age${age !== null ? ` (${age})` : ''}. The birth date is never shown.`
+                  : `Hidden. Only you and ${firstName} see their age.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!data.showAge}
+              aria-label={`Show ${firstName}'s age on their profile`}
+              disabled={blocked || !canEdit}
+              onClick={() => void saveSwitch('showAge', !data.showAge)}
+              data-family-show-age-switch=""
+              className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-60 ${data.showAge ? 'border-brand bg-brand' : 'border-border-strong bg-surface-sunken'}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${data.showAge ? 'left-6' : 'left-0.5'}`} />
             </button>
           </div>
         </div>

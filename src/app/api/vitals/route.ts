@@ -7,6 +7,8 @@ import { toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
 import { TESTED_MAX_SOURCE, TESTED_MAX_SOURCES } from '@/lib/workouts/tested-max';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
+import { ageForViewer, dobOf } from '@/lib/profiles/age';
+import { ageForVisitors } from '@/lib/profiles/age-server';
 
 /**
  * GET /api/vitals?profileId=xxx
@@ -45,7 +47,7 @@ async function readTrainingRows(request: NextRequest): Promise<NextResponse | Re
     // Check profile visibility (+ current body metrics for the summary strip)
     const { data: profile } = await supabase
       .from('profiles')
-      .select('id, visibility, birthday, dob, height_cm, weight_kg, weight_display, weight_unit, first_name, avatar_url')
+      .select('id, visibility, birthday, dob, supervision_state, height_cm, weight_kg, weight_display, weight_unit, first_name, avatar_url')
       .eq('id', profileId)
       .single();
 
@@ -165,6 +167,11 @@ async function readTrainingRows(request: NextRequest): Promise<NextResponse | Re
       // Non-fatal: return the body metrics even if posts fail
     }
 
+    // The age (Tom, Dec 10 2026): the date of birth leaves the server only for the owner's side. A visitor gets the
+    // age as a NUMBER, worked out here, and on a supervised profile only when a guardian turned it on (339).
+    const dob = dobOf(profile);
+    const age = isOwner ? ageForViewer({ dob, supervised: false, guardianShowsAge: false }, true, new Date()) : await ageForVisitors(supabase, profileId, dob, profile.supervision_state ?? null);
+
     return NextResponse.json({
       // Aspect filter: body rows drop when body is private, the rest when
       // records is private. Owners always get everything.
@@ -182,17 +189,18 @@ async function readTrainingRows(request: NextRequest): Promise<NextResponse | Re
         };
       }),
       // dob is what Edit Profile saves; birthday is a legacy column kept as
-      // fallback (previously this read birthday alone — usually null, which
-      // hid every age-at-date annotation).
-      athleteBirthday: profile.dob || profile.birthday || null,
+      // fallback. Owner's side only: it dates the "age at this entry" notes,
+      // and a run of those would let a visitor work the birthday out.
+      athleteBirthday: isOwner ? dob : null,
       currentBodyMetrics: {
-        // Height/weight follow the body aspect; age/DOB exposure is
-        // unchanged by design (dob was already owner-gated client-side).
+        // Height/weight follow the body aspect. The age is a number for
+        // everyone; the date of birth is the owner's side's alone.
         heightCm: bodyHidden ? null : profile.height_cm ?? null,
         weightKg: bodyHidden ? null : profile.weight_kg ?? null,
         weightDisplay: bodyHidden ? null : profile.weight_display ?? null,
         weightUnit: bodyHidden ? null : profile.weight_unit ?? null,
-        dob: profile.dob ?? null,
+        age,
+        dob: isOwner ? profile.dob ?? null : null,
       },
       // The dashboard hero's greeting line — display data the viewer can
       // already see on the profile page itself, nothing new is exposed.

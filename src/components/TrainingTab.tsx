@@ -13,7 +13,7 @@ import MediaGridItem from './media/MediaGridItem';
 import { toMediaItem } from '@/lib/training/media-item';
 import PostDetailModal from './PostDetailModal';
 import { useAuth } from '@/lib/auth';
-import { formatHeight, formatWeightWithUnit, formatAge, parseDateLocal } from '@/lib/formatters';
+import { formatHeight, formatWeightWithUnit, parseDateLocal } from '@/lib/formatters';
 import { latestPB } from '@/lib/workouts/dashboard';
 import {
   mergeTrainingSessions,
@@ -112,6 +112,9 @@ interface CurrentBodyMetrics {
   weightKg: number | null;
   weightDisplay: number | null;
   weightUnit: 'lbs' | 'kg' | 'stone' | null;
+  /** Whole years, worked out on the server; null when this viewer may not see it. */
+  age?: number | null;
+  /** The owner's side only: a visitor never receives the date of birth. */
   dob: string | null;
 }
 
@@ -353,6 +356,18 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           ? formatWeightWithUnit(currentBodyMetrics.weightKg, currentBodyMetrics.weightUnit)
           : null)
     : null;
+
+  // The Body metrics card's tiles: the owner has all three (an unset one reads "—"); a visitor has only
+  // the ones the server sent a value for.
+  const bodyTiles: Array<'height' | 'weight' | 'age'> = !currentBodyMetrics
+    ? []
+    : isOwnProfile
+      ? ['height', 'weight', 'age']
+      : ([
+          currentBodyMetrics.heightCm != null ? 'height' : null,
+          currentBodyMetrics.weightKg != null || currentBodyMetrics.weightDisplay != null ? 'weight' : null,
+          currentBodyMetrics.age != null ? 'age' : null,
+        ].filter(Boolean) as Array<'height' | 'weight' | 'age'>);
 
   // Tap a hero value → its progress overlay when there's dated history; with no
   // entries yet, an owner is sent to the editor to log the first one.
@@ -708,11 +723,10 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         {/* Owners update height/weight via the header gear (each save also
             appends a dated timeline entry); DOB stays an Edit Profile job and
             shows only inside the owner's detail overlay. */}
-        {/* Dec 10 2026: this card was blank for everyone for eight weeks (the payload names). Now that it
-            draws again, a visitor gets height and weight only (the server already nulls both when Body is
-            private; with neither there is no card) and never the age, which stays the owner's until Tom
-            decides otherwise. */}
-        {currentBodyMetrics && (isOwnProfile || currentBodyMetrics.heightCm != null || currentBodyMetrics.weightKg != null || currentBodyMetrics.weightDisplay != null) && (
+        {/* Dec 10 2026 (Tom): the owner sees all three. A visitor sees what the server sent: height and
+            weight unless Body is private, and the age as a NUMBER the server worked out (never the birth
+            date; on a child's profile only when a guardian turned it on). With none of them, no card. */}
+        {currentBodyMetrics && bodyTiles.length > 0 && (
           <StatBubbleCard
             span="lg"
             icon={Ruler}
@@ -722,22 +736,26 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
             onOpen={() => setShowBodyOverlay(true)}
             staggerIndex={2}
           >
-            <div className={`grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-3`} data-training-body-card>
-              <div className="text-center">
-                <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatHeight(currentBodyMetrics.heightCm)}</div>
-                <div className="text-xs text-muted uppercase tracking-wide">Height</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">
-                  {currentBodyMetrics.weightDisplay && currentBodyMetrics.weightUnit
-                    ? `${currentBodyMetrics.weightDisplay} ${currentBodyMetrics.weightUnit}`
-                    : formatWeightWithUnit(currentBodyMetrics.weightKg, currentBodyMetrics.weightUnit)}
+            <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${bodyTiles.length}, minmax(0, 1fr))` }} data-training-body-card>
+              {bodyTiles.includes('height') && (
+                <div className="text-center">
+                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatHeight(currentBodyMetrics.heightCm)}</div>
+                  <div className="text-xs text-muted uppercase tracking-wide">Height</div>
                 </div>
-                <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
-              </div>
-              {isOwnProfile && (
+              )}
+              {bodyTiles.includes('weight') && (
+                <div className="text-center">
+                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">
+                    {currentBodyMetrics.weightDisplay && currentBodyMetrics.weightUnit
+                      ? `${currentBodyMetrics.weightDisplay} ${currentBodyMetrics.weightUnit}`
+                      : formatWeightWithUnit(currentBodyMetrics.weightKg, currentBodyMetrics.weightUnit)}
+                  </div>
+                  <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
+                </div>
+              )}
+              {bodyTiles.includes('age') && (
                 <div className="text-center" data-training-body-age>
-                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatAge(currentBodyMetrics.dob)}</div>
+                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{currentBodyMetrics.age ?? '—'}</div>
                   <div className="text-xs text-muted uppercase tracking-wide">Age</div>
                 </div>
               )}
