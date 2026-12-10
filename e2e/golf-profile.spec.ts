@@ -39,10 +39,36 @@ test('golf\'s sport profile at 375 px: career → season → a score kind\'s hol
     const page = await ctx.newPage();
     const base = `/athlete/${owner.id}/sport/golf`;
     await page.goto(base);
-    // Career: the tiles, one row a year, the total; the hidden 70 is the best and opens nothing.
+    // Career opens on the OVERVIEW (the after-the-round spec, Dec 10 2026): the dial, three readouts, the latest
+    // rounds (never the hidden one), the doors down. The year table is one tap away, on Details, at its own address.
     const career = page.locator('[data-sport-level="career"]');
-    await expect(career.locator('[data-sport-tiles]')).toContainText('Scoring average', { timeout: 40_000 });
+    await expect(career.locator('[data-sport-tiles]')).toContainText('Scoring avg', { timeout: 40_000 });
     await expect(career.locator('[data-sport-tiles]')).toContainText('80');
+    await expect(career.locator('[data-handicap-dial]')).toBeVisible();
+    await expect(career.locator('[data-golf-latest] [data-golf-round-link]')).toHaveCount(3);
+    await expect(career.locator(`[data-golf-round-link="${idOn('2026-08-01')}"]`)).toHaveCount(0);
+    await expect(career.locator('[data-golf-latest] [data-round-trace]').first()).toBeVisible();
+    await expect(career.locator('[data-golf-dig-row="courses"]')).toContainText('2 courses');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await career.locator('[data-golf-depth-key="details"]').click();
+    await expect(page).toHaveURL(/\/sport\/golf\?depth=details$/);
+    // Details: one row a year, the total; the hidden 70 is the best and opens nothing. A year's rounds sit under the table.
+    await expect(career.locator('[data-golf-year-rounds="2026"] [data-golf-round-link]')).toHaveCount(2);
+    await career.locator('[data-golf-year-key="2025"]').click();
+    await expect(career.locator('[data-golf-year-rounds="2025"] [data-golf-round-link]')).toHaveCount(1);
+    // Courses played: every course, all time. A course opens its own page: its totals count the hidden round, its
+    // list never shows it; the hole averages name the toughest hole and each opens that hole on the latest round.
+    await career.locator('[data-mech-section="courses"] [data-mech-section-toggle]').click();
+    await career.locator('[data-golf-course-row="n:qa links"]').click();
+    const coursePage = page.locator('[data-sport-level="course"]');
+    await expect(coursePage.locator('[data-readout="Rounds"] [data-readout-value]')).toHaveText('3', { timeout: 30_000 });
+    await expect(coursePage.locator('[data-golf-rounds] [data-golf-round-link]')).toHaveCount(2);
+    await expect(coursePage.locator('[data-golf-hole-average]')).toHaveCount(18);
+    await expect(coursePage.locator('[data-golf-hole-extremes]')).toContainText('Toughest: hole 5');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await coursePage.locator('[data-golf-hole-average="3"] a').click();
+    await expect(page.locator('[data-sport-level="hole"]')).toHaveAttribute('data-golf-hole', '3', { timeout: 20_000 });
+    await page.goto(`${base}?depth=details`);
     await expect(career.locator('[data-golf-row="2026"]')).toContainText('70');
     await expect(career.locator('[data-golf-row="2026"] [data-golf-best]')).toHaveCount(0);
     await expect(career.locator('[data-golf-row="2025"] [data-golf-best]')).toHaveText('90');
@@ -57,7 +83,8 @@ test('golf\'s sport profile at 375 px: career → season → a score kind\'s hol
     await expect(season.locator(`[data-golf-round-link="${idOn('2026-08-01')}"]`)).toHaveCount(0);
     await expect(season.locator('[data-golf-kind-door="birdie"]')).toContainText('1');
     await expect(season.locator('[data-golf-kind-door="eagle"]')).toContainText('1'); // the hidden round's eagle counts
-    // A course filters the round log; All courses brings it back.
+    // A course filters the round log; its chip brings every course back. "By course" is a closed section now: open it first.
+    await season.locator('[data-mech-section="by-course"] [data-mech-section-toggle]').click();
     await season.locator('[data-golf-course="QA Dunes"]').click();
     await expect(season.locator('[data-golf-rounds] [data-golf-round-link]')).toHaveCount(1);
     await season.locator('[data-golf-course-clear]').click();
@@ -86,7 +113,13 @@ test('golf\'s sport profile at 375 px: career → season → a score kind\'s hol
 
     // The round: the score, the nines, the scorecard — each hole a door.
     const card18 = page.locator(`[data-golf-round="${idOn('2026-06-01')}"]`);
-    await expect(card18.locator('[data-sport-tiles]')).toContainText('82 (+10)', { timeout: 20_000 });
+    await expect(card18.locator('[data-golf-round-score]')).toHaveText('82', { timeout: 20_000 });
+    await expect(card18.locator('[data-sport-tiles]')).toContainText('+10');
+    // The scorecard opens with hole, par and score; one control shows putts, fairways and greens, and back.
+    await expect(card18.locator('[data-golf-scorecard]')).toHaveAttribute('data-golf-scorecard', 'score');
+    await card18.locator('[data-golf-card-detail]').click();
+    await expect(card18.locator('[data-golf-scorecard]')).toHaveAttribute('data-golf-scorecard', 'full');
+    await expect(card18.locator('[data-golf-card-detail]')).toHaveText('Score only');
     await expect(card18.locator('[data-golf-hole-link]')).toHaveCount(18);
     await expect(card18.locator('[data-golf-row="hole-5"] [data-golf-kind="double"]')).toHaveText('6');
     await expect(card18.locator('[data-golf-edit]')).toHaveCount(0);
@@ -114,7 +147,7 @@ test('golf\'s sport profile at 375 px: career → season → a score kind\'s hol
 
     // The athlete: the hidden round is listed and marked, is the door to the best, and can be edited.
     const mine = await own.newPage();
-    await mine.goto(base);
+    await mine.goto(`${base}?depth=details`);
     await mine.locator('[data-sport-level="career"] [data-golf-row="2026"] [data-golf-best]').click({ timeout: 40_000 });
     await expect(mine.locator(`[data-golf-round="${idOn('2026-08-01')}"] [data-golf-hidden]`)).toBeVisible({ timeout: 20_000 });
     await expect(mine.locator('[data-golf-edit]')).toBeVisible();

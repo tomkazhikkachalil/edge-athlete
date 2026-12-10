@@ -46,6 +46,24 @@ export function dialReadout(kind: DialKind, value: number | null): string {
   return String(Math.round(value));
 }
 
+// ── The handicap dial (after-the-round spec, Dec 10 2026 — C4) ───────────────
+// The same 270° sweep, read the other way: the scale runs 36 DOWN to 0, so a
+// lower handicap moves the needle clockwise. A plus handicap (an index below
+// zero) rests at the end of the sweep; no index rests at the start.
+export const HANDICAP_DIAL_MAX = 36;
+
+export function handicapAngle(index: number | null | undefined): number {
+  if (typeof index !== 'number' || !Number.isFinite(index)) return DIAL_SWEEP_START;
+  const t = (HANDICAP_DIAL_MAX - index) / HANDICAP_DIAL_MAX;
+  return DIAL_SWEEP_START + DIAL_SWEEP * Math.min(1, Math.max(0, t));
+}
+
+/** One decimal; a plus handicap wears its "+"; "—" for no index. */
+export function handicapReadout(index: number | null | undefined): string {
+  if (typeof index !== 'number' || !Number.isFinite(index)) return '—';
+  return index < 0 ? `+${Math.abs(index).toFixed(1)}` : index.toFixed(1);
+}
+
 /** A point on a circle around the dial's centre, for a tick or an arc end.
  *  0° is straight up, positive is clockwise (the needle's convention). */
 export function dialPoint(cx: number, cy: number, radius: number, angleDeg: number): { x: number; y: number } {

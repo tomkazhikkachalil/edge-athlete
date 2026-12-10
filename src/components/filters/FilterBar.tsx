@@ -15,6 +15,12 @@ interface FilterBarProps {
   /** Number of active filter selections — drives the status strip. */
   activeCount: number;
   onClearAll: () => void;
+  /**
+   * The Sports tab (after-the-round spec, Dec 10 2026 — R5): the status strip
+   * shows only while a filter is on. Off by default: the other tabs keep the
+   * strip always visible, so their reset stays discoverable.
+   */
+  hideIdleStatus?: boolean;
 }
 
 /**
@@ -37,8 +43,10 @@ export default function FilterBar({
   actions,
   activeCount,
   onClearAll,
+  hideIdleStatus = false,
 }: FilterBarProps) {
   const hasActive = activeCount > 0;
+  const showStatus = hasActive || !hideIdleStatus;
 
   return (
     <div className="space-y-6" data-filter-bar="">
@@ -57,7 +65,7 @@ export default function FilterBar({
 
       {/* Filter status + clear-all — always visible so the reset affordance
           is discoverable. Muted when idle, brand-colored when active. */}
-      <div className="flex items-center justify-between gap-3 px-3 py-2 bg-surface-muted border border-border rounded-lg" data-filter-status="">
+      {showStatus && <div className="flex items-center justify-between gap-3 px-3 py-2 bg-surface-muted border border-border rounded-lg" data-filter-status="">
         <div className="flex items-center gap-2 text-sm">
           <Filter
             className={`w-4 h-4 ${hasActive ? 'text-brand-fg' : 'text-decor'}`}
@@ -83,7 +91,7 @@ export default function FilterBar({
           <span aria-hidden="true">×</span>
           Clear all filters
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

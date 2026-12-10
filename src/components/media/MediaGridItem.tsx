@@ -14,6 +14,10 @@ import { formatDistanceToNow } from 'date-fns';
 import OptimizedImage, { AvatarImage } from '../OptimizedImage';
 import { buildStatHighlights, type StatPlayer } from '@/lib/sports/post-stat-highlights';
 import { toParColorClass } from '@/lib/golf/scoring';
+import { toneVar, totalTone } from '@/lib/golf/score-card';
+import type { TraceHole } from '@/lib/golf/round-trace';
+import RoundTrace from '@/components/golf/RoundTrace';
+import { formatCardDate } from '@/components/StatHighlightCard';
 import { getInitials } from '@/lib/formatters';
 import { buildStatsSummary } from '@/lib/sports/stats-summary';
 import RouteThumb from '@/components/activities/RouteThumb';
@@ -146,6 +150,19 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
   const hasRound = !!item.golf_round || !!item.group_scorecard;
   const activity = !hasRound && isActivityPostStats(item.stats_data) ? item.stats_data : null;
   const players = highlights?.players ?? [];
+  // The player the hero number describes: the viewer's row, else the leader
+  // (the same pick as buildPostHeadline). Their holes are the tile's trace.
+  const heroPlayer = players.length > 0 ? players.find(p => p.isViewer) ?? players.reduce((a, b) => (b.score < a.score ? b : a)) : null;
+  const traceHoles = useMemo(() => {
+    if (!hasRound || !heroPlayer || heroPlayer.holes.length === 0) return null;
+    const strip: TraceHole[] = [];
+    for (const h of heroPlayer.holes) {
+      if (h.hole >= 1 && h.hole <= 18 && typeof h.par === 'number') strip[h.hole - 1] = { strokes: h.strokes, par: h.par };
+    }
+    return strip.length > 0 ? strip : null;
+  }, [hasRound, heroPlayer]);
+  const roundDateRaw = (item.golf_round as { date?: string | null } | null | undefined)?.date ?? item.created_at;
+  const roundDate = hasRound && roundDateRaw ? formatCardDate(roundDateRaw.slice(0, 10)) : null;
 
   // Determine content to display for non-media tiles.
   //
@@ -161,6 +178,42 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
     // roughly 152px of fixed height inside a tile that is 159px at 390px wide.
     if (highlights && hasRound) {
       const toPar = highlights.heroToPar;
+      // The round tile of the dialect (after-the-round spec, Dec 10 2026 —
+      // D7): the date and "78 · 18 H" on top in the label style, the course,
+      // the number in mono with its label, the round trace along the bottom.
+      // The same shrink rules as before: the tile is a square that is only
+      // 124 px at 320, so the course takes one line and the number steps down
+      // there, and the faces drop out first.
+      if (heroPlayer || toPar !== undefined) {
+        return (
+          <div className="ea-mech flex h-full w-full flex-col p-2.5 text-left" data-tile-round="">
+            <div className="ea-mech-micro truncate !text-[9px] !tracking-[0.04em]">
+              {[roundDate, heroPlayer ? String(heroPlayer.score) : null, highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ')}
+            </div>
+            <div className="mt-1 text-xs font-bold leading-tight line-clamp-1 min-[380px]:line-clamp-2" style={{ color: 'var(--mech-text)' }}>
+              {highlights.moment}
+            </div>
+            <div className="mt-auto flex items-end justify-between gap-1">
+              <div className="min-w-0">
+                {/* SEMANTIC COLOUR — DO NOT NEUTRALISE: green at even or under; over par is plain, never red (C1). */}
+                <div
+                  className="ea-mech-readout text-[24px] leading-none min-[380px]:text-[30px]"
+                  style={toPar !== undefined && toPar !== null ? { color: toneVar(totalTone(toPar)) } : undefined}
+                >
+                  {highlights.hero.value}
+                </div>
+                <div className="ea-mech-micro mt-1 truncate !text-[9px]">{highlights.hero.label}</div>
+              </div>
+              {players.length > 0 && (
+                <div className="hidden min-[360px]:block shrink-0">
+                  <TilePlayerStack players={players} />
+                </div>
+              )}
+            </div>
+            {traceHoles && <RoundTrace holes={traceHoles} className="mt-1.5 shrink-0" />}
+          </div>
+        );
+      }
       return (
         /* The tile is a SQUARE that shrinks with the viewport — 159px at
            390px, but 152px at 375 and only 124px at 320 (two columns inside
@@ -324,12 +377,12 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
         // Text/stats post (no media)
         <div className={`w-full h-full flex items-center justify-center ${
           hasRound
-            ? 'bg-gradient-to-br from-green-50 via-emerald-50 to-green-100 dark:from-green-950/40 dark:via-emerald-950/40 dark:to-green-950/60'
+            ? ''
             : hasStats
             ? 'bg-gradient-to-br from-violet-50 via-purple-50 to-violet-100 dark:from-violet-950/40 dark:via-purple-950/40 dark:to-violet-950/60'
             : 'bg-gradient-to-br from-gray-50 to-gray-100 dark:from-stone-900 dark:to-stone-800'
         }`}>
-          <div className={`text-center w-full ${activity ? 'h-full' : ''}`}>
+          <div className={`text-center w-full ${activity || hasRound ? 'h-full' : ''}`}>
             {typeof getTextContent() === 'string' ? (
               <p className="text-sm text-secondary line-clamp-4 px-4">
                 {getTextContent()}
@@ -358,6 +411,12 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
           {players.length > 0 && (
             <div className="mt-1">
               <TilePlayerStack players={players} onDark />
+            </div>
+          )}
+          {/* A round with a photo: its trace along the bottom of the fade. */}
+          {traceHoles && (
+            <div className="ea-mech ea-golf-media-trace mt-1 bg-transparent">
+              <RoundTrace holes={traceHoles} />
             </div>
           )}
         </div>

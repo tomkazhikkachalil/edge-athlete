@@ -17,13 +17,17 @@ const user = () => loadQaUser('user.json');
 const probeHandle = () => `spcqa${user().id.replace(/-/g, '').slice(0, 10)}`;
 
 async function expectSpaced(page: Page, scope: string, label: string) {
-  await expect(page.locator(`${scope} [data-filter-status]`)).toBeVisible({ timeout: 25_000 });
+  // The controls row, not the status strip: the Sports tab hides the strip
+  // while no filter is on (after-the-round spec R5, Dec 10 2026).
+  await expect(page.locator(`${scope} [data-filter-controls]`)).toBeVisible({ timeout: 25_000 });
   // Let the tab's first fetch settle, so "next" is the grid or the empty
   // state rather than a spinner that is about to be replaced.
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
   const gaps = await filterBarGaps(page, scope);
   expect(gaps, `${label}: the filter bar is on the page`).not.toBeNull();
-  expect(gaps!.controlsToStatus, `${label}: filter controls → status strip`).toBeGreaterThanOrEqual(MIN_GAP);
+  if (gaps!.controlsToStatus !== null) {
+    expect(gaps!.controlsToStatus, `${label}: filter controls → status strip`).toBeGreaterThanOrEqual(MIN_GAP);
+  }
   if (gaps!.statusToNext !== null) {
     expect(gaps!.statusToNext, `${label}: status strip → ${gaps!.next}`).toBeGreaterThanOrEqual(MIN_GAP);
   }

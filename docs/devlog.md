@@ -1,5 +1,25 @@
 # Development Log
 
+## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport (branch `feat/after-round-parts`, not merged)
+
+**What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.
+
+**Why.** After a round the app changed look from the live card back to the house cards. The spec makes it one look and adds what was missing: a course's history, hole averages, a short Overview before the tables.
+
+**Every sport.** The profile's plate, the Sports tab card (a gauge slot: golf passes the handicap dial, a sport with none shows its headline) and the parts in `src/components/mech` name no sport. `profileDialect()` decides which sport's profile wears the dialect; today golf only. The stat-line sports' Career, Season and Game pages are unchanged, and `sport-profile.spec.ts` (soccer) and `profile-sports.spec.ts` (basketball) pass unchanged.
+
+**Tests changed, each because section A of the spec changed what it pinned.** `golf-profile.spec.ts` (Overview first, year table on Details, By course closed, the scorecard toggle), `skill-cards-mobile` and `stats-hub-mobile` (Trends is one tap further), `round-detail-yardage.spec.ts` (yards behind the toggle, two nine tables), `header-create.spec.ts` (the quick links are the plate's "Rounds" and "Trends" keys), `round-layout-nov19.test.ts` (the marks live in `golf/RoundBody.tsx`), `view.test.ts` (`depth`, `course`), `profile-spacing.spec.ts` and `helpers/layout.ts` (the Sports tab hides the status strip while no filter is on, R5), `live-stage.spec.ts`, `live-scoring-group.spec.ts`, `golf-live-stage-surface.test.ts` and `live-stage.test.ts` (slide to finish in place of the dialog, the final page's course headline and keys: R1, R3, H1).
+
+**Kept though the spec does not name them.** The match-play banner, "Add scores" rows, Report post, the draft banner, Partial round and indoor plates, the hidden notice, Penalties on the hole line, "Forecast at tee-off", the club's info card and Round notes on the owner's round page, Official and Hidden marks, the sport switcher.
+
+**Differs from the spec.** R5 (no "No filters applied" line) is on the Sports tab only. Round tiles stay square, not 150 px tall. The course page has no Official mark. A visitor's history key reads "History at this course".
+
+**Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px and 1280 px in both themes. After merging `main` (the Training numbers, #1740 and #1741): `npm run verify` exit 0 (7,648 tests), `check:schema` and `check:schema:prod` 0, and `golf-profile`, `live-stage`, `profile-sports`, `sport-profile`, `training-tab-numbers` pass again at phone width.
+
+**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen. The merge and the prod probe are still to do.
+
+**Seen, not fixed.** On Golf Trends the small "Score to par" chart's lowest scale number sits on the first date label at 1280 px.
+
 ## December 10, 2026 (04:41) — The Training tab report, and four numbers it found wrong: live on production (`7c43744d`, #1740)
 
 **What prompted it.** Tom asked for the profile's Training tab as it is: pictures, and how each number is worked out. A throwaway capture seeded one athlete on staging (20 workouts over ten weeks, 6 activities, tests, body entries) and photographed every view as the owner and as a visitor. Working the week's numbers by hand against the screen matched everywhere except the streak, which read 6 for ten weeks in a row. The report page is private to Tom.

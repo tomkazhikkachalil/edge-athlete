@@ -21,6 +21,21 @@ export interface SportView {
   opponent: string | null;
   /** A period's clips at a season (`&period=2`) — the period split's door. */
   period: number | null;
+  /** Golf's career (Dec 10 2026): `?depth=details` is the full page; a bare link is the Overview. */
+  depth: 'details' | null;
+  /** Golf: one course's history (`?course=<id>` or `?course=n:<typed name>`). */
+  course: string | null;
+}
+
+const COURSE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A course from the address: a catalogue id, or `n:` and a typed name — cleaned, lower case, 120 characters at most (the rule of golf-rules.ts parseCourseKey). */
+function cleanCourse(value: string | null): string | null {
+  if (!value) return null;
+  if (COURSE_ID_RE.test(value)) return value;
+  if (!value.startsWith('n:')) return null;
+  const name = value.slice(2).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+  return name ? `n:${name}` : null;
 }
 
 const SEASON_RE = /^(undated|\d{4}(-\d{2})?)$/;
@@ -51,6 +66,8 @@ export function parseSportView(query: Query): SportView {
     hole: /^([1-9]|1[0-8])$/.test(query.get('hole') ?? '') ? Number(query.get('hole')) : null,
     opponent: cleanOpponent(query.get('opponent')),
     period: /^([1-9]|1[0-9]|20)$/.test(query.get('period') ?? '') ? Number(query.get('period')) : null,
+    depth: query.get('depth') === 'details' ? 'details' : null,
+    course: cleanCourse(query.get('course')),
   };
 }
 
@@ -58,6 +75,8 @@ export function parseSportView(query: Query): SportView {
 export function sportViewSearch(view: Partial<SportView>): string {
   const q: string[] = [];
   if (view.tab === 'clips') q.push('view=clips');
+  if (view.depth === 'details') q.push('depth=details');
+  if (view.course) q.push(`course=${encodeURIComponent(view.course)}`);
   if (view.season) q.push(`season=${encodeURIComponent(view.season)}`);
   if (view.game) q.push(`game=${encodeURIComponent(view.game)}`);
   if (view.stat) q.push(`stat=${encodeURIComponent(view.stat)}`);
@@ -66,6 +85,17 @@ export function sportViewSearch(view: Partial<SportView>): string {
   if (view.opponent) q.push(`opponent=${encodeURIComponent(view.opponent)}`);
   if (view.period) q.push(`period=${view.period}`);
   return q.length ? `?${q.join('&')}` : '';
+}
+
+/**
+ * Which look a sport's profile wears (Dec 10 2026, the after-the-round spec):
+ * golf's pages are drawn in the mechanical dialect; the stat-line sports keep
+ * the house look until their own pass. The shell asks here, so it never names
+ * a sport — the next sport to move is one key in this list.
+ */
+const MECH_PROFILE_SPORTS: ReadonlySet<string> = new Set(['golf']);
+export function profileDialect(sportKey: string): 'mech' | 'house' {
+  return MECH_PROFILE_SPORTS.has(sportKey) ? 'mech' : 'house';
 }
 
 /** Which level the address is: the deepest one it names. */

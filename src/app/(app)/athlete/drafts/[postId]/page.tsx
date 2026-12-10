@@ -266,11 +266,21 @@ export default function DraftReviewPage() {
           onCaption={next => { setCaption(next); setSaved('idle'); scheduleSave({ caption: next, visibility }); }}
           maxCaption={2000}
           captionNote={
-            <p className="mt-1 text-xs text-[color:var(--mech-text-soft)]" data-draft-saved={saved}>
-              {saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved' : saved === 'failed' ? 'Not saved — check your connection' : 'Saved as you type'}
-            </p>
+            /* Inside the caption slot, beside the counter: a lamp (lit once saved) and the word. */
+            <span className="inline-flex min-w-0 items-center gap-1.5" role="status" data-draft-saved={saved}>
+              <span
+                aria-hidden="true"
+                className="inline-block h-[7px] w-[7px] shrink-0 rounded-full"
+                style={saved === 'saved'
+                  ? { backgroundColor: 'var(--mech-good)', boxShadow: '0 0 8px var(--mech-good-glow)' }
+                  : { backgroundColor: saved === 'failed' ? 'var(--mech-bad)' : 'var(--mech-lamp-off)' }}
+              />
+              <span className="ea-mech-micro truncate !text-[9px]" style={saved === 'failed' ? { color: 'var(--mech-bad-text)' } : undefined}>
+                {saved === 'saving' ? 'Saving…' : saved === 'saved' ? 'Saved' : saved === 'failed' ? 'Not saved — check your connection' : 'Saved as you type'}
+              </span>
+            </span>
           }
-          feedSwitch={<FeedToggle on={onFeed} onChange={setOnFeed} kind="sport" place="in Stats" disabled={busy !== null} />}
+          feedSwitch={<FeedToggle variant="mech" on={onFeed} onChange={setOnFeed} kind="sport" place="in Stats" disabled={busy !== null} />}
           secondary={
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => void handleKeep()} disabled={busy !== null} className="ea-mech-btn min-h-[44px] rounded-lg px-3 text-[13px] font-semibold text-[color:var(--mech-accent-light)] disabled:opacity-50" data-draft-keep="">

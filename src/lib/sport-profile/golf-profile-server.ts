@@ -13,20 +13,20 @@ import { fetchHandicapComputation } from '@/lib/golf/handicap-server';
 import { mapBounded } from '@/lib/bounded-map';
 import { toProxyUrl } from '@/lib/media/proxy-url';
 import { resolveResultOrigin } from '@/lib/results/origin-server';
-import { golfListed, golfSeasonOf, golfSeasons, golfTotals, mayViewRoundMedia, type GolfHoleRow, type GolfMedia, type GolfRound, type GolfRoundListed, type GolfSeason, type GolfTotals } from './golf-rules';
+import { courseKeyOf, golfCourseHistory, golfCourses, golfListed, golfSeasonOf, golfSeasons, golfTotals, mayViewRoundMedia, type GolfCourseHistory, type GolfCourseRow, type GolfHoleRow, type GolfMedia, type GolfRound, type GolfRoundListed, type GolfSeason, type GolfTotals } from './golf-rules';
 
 const PAGE = 1000;
 export const GOLF_ROUNDS_MAX = 5000;
 const HOLE_BATCH_ROUNDS = 55;
 const HOLE_BATCHES_AT_ONCE = 4;
 
-interface RoundRow { id: string; date: string; course: string; course_location: string | null; tee: string | null; holes: number; round_type: string | null; par: number | null; gross_score: number | null; is_complete: boolean | null; profile_hidden_at: string | null; group_post_id: string | null }
-interface HoleRow { round_id: string; hole_number: number; par: number | null; par_estimated: boolean | null; strokes: number | null; putts: number | null; fairway_hit: boolean | null; green_in_regulation: boolean | null; penalties: string[] | null }
+interface RoundRow { id: string; date: string; course: string; course_location: string | null; tee: string | null; holes: number; round_type: string | null; par: number | null; gross_score: number | null; is_complete: boolean | null; profile_hidden_at: string | null; group_post_id: string | null; course_id: string | null; course_rating: number | null; slope_rating: number | null; weather: string | null; temperature: number | null; wind: string | null }
+interface HoleRow { round_id: string; hole_number: number; par: number | null; par_estimated: boolean | null; strokes: number | null; putts: number | null; fairway_hit: boolean | null; green_in_regulation: boolean | null; penalties: string[] | null; distance_yards: number | null }
 
 async function readRounds(admin: SupabaseClient, profileId: string, year: string | null): Promise<RoundRow[] | null> {
   const rows: RoundRow[] = [];
   for (let from = 0; from < GOLF_ROUNDS_MAX; from += PAGE) {
-    let q = admin.from('golf_rounds').select('id, date, course, course_location, tee, holes, round_type, par, gross_score, is_complete, profile_hidden_at, group_post_id').eq('profile_id', profileId);
+    let q = admin.from('golf_rounds').select('id, date, course, course_location, tee, holes, round_type, par, gross_score, is_complete, profile_hidden_at, group_post_id, course_id, course_rating, slope_rating, weather, temperature, wind').eq('profile_id', profileId);
     if (year) q = q.gte('date', `${year}-01-01`).lte('date', `${year}-12-31`);
     const { data, error } = await q.order('date', { ascending: false }).order('id', { ascending: false }).range(from, from + PAGE - 1);
     if (error) {
@@ -45,7 +45,7 @@ async function readHoles(admin: SupabaseClient, roundIds: readonly string[]): Pr
   const by = new Map<string, GolfHoleRow[]>();
   for (let i = 0; i < batches.length; i += HOLE_BATCHES_AT_ONCE) {
     const answers = await Promise.all(
-      batches.slice(i, i + HOLE_BATCHES_AT_ONCE).map(ids => admin.from('golf_holes').select('round_id, hole_number, par, par_estimated, strokes, putts, fairway_hit, green_in_regulation, penalties').in('round_id', ids).order('hole_number', { ascending: true }))
+      batches.slice(i, i + HOLE_BATCHES_AT_ONCE).map(ids => admin.from('golf_holes').select('round_id, hole_number, par, par_estimated, strokes, putts, fairway_hit, green_in_regulation, penalties, distance_yards').in('round_id', ids).order('hole_number', { ascending: true }))
     );
     for (const { data, error } of answers) {
       if (error) {
@@ -54,7 +54,7 @@ async function readHoles(admin: SupabaseClient, roundIds: readonly string[]): Pr
       }
       for (const h of (data ?? []) as HoleRow[]) {
         const list = by.get(h.round_id) ?? [];
-        list.push({ n: h.hole_number, par: h.par, ...(h.par_estimated === true ? { parEst: true as const } : {}), strokes: h.strokes, putts: h.putts, fairway: h.fairway_hit, green: h.green_in_regulation, penalties: Array.isArray(h.penalties) ? h.penalties.length : 0 });
+        list.push({ n: h.hole_number, par: h.par, ...(h.par_estimated === true ? { parEst: true as const } : {}), strokes: h.strokes, putts: h.putts, fairway: h.fairway_hit, green: h.green_in_regulation, penalties: Array.isArray(h.penalties) ? h.penalties.length : 0, ...(typeof h.distance_yards === 'number' && h.distance_yards > 0 ? { yards: h.distance_yards } : {}) });
         by.set(h.round_id, list);
       }
     }
@@ -74,6 +74,10 @@ const toRound = (r: RoundRow, holes: Map<string, GolfHoleRow[]>): GolfRound => (
   gross: r.gross_score,
   complete: r.is_complete === true,
   hidden: r.profile_hidden_at !== null,
+  courseId: r.course_id,
+  facts: r.course_rating !== null || r.slope_rating !== null || r.weather || r.temperature !== null || r.wind
+    ? { rating: r.course_rating, slope: r.slope_rating, weather: r.weather, temperature: r.temperature, wind: r.wind }
+    : null,
   holeRows: holes.get(r.id) ?? [],
 });
 
@@ -86,6 +90,8 @@ export interface GolfProfilePayload {
   seasons: GolfSeason[];
   /** Every round this viewer may list, newest first, without holes. */
   rounds: GolfRoundListed[];
+  /** Every course the player has rounds at, all time (A9, Dec 10 2026). */
+  courses: GolfCourseRow[];
   capped: boolean;
 }
 
@@ -104,7 +110,30 @@ export async function readGolfProfile(admin: SupabaseClient, profileId: string, 
     career: golfTotals(rounds, seesHidden),
     seasons: golfSeasons(rounds, seesHidden),
     rounds: golfListed(rounds, seesHidden),
+    courses: golfCourses(rounds, seesHidden),
     capped: rows.length >= GOLF_ROUNDS_MAX,
+  };
+}
+
+/**
+ * One course's history (A10, A11 — Dec 10 2026): the totals, the by-year rows
+ * and the hole averages folded over EVERY round there (a hidden one counts),
+ * and the holes of the rounds this viewer may list (the rows' doors). The
+ * rounds themselves are already in the profile's list, by `courseKey`.
+ * It does not ask which rounds are official: that rule reads one result at a
+ * time and is asked a season at a time, and a course can be a whole career.
+ */
+export async function readGolfCourse(admin: SupabaseClient, profileId: string, key: string, seesHidden: boolean): Promise<{ history: GolfCourseHistory | null; holes: Record<string, GolfHoleRow[]> } | null> {
+  const rows = await readRounds(admin, profileId, null);
+  if (!rows) return null;
+  const at = rows.filter(r => courseKeyOf(r.course_id, r.course) === key);
+  if (at.length === 0) return { history: null, holes: {} };
+  const listed = at.filter(r => seesHidden || r.profile_hidden_at === null);
+  const holes = await readHoles(admin, at.map(r => r.id));
+  if (!holes) return null;
+  return {
+    history: golfCourseHistory(key, at.map(r => toRound(r, holes)), seesHidden),
+    holes: Object.fromEntries(listed.map(r => [r.id, holes.get(r.id) ?? []])),
   };
 }
 

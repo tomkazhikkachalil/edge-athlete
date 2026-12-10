@@ -16,6 +16,8 @@ import { trackedStatLabel, holeCountLabel } from '@/lib/golf/round-display';
 import { INDOOR_HANDICAP_CHIP } from '@/lib/golf/handicap';
 import { embeddedCourseToInfo } from '@/lib/golf/course-info';
 import CourseInfoCard from '@/components/golf/CourseInfoCard';
+import GolfRoundBody from '@/components/sport-profile/golf/RoundBody';
+import { courseKeyOf, golfSeasonOf, traceCode, type GolfHoleRow } from '@/lib/sport-profile/golf-rules';
 import FaIcon from '@/components/FaIcon';
 import { faArrowLeft } from '@/lib/icons/fa/arrow-left';
 import { faCalendar } from '@/lib/icons/fa/calendar';
@@ -337,6 +339,13 @@ export default function GolfRoundDetailPage() {
   ]
     .filter(Boolean)
     .join(' · ');
+  // The same holes in the golf profile's shape, for the shared round layout.
+  const cardRows: GolfHoleRow[] = holes.map(h => ({
+    n: h.hole_number, par: h.par, ...(h.par_estimated ? { parEst: true as const } : {}), strokes: h.strokes, putts: h.putts,
+    fairway: h.fairway_hit, green: h.green_in_regulation, penalties: 0, yards: h.distance_yards,
+  }));
+  const profileGolf = `/athlete/${round.profile_id}/sport/golf`;
+  const plate = 'ea-mech-micro ea-mech-recess inline-flex min-h-6 items-center rounded-xl px-2 py-0.5';
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -411,6 +420,54 @@ export default function GolfRoundDetailPage() {
         </div>
       </div>
 
+      {/* Reading the round (Dec 10 2026, the after-the-round spec — H4): the same layout as the golf profile's round
+          page. Editing keeps the form below as it was. Every fact the old page showed is here: the plates under
+          the course name, the conditions and the club's card in Course, the notes. */}
+      {!editing && (
+        <div className="ea-mech bg-transparent mx-auto max-w-[1000px] space-y-4 px-4 py-6" data-round-view="">
+          <GolfRoundBody
+            round={{
+              date: round.date, course: round.course, location: round.course_location, tee: round.tee, holes: round.holes,
+              type: round.round_type, par: parPlayed, gross: grossScore, toPar: scoreToPar, trace: traceCode(cardRows),
+              facts: { rating: round.course_rating, slope: round.slope_rating, weather: round.weather, temperature: round.temperature, wind: round.wind },
+            }}
+            card={cardRows}
+            holeHref={isOwner ? n => `${profileGolf}?season=${golfSeasonOf(round.date)}&game=${encodeURIComponent(`round:${round.id}`)}&hole=${n}` : null}
+            courseHref={isOwner ? `${profileGolf}?course=${encodeURIComponent(courseKeyOf(round.course_info?.id ?? null, round.course))}` : null}
+            historyWord="Your history at this course"
+            conditionsNote={round.conditions_source === 'forecast' ? 'Forecast at tee-off' : null}
+            marks={(
+              <>
+                {isOwner && round.profile_hidden_at && (
+                  <span className={`${plate} gap-1`} data-round-hidden="">
+                    <FaIcon icon={faEyeSlash} /> Hidden from your profile — still counts toward your stats
+                  </span>
+                )}
+                <span className={plate}>{round.round_type === 'indoor' ? 'Indoor / Sim' : 'Outdoor'}</span>
+                {round.round_type === 'indoor' && <span className={plate} data-indoor-handicap-chip>{INDOOR_HANDICAP_CHIP}</span>}
+                <span className={plate}>{holeCountLabel(holesPlayed, round.holes)}</span>
+                {!round.is_complete && <span className={plate} style={{ color: 'var(--mech-warn-text)' }}>Partial round</span>}
+                {(round.course_rating !== null || round.slope_rating !== null) && (
+                  <span className={plate}>Rating {round.course_rating ?? '—'} · Slope {round.slope_rating ?? '—'}</span>
+                )}
+              </>
+            )}
+            courseExtra={(() => {
+              const info = embeddedCourseToInfo(round.course_info);
+              return info ? <div data-round-club-info=""><CourseInfoCard course={info} /></div> : null;
+            })()}
+          >
+            {round.notes && (
+              <div className="ea-mech-panel rounded-[18px] p-4">
+                <h2 className="ea-mech-micro mb-2">Round notes</h2>
+                <p className="break-words text-sm leading-relaxed" style={{ color: 'var(--mech-text)' }}>{round.notes}</p>
+              </div>
+            )}
+          </GolfRoundBody>
+        </div>
+      )}
+
+      {editing && (
       <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
         {/* Round header */}
         <div className="bg-surface rounded-lg shadow-sm p-4 sm:p-6">
@@ -636,42 +693,8 @@ export default function GolfRoundDetailPage() {
                       );
                     }
 
-                    const h = hole as GolfHole;
-                    const holeScore = h.par !== null ? h.strokes - h.par : null;
-                    return (
-                      <tr key={h.hole_number} className="hover:bg-surface-muted">
-                        <td className="px-3 py-2 text-sm font-medium text-primary">{h.hole_number}</td>
-                        {hasYardage && <td data-round-detail-yds={h.hole_number} className="px-3 py-2 text-sm text-secondary text-center">{h.distance_yards ?? '–'}</td>}
-                        <td className="px-3 py-2 text-sm text-primary text-center whitespace-nowrap" data-round-detail-par-estimated={h.par_estimated ? h.hole_number : undefined}>{h.par ?? '—'}{h.par != null && h.par_estimated ? ' (est.)' : ''}</td>
-                        <td className="px-3 py-2 text-sm text-primary text-center font-medium">{h.strokes}</td>
-                        <td className={`px-3 py-2 text-sm text-center font-medium ${
-                          holeScore === null ? 'text-faint'
-                            : holeScore === 0 ? 'text-brand-fg'
-                            : holeScore > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'
-                        }`}>
-                          {holeScore === null ? '—' : holeScore === 0 ? 'E' : holeScore > 0 ? `+${holeScore}` : holeScore}
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          {(h.par ?? 4) > 3 ? (
-                            h.fairway_hit === null ? (
-                              <span className="text-faint text-xs">n/a</span>
-                            ) : (
-                              <FaIcon icon={h.fairway_hit ? faCheck : faXmark} className={h.fairway_hit ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'} />
-                            )
-                          ) : (
-                            <span className="text-gray-300 dark:text-decor">—</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          {h.green_in_regulation === null ? (
-                            <span className="text-faint text-xs">n/a</span>
-                          ) : (
-                            <FaIcon icon={h.green_in_regulation ? faCheck : faXmark} className={h.green_in_regulation ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'} />
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-sm text-primary text-center">{h.putts ?? '—'}</td>
-                      </tr>
-                    );
+                    // This table is drawn while editing only: reading the round is the shared layout above.
+                    return null;
                   })}
                 </tbody>
               </table>
@@ -690,6 +713,7 @@ export default function GolfRoundDetailPage() {
           </div>
         )}
       </div>
+      )}
 
       <ConfirmModal
         isOpen={showDeleteConfirm}

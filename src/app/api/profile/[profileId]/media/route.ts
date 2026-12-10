@@ -41,7 +41,8 @@ interface MediaItem {
  *  unchanged, and a tile can never disagree with its own expanded card. */
 interface TileScorecard {
   group_post: { id: string; date: string | null };
-  golf_data: { course_name: string | null; holes_played: number | null; game_format: string | null } | null;
+  /** `hole_data` and each card's `hole_scores` ride along since Dec 10 2026: the tile draws the round trace from them. */
+  golf_data: { course_name: string | null; holes_played: number | null; game_format: string | null; hole_data?: unknown } | null;
   participants: Array<{
     participant: {
       profile_id: string | null;
@@ -52,7 +53,7 @@ interface TileScorecard {
         avatar_url: string | null;
       } | null;
     };
-    scores: { total_score: number | null; to_par: number | null } | null;
+    scores: { total_score: number | null; to_par: number | null; hole_scores?: Array<{ hole_number: number | null; strokes: number | null }> | null } | null;
   }>;
 }
 
@@ -258,7 +259,8 @@ export async function GET(
               .in('id', Array.from(allTagIds))
           : Promise.resolve({ data: null, error: null }),
         roundIds.length > 0
-          ? supabaseAdmin.from('golf_rounds').select('*').in('id', roundIds)
+          // The round's holes ride along (Dec 10 2026): the tile draws the round trace from them.
+          ? supabaseAdmin.from('golf_rounds').select('*, golf_holes(hole_number, par, strokes)').in('id', roundIds)
           : Promise.resolve({ data: null, error: null }),
       ]);
       const media = (mediaRes.data ?? []) as MediaAttachment[];
@@ -346,14 +348,14 @@ export async function GET(
               .select(`
                 id,
                 date,
-                golf_data:golf_scorecard_data ( course_name, holes_played, game_format ),
+                golf_data:golf_scorecard_data ( course_name, holes_played, game_format, hole_data ),
                 participants:group_post_participants (
                   id,
                   profile_id,
                   position,
                   created_at,
                   profile:profiles ( first_name, last_name, full_name, avatar_url ),
-                  scores:golf_participant_scores ( total_score, to_par )
+                  scores:golf_participant_scores ( total_score, to_par, hole_scores:golf_hole_scores ( hole_number, strokes ) )
                 )
               `)
               .in('id', groupPostIds)

@@ -14,7 +14,6 @@ import LazyImage from '@/components/LazyImage';
 import ProfileMediaTabs from '@/components/ProfileMediaTabs';
 import FeaturedPosts from '@/components/FeaturedPosts';
 import StatementsRail from '@/components/StatementsRail';
-import SportQuickLinks from '@/components/SportQuickLinks';
 import ProfileSports from '@/components/profile/ProfileSports';
 import ProfileSocialLinks from '@/components/profile/ProfileSocialLinks';
 import type { SportSkillCard } from '@/lib/sports/server/types';
@@ -418,14 +417,10 @@ export default function AthleteProfilePage() {
                     </div>
                   )}
 
-                  {/* Quick links to the sport's dedicated pages (rounds,
-                      trends) — adapter-declared, renders nothing for sports
-                      without them. Own-profile only: these are YOUR stats. */}
-                  {profile?.sport && (
-                    <div className="mb-4">
-                      <SportQuickLinks sport={profile.sport} />
-                    </div>
-                  )}
+                  {/* The quick links to a sport's own pages (rounds, trends)
+                      moved INTO that sport's plate below (Dec 10 2026, the
+                      after-the-round spec's H3): the same adapter-declared
+                      links, the same destinations, on every pinned sport. */}
 
                   {/* Compact per-sport strip (Stats Hub round) — the full
                       cards live inside the Stats tab now; a row tap opens

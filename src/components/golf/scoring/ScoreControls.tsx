@@ -110,12 +110,13 @@ export function PuttsCapsule({ putts, max, onChange, onConfirm, disabled }: { pu
 
 /** The capsule when the putting rule sets the putts (Auto 2): the same
  *  shape, read only, with the rule's name under the number. */
-export function PuttsFixed({ putts, rule }: { putts: number; rule: string }) {
+/** `name` replaces the spoken name where the putts were recorded, not set by a rule (the golf profile's hole page). */
+export function PuttsFixed({ putts, rule, name }: { putts: number; rule: string; name?: string }) {
   return (
     <div
       className="ea-mech-recess flex w-[76px] shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded-[38px] p-2.5 max-[389px]:w-[68px] max-[389px]:p-1.5"
       role="group"
-      aria-label={`Putts: ${putts}, set by the putting rule`}
+      aria-label={name ?? `Putts: ${putts}, set by the putting rule`}
       data-putts-fixed=""
     >
       <span className="ea-mech-readout text-[38px] leading-[40px] text-[color:var(--mech-text)]" data-putts-number="">{putts}</span>

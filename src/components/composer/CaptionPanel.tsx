@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type Ref } from 'react';
+import { useId, useState, type ReactNode, type Ref } from 'react';
 import { captionTone, splitHashtagInput } from '@/lib/posts/composer-rules';
 import { CloseIcon } from '@/components/golf/scoring/icons';
 import { SparkIcon } from './icons';
@@ -17,6 +17,8 @@ interface CaptionPanelProps {
   onCaption: (next: string) => void;
   maxCaption: number;
   captionRef?: Ref<HTMLTextAreaElement>;
+  /** Shown inside the slot, beside the counter (a draft's "Saved" lamp, Dec 10 2026). */
+  status?: ReactNode;
   /** Omit the hashtag half (a golf round's last step hosts the caption only). */
   hashtags?: {
     list: string[];
@@ -37,7 +39,7 @@ const TONE_COLOUR = {
   bad: 'var(--mech-bad-text)',
 } as const;
 
-export default function CaptionPanel({ caption, onCaption, maxCaption, captionRef, hashtags }: CaptionPanelProps) {
+export default function CaptionPanel({ caption, onCaption, maxCaption, captionRef, status, hashtags }: CaptionPanelProps) {
   const [suggesting, setSuggesting] = useState(false);
   const suggestId = useId();
   const tone = captionTone(caption.length, maxCaption);
@@ -58,13 +60,16 @@ export default function CaptionPanel({ caption, onCaption, maxCaption, captionRe
             rows={3}
             className="ea-mech-slot-input block w-full min-w-0 resize-none text-base leading-6 sm:text-[15px]"
           />
-          <span
-            className="ea-mech-readout absolute bottom-2 right-3.5 text-[10px] font-medium leading-none"
-            style={{ color: TONE_COLOUR[tone] }}
-            data-compose-count={tone}
-            aria-label={`${caption.length} of ${maxCaption} characters`}
-          >
-            {caption.length}/{maxCaption}
+          <span className="absolute bottom-2 right-3.5 left-3.5 flex items-center justify-end gap-2.5">
+            {status}
+            <span
+              className="ea-mech-readout shrink-0 text-[10px] font-medium leading-none"
+              style={{ color: TONE_COLOUR[tone] }}
+              data-compose-count={tone}
+              aria-label={`${caption.length} of ${maxCaption} characters`}
+            >
+              {caption.length}/{maxCaption}
+            </span>
           </span>
         </div>
 

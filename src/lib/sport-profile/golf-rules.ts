@@ -25,6 +25,17 @@ export interface GolfHoleRow {
   fairway: boolean | null;
   green: boolean | null;
   penalties: number;
+  /** The hole's length from the round's tee, when the round kept one. */
+  yards?: number | null;
+}
+
+/** What the round kept about the day and the tee (the round page's Course section). Every part may be missing. */
+export interface GolfRoundFacts {
+  rating: number | null;
+  slope: number | null;
+  weather: string | null;
+  temperature: number | null;
+  wind: string | null;
 }
 
 export interface GolfRound {
@@ -41,6 +52,9 @@ export interface GolfRound {
   complete: boolean;
   /** Hidden from the athlete's page by the athlete: counted, never listed for anyone else. */
   hidden: boolean;
+  /** The catalogue course the round was played on (`golf_rounds.course_id`); null for a course typed by hand. */
+  courseId?: string | null;
+  facts?: GolfRoundFacts | null;
   holeRows: GolfHoleRow[];
 }
 
@@ -184,15 +198,184 @@ export function golfSeasons(rounds: readonly GolfRound[], seesHidden = false): G
   return [...by.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([year, list]) => ({ year, ...golfTotals(list, seesHidden), courses: golfByCourse(list) }));
 }
 
-/** A round as the LIST sends it: no holes (they are read a season at a time). */
-export type GolfRoundListed = Omit<GolfRound, 'holeRows'> & { toPar: number | null };
+/**
+ * A round as the LIST sends it: no holes (they are read a season at a time).
+ * Since Dec 10 2026 (the after-the-round spec) it also says which course it
+ * belongs to (`courseKey`) and carries its round trace as 18 characters (`trace`).
+ */
+export type GolfRoundListed = Omit<GolfRound, 'holeRows' | 'courseId'> & { toPar: number | null; courseKey: string; trace: string | null };
 
 /** What a viewer may list: everything for the athlete or a guardian; otherwise never a hidden round. Newest first. */
 export function golfListed(rounds: readonly GolfRound[], seesHidden: boolean): GolfRoundListed[] {
   return rounds
     .filter(r => seesHidden || !r.hidden)
-    .map(r => ({ id: r.id, date: r.date, course: r.course, location: r.location, tee: r.tee, holes: r.holes, type: r.type, par: r.par, gross: r.gross, complete: r.complete, hidden: r.hidden, toPar: isScored(r) && r.par !== null && r.par > 0 ? r.gross! - r.par : null }))
+    .map(r => ({ id: r.id, date: r.date, course: r.course, location: r.location, tee: r.tee, holes: r.holes, type: r.type, par: r.par, gross: r.gross, complete: r.complete, hidden: r.hidden, toPar: roundToPar(r), courseKey: courseKeyOf(r.courseId, r.course), trace: traceCode(r.holeRows), ...(r.facts ? { facts: r.facts } : {}) }))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1));
+}
+
+/** A scored round's strokes over par; null when it is not scored or has no par. */
+function roundToPar(r: Pick<GolfRound, 'complete' | 'gross' | 'par'>): number | null {
+  return isScored(r) && r.par !== null && r.par > 0 ? r.gross! - r.par : null;
+}
+
+// ── The round trace, as it travels ───────────────────────────────────────────
+// 18 characters, one per hole: a digit is the hole's strokes over par plus 5
+// (clamped to 0–9, so −5 … +4: anything worse than a triple draws the same),
+// a dot is a hole with no score. Null when no hole was scored.
+
+/** A round's holes as its trace code. */
+export function traceCode(holeRows: readonly GolfHoleRow[]): string | null {
+  const cells = Array<string>(18).fill('.');
+  let any = false;
+  for (const h of holeRows) {
+    if (h.n < 1 || h.n > 18 || h.par === null || h.strokes === null || h.par <= 0 || h.strokes <= 0) continue;
+    cells[h.n - 1] = String(Math.min(9, Math.max(0, h.strokes - h.par + 5)));
+    any = true;
+  }
+  return any ? cells.join('') : null;
+}
+
+/** The trace code read back: each hole as strokes against a par of 4 (only the difference is drawn). */
+export function traceOfCode(code: string | null | undefined): Array<{ strokes: number; par: number } | null> {
+  if (!code || !/^[0-9.]{18}$/.test(code)) return [];
+  return [...code].map(c => (c === '.' ? null : { strokes: 4 + Number(c) - 5, par: 4 }));
+}
+
+// ── Courses played (A9) and one course's history (A10, A11) ──────────────────
+
+/**
+ * Which course a round belongs to: the catalogue course when the round has
+ * one, else the name as typed (no case, no outer spaces). A course typed two
+ * ways is two courses; a catalogue course is one however it was spelled.
+ */
+export function courseKeyOf(courseId: string | null | undefined, name: string): string {
+  return courseId ? courseId : `n:${name.trim().toLowerCase()}`;
+}
+
+const COURSE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** `&course=` arrives from the URL: a catalogue id, or `n:` and a typed name (one line, 120 characters at most). */
+export function parseCourseKey(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (COURSE_ID_RE.test(value)) return value;
+  if (!value.startsWith('n:')) return null;
+  const name = value.slice(2).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+  return name ? `n:${name}` : null;
+}
+
+export interface GolfCourseRow {
+  key: string;
+  course: string;
+  /** Every round there, a hidden one included (it counts, it is never listed). */
+  rounds: number;
+  scored: number;
+  toPar18: number | null;
+  best18: number | null;
+  best9: number | null;
+  /** The date of the latest round this viewer may list; null when none is listed. */
+  last: string | null;
+  /** Strokes over par of the scored rounds this viewer may list, oldest first, the latest 24. */
+  series: number[];
+}
+
+export const COURSE_SERIES_MAX = 24;
+
+/** Every course the player has rounds at, all time — most played first, then the latest played, then by name. */
+export function golfCourses(rounds: readonly GolfRound[], seesHidden = false): GolfCourseRow[] {
+  const by = new Map<string, GolfRound[]>();
+  for (const r of rounds) {
+    const key = courseKeyOf(r.courseId, r.course);
+    const list = by.get(key);
+    if (list) list.push(r);
+    else by.set(key, [r]);
+  }
+  return [...by.entries()]
+    .map(([key, list]) => {
+      const t = golfTotals(list);
+      const listed = list.filter(r => seesHidden || !r.hidden).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
+      const series = listed.map(roundToPar).filter((n): n is number => n !== null).slice(-COURSE_SERIES_MAX);
+      // The name as the latest round spelled it.
+      const newest = [...list].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+      return { key, course: newest.course.trim(), rounds: t.rounds, scored: t.scored, toPar18: t.toPar18, best18: t.best18?.gross ?? null, best9: t.best9?.gross ?? null, last: listed.length > 0 ? listed[listed.length - 1].date : null, series };
+    })
+    .sort((a, b) => b.rounds - a.rounds || (a.last === b.last ? 0 : (a.last ?? '') < (b.last ?? '') ? 1 : -1) || a.course.localeCompare(b.course));
+}
+
+export interface HoleAverage {
+  n: number;
+  /** The hole's par as most rounds recorded it. */
+  par: number;
+  /** Average strokes over par on this hole, two decimals. */
+  avg: number;
+  /** How many rounds scored this hole. */
+  played: number;
+}
+
+/** A11: the player's average against par on each hole of a course, over every round that scored the hole. */
+export function holeAverages(rounds: ReadonlyArray<{ holeRows: readonly GolfHoleRow[] }>): HoleAverage[] {
+  const by = new Map<number, { over: number; played: number; pars: Map<number, number> }>();
+  for (const r of rounds) {
+    for (const h of r.holeRows) {
+      if (h.n < 1 || h.n > 18 || h.par === null || h.strokes === null || h.par <= 0 || h.strokes <= 0) continue;
+      const row = by.get(h.n) ?? { over: 0, played: 0, pars: new Map<number, number>() };
+      row.over += h.strokes - h.par;
+      row.played += 1;
+      row.pars.set(h.par, (row.pars.get(h.par) ?? 0) + 1);
+      by.set(h.n, row);
+    }
+  }
+  return [...by.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, row]) => ({ n, par: [...row.pars.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0], avg: round2(row.over / row.played), played: row.played }));
+}
+
+/** The best and the toughest hole of a set of averages (the lowest and the highest average; the lower hole number on a tie). Null with fewer than two holes. */
+export function bestAndToughest(avgs: readonly HoleAverage[]): { best: HoleAverage; toughest: HoleAverage } | null {
+  if (avgs.length < 2) return null;
+  let best = avgs[0];
+  let toughest = avgs[0];
+  for (const a of avgs) {
+    if (a.avg < best.avg) best = a;
+    if (a.avg > toughest.avg) toughest = a;
+  }
+  return { best, toughest };
+}
+
+/** A hole average's colour: green at even or better, plain under 0.75, yellow under 1.25, red above. */
+export function averageTone(avg: number): 'good' | 'text' | 'warn' | 'danger' {
+  return avg <= 0 ? 'good' : avg < 0.75 ? 'text' : avg < 1.25 ? 'warn' : 'danger';
+}
+
+/** One course's history, folded: what the course page shows above its rounds. */
+export interface GolfCourseHistory {
+  key: string;
+  course: string;
+  location: string | null;
+  /** The course's par as its latest 18-hole round recorded it. */
+  par: number | null;
+  /** The first round there this viewer may list. */
+  first: { date: string; toPar: number | null } | null;
+  totals: GolfTotals;
+  byYear: Array<{ year: string; rounds: number; avg18: number | null; toPar18: number | null; best18: number | null; best9: number | null }>;
+  holeAvg: HoleAverage[];
+}
+
+/** Fold one course's rounds (every one, a hidden one included) into its history. */
+export function golfCourseHistory(key: string, rounds: readonly GolfRound[], seesHidden = false): GolfCourseHistory | null {
+  if (rounds.length === 0) return null;
+  const newestFirst = [...rounds].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const listed = newestFirst.filter(r => seesHidden || !r.hidden);
+  const oldest = listed[listed.length - 1];
+  return {
+    key,
+    course: newestFirst[0].course.trim(),
+    location: newestFirst.find(r => r.location)?.location ?? null,
+    par: newestFirst.find(r => r.holes === 18 && r.par !== null && r.par > 0)?.par ?? null,
+    first: oldest ? { date: oldest.date, toPar: roundToPar(oldest) } : null,
+    totals: golfTotals(rounds, seesHidden),
+    byYear: golfSeasons(rounds, seesHidden).map(s => ({ year: s.year, rounds: s.rounds, avg18: s.avg18, toPar18: s.toPar18, best18: s.best18?.gross ?? null, best9: s.best9?.gross ?? null })),
+    holeAvg: holeAverages(rounds),
+  };
 }
 
 export interface KindHole { roundId: string; date: string; course: string; n: number; par: number; strokes: number }

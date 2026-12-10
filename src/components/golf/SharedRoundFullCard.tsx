@@ -3,7 +3,10 @@
 import { useMemo, useState } from 'react';
 import { formatDisplayName, getInitials, parseDateLocal } from '@/lib/formatters';
 import { totalPenalties, formatPenaltySummary } from '@/lib/golf/penalties';
-import { classifyScore, SCORE_CELL_RING, holePar, bestHoleFor, placements, ordinalLabel } from '@/lib/golf/scoring';
+import { holePar, bestHoleFor, placements, ordinalLabel } from '@/lib/golf/scoring';
+import { scoreMark, scoreName, toneTextVar, toneVar, totalTone } from '@/lib/golf/score-card';
+import ScoreMark from '@/components/golf/scoring/ScoreMark';
+import RoundTrace from '@/components/golf/RoundTrace';
 import { pickOverviewMedia } from '@/lib/media/hero';
 import { isRoundLive, isActiveParticipant } from '@/lib/golf/round-status';
 import { roundParsEstimated } from '@/lib/golf/holes';
@@ -81,41 +84,26 @@ interface SharedRoundFullCardProps {
  *  down is darker with less shine; 4th+ is matte with none. Ties share a
  *  rank (placements()). One literal ramp for both themes — brand is brand,
  *  same rule as metal medals and white pills. */
-const PLACEMENT_TIERS: Record<number, { chip: string; shine: string | null }> = {
-  1: {
-    chip: 'bg-gradient-to-b from-violet-300 via-violet-500 to-violet-700 text-white ring-violet-300/80 shadow-lg shadow-violet-500/50',
-    shine: 'bg-white/60',
-  },
-  2: {
-    chip: 'bg-gradient-to-b from-violet-500 via-violet-600 to-violet-800 text-white ring-violet-400/60 shadow-md shadow-violet-700/30',
-    shine: 'bg-white/35',
-  },
-  3: {
-    chip: 'bg-gradient-to-b from-violet-700 via-violet-800 to-violet-950 text-violet-100 ring-violet-600/50 shadow-sm',
-    shine: 'bg-white/20',
-  },
-};
-const PLACEMENT_DEFAULT: { chip: string; shine: string | null } = {
-  chip: 'bg-violet-950 text-violet-300 ring-violet-800/60',
-  shine: null, // matte — no polish left at 4th and beyond
-};
-
+/* Dec 10 2026 (the after-the-round spec, D5): the rank plate of the dialect —
+ * a recessed plate with the place in mono, gold for first. Ties still share a
+ * rank (placements()). */
 function PlacementBadge({ rank }: { rank: number }) {
-  const tier = PLACEMENT_TIERS[rank] ?? PLACEMENT_DEFAULT;
+  const first = rank === 1;
   return (
     <span
-      className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-2 ring-inset text-[11px] font-black tracking-tight ${tier.chip}`}
+      className="ea-mech-readout inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[11px]"
+      style={first
+        ? { backgroundColor: 'var(--mech-gold-fill)', boxShadow: 'inset 0 0 0 1.5px var(--mech-gold)', color: 'var(--mech-gold-text)' }
+        : { backgroundColor: 'var(--mech-recess)', boxShadow: 'var(--mech-recess-depth)', color: 'var(--mech-text-soft)' }}
+      data-round-rank={rank}
     >
-      {tier.shine && (
-        <span
-          aria-hidden
-          className={`pointer-events-none absolute inset-x-1.5 top-1 h-2.5 rounded-full blur-[1.5px] ${tier.shine}`}
-        />
-      )}
-      <span className="relative drop-shadow-sm">{ordinalLabel(rank)}</span>
+      {ordinalLabel(rank)}
     </span>
   );
 }
+
+/** A round total to par in the card's words: E, +n, −n. */
+const toParWord = (toPar: number) => (toPar === 0 ? 'E' : toPar > 0 ? `+${toPar}` : `−${Math.abs(toPar)}`);
 
 export default function SharedRoundFullCard({
   scorecard,
@@ -288,26 +276,32 @@ export default function SharedRoundFullCard({
 
 
     return (
-      <div className="mb-4">
-        <div className="bg-surface rounded-lg border border-border overflow-hidden">
-          {/* Table Header */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+      <div className="mb-4 min-w-0" data-round-nine={title}>
+        <div className="ea-mech-panel rounded-2xl overflow-hidden">
+          {/* Table Header. Dec 10 2026 (H6): the nine FITS the width on a
+              phone — a fixed layout, a 44 px label column (the player's
+              avatar is the row's label there; the name returns from sm), nine
+              equal hole columns and the total. No sideways scrolling. */}
+          <div>
+            <table className="w-full table-fixed text-xs ea-mech-readout !font-medium">
+              <colgroup>
+                <col className="w-[44px] sm:w-[120px]" />
+                {holeNumbers.map(holeNum => <col key={holeNum} />)}
+                <col className="w-[36px] sm:w-[48px]" />
+              </colgroup>
               <thead>
-                <tr className="bg-surface-muted border-b border-border">
-                  {/* Narrower sticky column below sm: at 320px the 120px
-                      column + the TOTAL column left ~1.75 hole columns
-                      visible; 72px shows ~4.5. Names truncate in their cells. */}
-                  <th className="text-left py-2 px-2 sm:px-3 font-bold text-secondary sticky left-0 bg-surface-muted z-10 min-w-[72px] sm:min-w-[120px] max-w-[96px] sm:max-w-none">
-                    {title}
+                <tr className="border-b border-border">
+                  <th className="text-left py-2 pl-2 sm:px-3 ea-mech-micro !text-[9px] truncate" title={title}>
+                    <span className="sm:hidden">{title === 'Front 9' ? 'F9' : title === 'Back 9' ? 'B9' : 'Hole'}</span>
+                    <span className="hidden sm:inline">{title}</span>
                   </th>
                   {holeNumbers.map(holeNum => (
-                    <th key={holeNum} className="text-center py-2 px-2 font-black text-secondary min-w-[40px]">
+                    <th key={holeNum} className="text-center py-2 px-0 font-bold text-secondary">
                       {holeNum}
                     </th>
                   ))}
-                  <th className="text-center py-2 px-3 font-black text-primary bg-surface-sunken min-w-[50px]">
-                    {title === 'Front 9' ? 'OUT' : title === 'Back 9' ? 'IN' : 'TOTAL'}
+                  <th className="text-center py-2 px-0 ea-mech-micro !text-[9px] bg-surface-sunken">
+                    {title === 'Front 9' ? 'OUT' : title === 'Back 9' ? 'IN' : 'TOT'}
                   </th>
                 </tr>
               </thead>
@@ -316,31 +310,31 @@ export default function SharedRoundFullCard({
                     round already carries each hole's yardage; it was never drawn.
                     Only when the round has one: an unknown yardage is a dash. */}
                 {roundHasYardage && (
-                  <tr className="border-b border-border bg-surface" data-round-yardage-row="">
-                    <td className="py-2 px-2 sm:px-3 font-bold text-muted sticky left-0 bg-surface z-10">YDS</td>
+                  <tr className="border-b border-border" data-round-yardage-row="">
+                    <td className="py-2 pl-2 sm:px-3 ea-mech-micro !text-[9px]">YDS</td>
                     {holeNumbers.map(holeNum => (
-                      <td key={holeNum} className="text-center py-2 px-2 text-secondary" data-round-yardage={holeNum}>
+                      <td key={holeNum} className="text-center py-2 px-0 text-[10px] sm:text-xs text-secondary" data-round-yardage={holeNum}>
                         {yardsFor(holeNum) ?? '–'}
                       </td>
                     ))}
-                    <td className="text-center py-2 px-3 font-bold text-secondary bg-surface-sunken" data-round-yardage-sum="">
+                    <td className="text-center py-2 px-0 text-[10px] sm:text-xs font-bold text-secondary bg-surface-sunken" data-round-yardage-sum="">
                       {holeNumbers.reduce((sum, h) => sum + (yardsFor(h) ?? 0), 0) || '–'}
                     </td>
                   </tr>
                 )}
 
                 {/* Par Row */}
-                <tr className="border-b border-border bg-surface-muted">
-                  <td className="py-2 px-2 sm:px-3 font-bold text-secondary sticky left-0 bg-surface-muted z-10 whitespace-nowrap">
+                <tr className="border-b border-border">
+                  <td className="py-2 pl-2 sm:px-3 ea-mech-micro !text-[9px] whitespace-nowrap">
                     {/* Pars estimated from the map's hole length (Nov 18 2026) stay marked on the posted card. */}
                     {roundParsEstimated(roundHoleData) ? <span data-round-par-estimated="">PAR (est.)</span> : 'PAR'}
                   </td>
                   {holeNumbers.map(holeNum => (
-                    <td key={holeNum} className="text-center py-2 px-2 font-bold text-primary">
+                    <td key={holeNum} className="text-center py-2 px-0 font-bold text-primary">
                       {parFor(holeNum)}
                     </td>
                   ))}
-                  <td className="text-center py-2 px-3 font-black text-primary bg-surface-sunken">
+                  <td className="text-center py-2 px-0 font-bold text-primary bg-surface-sunken">
                     {holeNumbers.reduce((sum, h) => sum + parFor(h), 0)}
                   </td>
                 </tr>
@@ -377,12 +371,13 @@ export default function SharedRoundFullCard({
                     const isCurrentUser = participant.profile_id === currentUserId;
 
                     return (
-                      <tr key={participant.id} className="border-b border-border hover:bg-surface-muted">
-                        <td className="py-2 px-2 sm:px-3 sticky left-0 bg-surface z-10 hover:bg-surface-muted">
-                          <div className="flex items-center gap-2">
-                            {/* Avatar hides below sm — in the 72px phone
-                                column the name is the information */}
-                            <span className="hidden sm:block shrink-0">
+                      <tr key={participant.id} className="border-b border-border last:border-b-0" data-round-player-row={participant.profile_id}>
+                        <td className="py-2 pl-2 sm:px-3">
+                          <div className="flex items-center gap-2" title={displayName}>
+                            {/* The avatar is the row's label on a phone (the
+                                name is its text alternative); from sm the name
+                                sits beside it. */}
+                            <span className="shrink-0">
                               {profile.avatar_url ? (
                                 <LazyImage
                                   src={profile.avatar_url}
@@ -392,16 +387,15 @@ export default function SharedRoundFullCard({
                                   height={24}
                                 />
                               ) : (
-                                <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-stone-800 flex items-center justify-center flex-shrink-0">
-                                  <span className="text-[10px] font-medium text-tertiary">
+                                <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-stone-800 flex items-center justify-center flex-shrink-0" role="img" aria-label={displayName}>
+                                  <span className="text-[10px] font-medium text-tertiary" aria-hidden="true">
                                     {getInitials(displayName)}
                                   </span>
                                 </div>
                               )}
                             </span>
-                            <span className={`font-bold text-primary text-xs min-w-0 truncate ${isCurrentUser ? 'text-brand-fg' : ''}`} title={displayName}>
+                            <span className={`hidden sm:inline font-sans font-bold text-primary text-xs min-w-0 truncate ${isCurrentUser ? 'text-brand-fg' : ''}`}>
                               {displayName}
-                              {isCurrentUser && <span className="ml-1 inline-block">(You)</span>}
                             </span>
                           </div>
                         </td>
@@ -410,31 +404,37 @@ export default function SharedRoundFullCard({
                           const hole = holeScoresMap.get(holeNum);
                           if (!hole) {
                             return (
-                              <td key={holeNum} className="text-center py-2 px-2">
+                              <td key={holeNum} className="text-center py-2 px-0">
                                 <span className="text-decor text-xs">-</span>
                               </td>
                             );
                           }
 
-                          const scoreClass = classifyScore(hole.strokes, parFor(holeNum));
-                          const cellStyle = scoreClass ? SCORE_CELL_RING[scoreClass] : SCORE_CELL_RING.par;
-                          const textColor = cellStyle.text;
-                          const border = cellStyle.ring;
-
+                          // SEMANTIC COLOUR — DO NOT NEUTRALISE. One score
+                          // language since Dec 10 2026 (C1): the score's tone
+                          // (eagle gold, birdie and par green, bogey plain,
+                          // double yellow, worse red) as a 12 % tint and the
+                          // number's colour, and the paper card's mark around
+                          // it (circle under par, square over) so colour is
+                          // never the only signal.
+                          const par = parFor(holeNum);
+                          const tone = scoreName(hole.strokes, par).tone;
                           const penCount = totalPenalties(hole.penalties);
 
                           return (
-                            <td key={holeNum} className="text-center py-2 px-1">
-                              {/* SEMANTIC COLOUR — DO NOT NEUTRALISE. SCORE_CELL_RING
-                            encodes eagle/birdie/bogey/double against par; this is
-                            the scorecard's at-a-glance read, not decoration. */}
-                        <div
-                          className={`relative ${textColor} ${border} bg-surface rounded mx-auto w-7 h-7 flex items-center justify-center text-sm`}
-                          title={penCount > 0 ? formatPenaltySummary(hole.penalties) : undefined}
-                        >
-                                {hole.strokes}
+                            <td key={holeNum} className="text-center py-1.5 px-0">
+                              <div
+                                className="relative rounded-[6px] mx-auto w-[26px] h-[26px] sm:w-7 sm:h-7 flex items-center justify-center text-[13px] font-bold"
+                                style={{ color: toneTextVar(tone) }}
+                                title={penCount > 0 ? formatPenaltySummary(hole.penalties) : undefined}
+                                data-round-score={scoreMark(hole.strokes, par)}
+                              >
+                                {/* The 12 % tint: a layer, not a colour function (the browser floor is iOS 15). */}
+                                {tone !== 'text' && <span aria-hidden="true" className="absolute inset-0 rounded-[6px] opacity-[0.12]" style={{ backgroundColor: toneVar(tone) }} />}
+                                <ScoreMark kind={scoreMark(hole.strokes, par)} size={17} colour={toneVar(tone)} />
+                                <span className="relative">{hole.strokes}</span>
                                 {penCount > 0 && (
-                                  <span className="absolute -top-1 -right-1 text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                                  <span className="absolute -top-1 -right-1 text-[10px] font-bold" style={{ color: 'var(--mech-danger-text)' }}>
                                     {penCount}
                                   </span>
                                 )}
@@ -443,12 +443,12 @@ export default function SharedRoundFullCard({
                           );
                         })}
 
-                        <td className="text-center py-2 px-3 bg-brand-soft">
-                          <span className="font-black text-violet-900 dark:text-violet-200 text-base">
+                        <td className="text-center py-2 px-0 bg-surface-sunken">
+                          <span className="font-bold text-primary text-sm">
                             {subtotal || '-'}
                           </span>
                           {penaltyTotal > 0 && (
-                            <div className="text-xs text-tertiary">{penaltyTotal} pen</div>
+                            <div className="text-[9px] text-tertiary">{penaltyTotal} pen</div>
                           )}
                         </td>
                       </tr>
@@ -469,9 +469,9 @@ export default function SharedRoundFullCard({
                     const isCurrentUser = participant.profile_id === currentUserId;
 
                     return (
-                      <tr key={participant.id} className="border-b border-border bg-surface-muted">
-                        <td className="py-2 px-2 sm:px-3 sticky left-0 bg-surface-muted z-10">
-                          <div className="flex items-center gap-2">
+                      <tr key={participant.id} className="border-b border-border last:border-b-0">
+                        <td className="py-2 pl-2 sm:px-3">
+                          <div className="flex items-center gap-2" title={displayName}>
                             {profile.avatar_url ? (
                               <LazyImage
                                 src={profile.avatar_url}
@@ -487,29 +487,28 @@ export default function SharedRoundFullCard({
                                 </span>
                               </div>
                             )}
-                            <span className={`font-bold text-tertiary text-xs truncate ${isCurrentUser ? 'text-brand-fg' : ''}`}>
+                            <span className={`hidden sm:inline font-sans font-bold text-tertiary text-xs truncate ${isCurrentUser ? 'text-brand-fg' : ''}`}>
                               {displayName}
-                              {isCurrentUser && <span className="ml-1 inline-block">(You)</span>}
                             </span>
                           </div>
                         </td>
 
                         {holeNumbers.map(holeNum => (
-                          <td key={holeNum} className="text-center py-2 px-2">
+                          <td key={holeNum} className="text-center py-2 px-0">
                             <span className="text-decor text-xs">-</span>
                           </td>
                         ))}
 
-                        <td className="text-center py-2 px-3">
+                        <td className="text-center py-2 px-0">
                           {isCurrentUser && onAddScores ? (
                             <button
                               onClick={() => onAddScores(participant.id)}
-                              className="text-xs text-brand-fg hover:text-brand-fg-strong font-bold px-3 py-2 -m-1 min-h-[40px] rounded-md hover:bg-brand-soft"
+                              className="font-sans text-xs text-brand-fg hover:text-brand-fg-strong font-bold py-2 min-h-[40px] w-full rounded-md hover:bg-brand-soft"
                             >
                               Add
                             </button>
                           ) : (
-                            <span className="text-faint text-xs">Awaiting</span>
+                            <span className="text-faint text-[10px]" title="Awaiting scores"><span aria-hidden="true">–</span><span className="sr-only">Awaiting scores</span></span>
                           )}
                         </td>
                       </tr>
@@ -525,10 +524,13 @@ export default function SharedRoundFullCard({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-surface-raised rounded-lg shadow-2xl max-w-6xl w-full max-h-modal overflow-hidden flex flex-col">
+      {/* Dec 10 2026 (the after-the-round spec, D5): the dialog wears the
+          mechanical dialect — an `.ea-mech` scope, so every house token inside
+          it is the dialect's. What it holds and who may do what are unchanged. */}
+      <div className="ea-mech bg-surface rounded-[18px] shadow-2xl max-w-6xl w-full max-h-modal overflow-hidden flex flex-col border border-border" data-round-card="">
         {/* Header. `shrink-0` so it keeps its height and the SCROLL AREA absorbs
             the overflow instead — without it a tall header squeezes `flex-1`. */}
-        <div className="shrink-0 bg-gray-900 text-white p-4 sm:p-6">
+        <div className="shrink-0 p-4 sm:px-6 sm:py-5">
           <div className="flex items-start justify-between">
             {/* `min-w-0` + `break-words`: a long course name wraps inside the
                 card on a phone instead of pushing the buttons off it. */}
@@ -542,13 +544,13 @@ export default function SharedRoundFullCard({
                   </span>
                 )}
                 {group_post.status === 'completed' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/15 text-white text-xs font-bold rounded-full">
+                  <span className="ea-mech-micro ea-mech-recess inline-flex h-6 items-center gap-1.5 rounded-xl px-[9px]" data-round-final="">
                     <FaIcon icon={faFlagCheckered} className="text-[10px]" />
                     FINAL
                   </span>
                 )}
                 {gameFormat !== 'stroke' && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/15 text-white text-xs font-bold rounded-full">
+                  <span className="ea-mech-micro ea-mech-recess inline-flex h-6 items-center gap-1.5 rounded-xl px-[9px]">
                     <FaIcon icon={gameFormat === 'stableford' ? faStar : faPeopleArrows} className="text-[10px]" />
                     {GAME_FORMAT_LABELS[gameFormat].toUpperCase()}
                   </span>
@@ -559,28 +561,20 @@ export default function SharedRoundFullCard({
                     persistent surface (QuickView / the /live page), never in
                     this transient modal and never beside the FINAL badge. */}
               </div>
-              <div className="flex items-center gap-4 text-sm font-semibold flex-wrap">
+              <div className="ea-mech-micro flex items-center gap-x-2 gap-y-1 flex-wrap">
                 <span>{formattedDate}</span>
-                <span>•</span>
+                <span aria-hidden="true">·</span>
                 <span>{holeCountLabel(holesActuallyPlayed, golf_data.holes_played)}</span>
                 {golf_data.tee_color && (
                   <>
-                    <span>•</span>
+                    <span aria-hidden="true">·</span>
                     <span>{golf_data.tee_color.charAt(0).toUpperCase() + golf_data.tee_color.slice(1)} Tees</span>
                   </>
                 )}
-                <span>
-                  {golf_data.round_type === 'indoor' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/15 rounded-full text-xs">
-                      <FaIcon icon={faWarehouse} />
-                      INDOOR
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-white/15 rounded-full text-xs">
-                      <FaIcon icon={faTree} />
-                      OUTDOOR
-                    </span>
-                  )}
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <FaIcon icon={golf_data.round_type === 'indoor' ? faWarehouse : faTree} />
+                  {golf_data.round_type === 'indoor' ? 'INDOOR' : 'OUTDOOR'}
                 </span>
               </div>
             </div>
@@ -590,7 +584,7 @@ export default function SharedRoundFullCard({
                 <button
                   onClick={() => setShowEndConfirm(true)}
                   disabled={endingRound}
-                  className="flex items-center gap-2 bg-white/15 hover:bg-white/25 disabled:opacity-60 text-white text-sm font-bold px-3 py-2 rounded-lg transition-colors min-h-[44px] min-w-[44px] justify-center"
+                  className="live-stage-option ea-mech-btn flex items-center gap-2 disabled:opacity-60 text-sm font-bold px-3 py-2 rounded-[12px] min-h-[44px] min-w-[44px] justify-center"
                   aria-label="Finish round"
                   data-round-finish=""
                 >
@@ -605,7 +599,7 @@ export default function SharedRoundFullCard({
                 <button
                   onClick={() => setShowDeleteConfirm(true)}
                   disabled={deleting}
-                  className="flex items-center gap-2 bg-white/15 hover:bg-red-600/80 disabled:opacity-60 text-white text-sm font-bold px-3 py-2 rounded-lg transition-colors min-h-[44px] min-w-[44px] justify-center"
+                  className="live-stage-option live-stage-option-delete ea-mech-btn flex items-center gap-2 disabled:opacity-60 text-sm font-bold px-3 py-2 rounded-[12px] min-h-[44px] min-w-[44px] justify-center"
                   aria-label="Delete round"
                 >
                   <FaIcon icon={deleting ? faSpinner : faTrash} spin={deleting ? true : false} />
@@ -614,7 +608,7 @@ export default function SharedRoundFullCard({
               )}
               <button
                 onClick={onClose}
-                className="text-white hover:text-gray-200 text-2xl font-bold min-w-[44px] min-h-[44px] flex items-center justify-center"
+                className="ea-mech-btn text-secondary text-xl font-bold min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full"
                 aria-label="Close"
               >
                 <FaIcon icon={faXmark} />
@@ -622,7 +616,7 @@ export default function SharedRoundFullCard({
             </div>
           </div>
           {endRoundError && (
-            <div className="mt-2 text-sm font-semibold text-red-100 bg-red-600/60 rounded px-3 py-1.5">
+            <div className="mt-2 text-sm font-semibold rounded px-3 py-1.5" role="alert" style={{ color: 'var(--mech-bad-text)', boxShadow: 'inset 0 0 0 1px var(--mech-bad)' }}>
               {endRoundError}
             </div>
           )}
@@ -636,10 +630,12 @@ export default function SharedRoundFullCard({
             icon+label tabs are ~380px of intrinsic width, which wrapped the
             labels mid-word on every phone. Same pattern as ProfileMediaTabs —
             edge fades signal the off-screen tab, scrollbar stays hidden. */}
-        <div className="shrink-0 border-b border-border-strong bg-surface relative">
-          <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-surface to-transparent z-10 pointer-events-none md:hidden" />
-          <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-surface to-transparent z-10 pointer-events-none md:hidden" />
-          <div className="flex overflow-x-auto scrollbar-hide px-4 sm:px-6" role="tablist" aria-label="Round detail sections">
+        {/* Dec 10 2026: a three-way switch (a recessed track, the selected key
+            raised). Three equal keys fit every phone, so nothing scrolls
+            sideways. The middle key reads "Scorecard"; its accessible name is
+            still "Full Scorecard". */}
+        <div className="shrink-0 px-4 pb-3 sm:px-6">
+          <div className="ea-mech-recess grid grid-cols-3 rounded-[13px] p-[3px]" role="tablist" aria-label="Round detail sections">
             {TABS.map(tab => {
               const selected = activeTab === tab.id;
               return (
@@ -649,17 +645,13 @@ export default function SharedRoundFullCard({
                   role="tab"
                   aria-selected={selected}
                   aria-controls={`round-panel-${tab.id}`}
+                  aria-label={tab.id === 'media' && roundMediaItems.length > 0 ? `${tab.label}, ${roundMediaItems.length}` : tab.label}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-4 sm:px-6 py-3 font-bold text-sm border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                    selected
-                      ? 'border-brand text-brand-fg-strong'
-                      : 'border-transparent text-tertiary hover:text-primary'
-                  }`}
+                  className="ea-mech-key inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-semibold"
                 >
-                  <FaIcon icon={tab.icon} className="mr-2" />
-                  {tab.label}
+                  <span className="truncate">{tab.id === 'scorecard' ? 'Scorecard' : tab.label}</span>
                   {tab.id === 'media' && roundMediaItems.length > 0 && (
-                    <span className="ml-1.5 text-xs font-semibold text-muted">
+                    <span className="ea-mech-readout text-[11px] !font-medium" style={{ color: 'var(--mech-label)' }}>
                       {roundMediaItems.length}
                     </span>
                   )}
@@ -769,7 +761,7 @@ export default function SharedRoundFullCard({
                       const isCurrentUser = participant.profile_id === currentUserId;
 
                       return (
-                        <div key={participant.id} className={`flex items-center gap-4 p-4 ${isCurrentUser ? 'bg-brand-soft' : 'hover:bg-surface-muted'}`}>
+                        <div key={participant.id} className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4" style={isCurrentUser ? { backgroundColor: 'var(--mech-selected-fill)' } : undefined} data-round-leader={participant.profile_id}>
                           {/* Placement medal — ties share a rank */}
                           <PlacementBadge rank={ranks[index]} />
 
@@ -792,11 +784,22 @@ export default function SharedRoundFullCard({
 
                           {/* Name */}
                           <div className="flex-1 min-w-0">
-                            <div className={`font-black text-base break-words ${isCurrentUser ? 'text-brand-fg-strong' : 'text-primary'}`}>
+                            <div className="font-bold text-[15px] break-words text-primary">
                               {displayName}
-                              {isCurrentUser && <span className="ml-2 text-sm inline-block">(You)</span>}
+                              {isCurrentUser && <span className="ea-mech-micro ml-2 inline-block rounded-md px-1.5 align-middle !text-[9px]" style={{ color: 'var(--mech-accent-light)', boxShadow: 'inset 0 0 0 1px var(--mech-badge-ring)' }}>You</span>}
                             </div>
-                            <div className="text-sm text-tertiary">
+                            {/* The round trace: this player's 18 holes at a glance. */}
+                            {(scores.hole_scores?.length ?? 0) > 0 && (
+                              <RoundTrace
+                                className="mt-1 max-w-[220px]"
+                                holes={(() => {
+                                  const strip: Array<{ strokes: number; par: number }> = [];
+                                  for (const h of scores.hole_scores ?? []) if (h.hole_number >= 1 && h.hole_number <= 18) strip[h.hole_number - 1] = { strokes: h.strokes, par: parFor(h.hole_number) };
+                                  return strip;
+                                })()}
+                              />
+                            )}
+                            <div className="ea-mech-micro mt-1 !text-[9px]">
                               {scores.holes_completed} of {golf_data.holes_played} holes
                               {scores.scores_confirmed === false && !isCurrentUser && (
                                 <span className="ml-2 text-xs text-amber-700 dark:text-amber-300">
@@ -831,15 +834,17 @@ export default function SharedRoundFullCard({
                                 <div className="text-sm font-bold text-tertiary">{scores.total_score} strokes</div>
                               </>
                             ) : (
-                              <>
-                                <div className="text-3xl font-black text-primary">{scores.total_score}</div>
-                                {/* SEMANTIC COLOUR — DO NOT NEUTRALISE: under/over par. */}
-                                {scores.to_par !== null && (
-                                  <div className={`text-sm font-bold ${scores.to_par < 0 ? 'text-green-600 dark:text-green-400' : scores.to_par > 0 ? 'text-red-600 dark:text-red-400' : 'text-tertiary'}`}>
-                                    {scores.to_par >= 0 ? '+' : ''}{scores.to_par}
-                                  </div>
-                                )}
-                              </>
+                              /* The player line of the dialect: to par large, strokes
+                                 small and grey. SEMANTIC COLOUR — DO NOT NEUTRALISE:
+                                 green at even or under; over par is plain, never red (C1). */
+                              scores.to_par !== null ? (
+                                <>
+                                  <div className="ea-mech-readout text-[24px] leading-none" style={{ color: toneVar(totalTone(scores.to_par)) }} data-round-to-par="">{toParWord(scores.to_par)}</div>
+                                  <div className="ea-mech-readout mt-1 text-[12px] !font-medium leading-none" style={{ color: 'var(--mech-label)' }} data-round-strokes="">{scores.total_score}</div>
+                                </>
+                              ) : (
+                                <div className="ea-mech-readout text-[24px] leading-none" data-round-strokes="">{scores.total_score}</div>
+                              )
                             )}
                           </div>
                         </div>
@@ -885,7 +890,7 @@ export default function SharedRoundFullCard({
                           <div className="flex-1 min-w-0">
                             <div className={`font-bold text-base ${isCurrentUser ? 'text-brand-fg-strong' : 'text-tertiary'}`}>
                               {displayName}
-                              {isCurrentUser && <span className="ml-2 text-sm inline-block">(You)</span>}
+                              {isCurrentUser && <span className="ea-mech-micro ml-2 inline-block rounded-md px-1.5 align-middle !text-[9px]" style={{ color: 'var(--mech-accent-light)', boxShadow: 'inset 0 0 0 1px var(--mech-badge-ring)' }}>You</span>}
                             </div>
                             <div className="text-sm text-muted italic">
                               {isCurrentUser && onAddScores ? 'Tap to add your scores' : 'Awaiting scores'}
@@ -980,13 +985,16 @@ export default function SharedRoundFullCard({
           {/* Scorecard Tab */}
           {activeTab === 'scorecard' && (
             <div id="round-panel-scorecard" role="tabpanel" aria-labelledby="round-tab-scorecard">
-              {front9.length > 0 && renderScorecardTable(front9, front9.length === 9 ? 'Front 9' : 'Holes')}
-              {back9.length > 0 && renderScorecardTable(back9, 'Back 9')}
+              {/* The nines stack on a phone and sit side by side on a large screen. */}
+              <div className={front9.length > 0 && back9.length > 0 ? 'grid grid-cols-1 gap-x-4 lg:grid-cols-2' : undefined}>
+                {front9.length > 0 && renderScorecardTable(front9, front9.length === 9 ? 'Front 9' : 'Holes')}
+                {back9.length > 0 && renderScorecardTable(back9, 'Back 9')}
+              </div>
 
-              {/* Total Score Summary */}
+              {/* Total Score Summary: one slot per player, strokes and to par. */}
               {front9.length > 0 && back9.length > 0 && (
-                <div className="bg-violet-100 dark:bg-violet-950/60 border-2 border-violet-300 dark:border-violet-700 rounded-lg p-4 mb-4">
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="mb-4" data-round-totals="">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                     {participants
                       .filter(p => isActiveParticipant(p.participant.status) && p.scores.total_score)
                       .map(({ participant, scores }) => {
@@ -999,14 +1007,14 @@ export default function SharedRoundFullCard({
                         );
 
                         return (
-                          <div key={participant.id} className="text-center">
-                            <div className="font-bold text-sm text-violet-900 dark:text-violet-200 mb-1">{displayName}</div>
-                            <div className="text-3xl font-black text-violet-900 dark:text-violet-200">{scores.total_score}</div>
-                            {scores.to_par !== null && (
-                              <div className={`text-sm font-bold ${scores.to_par < 0 ? 'text-green-600 dark:text-green-400' : scores.to_par > 0 ? 'text-red-600 dark:text-red-400' : 'text-tertiary'}`}>
-                                ({scores.to_par >= 0 ? '+' : ''}{scores.to_par})
-                              </div>
-                            )}
+                          <div key={participant.id} className="ea-mech-recess rounded-xl px-3 py-2.5 text-center min-w-0">
+                            <div className="flex items-baseline justify-center gap-2">
+                              <span className="ea-mech-readout text-[26px] leading-none">{scores.total_score}</span>
+                              {scores.to_par !== null && (
+                                <span className="ea-mech-readout text-[14px] leading-none" style={{ color: toneVar(totalTone(scores.to_par)) }}>{toParWord(scores.to_par)}</span>
+                              )}
+                            </div>
+                            <div className="ea-mech-micro mt-1.5 truncate">{displayName}</div>
                           </div>
                         );
                       })}
@@ -1016,29 +1024,28 @@ export default function SharedRoundFullCard({
 
               {/* Legend */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-tertiary mb-4">
-                <div className="flex items-center gap-1">
-                  <div className="w-5 h-5 rounded ring-2 ring-violet-500 ring-inset bg-surface"></div>
-                  <span>Eagle (-2)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <div className="w-5 h-5 rounded ring-1 ring-violet-400 ring-inset bg-surface"></div>
-                  <span>Birdie (-1)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <div className="w-5 h-5 rounded ring-1 ring-border-strong ring-inset bg-surface"></div>
-                  <span>Par</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <div className="w-5 h-5 rounded ring-1 ring-red-400 ring-inset dark:ring-red-500 bg-surface"></div>
-                  <span>Bogey (+1)</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <div className="w-5 h-5 rounded ring-2 ring-red-500 ring-inset bg-surface"></div>
-                  <span>Double+ (+2)</span>
-                </div>
+                {([
+                  ['Eagle or better', 2, 4],
+                  ['Birdie', 3, 4],
+                  ['Par', 4, 4],
+                  ['Bogey', 5, 4],
+                  ['Double', 6, 4],
+                  ['Triple or worse', 7, 4],
+                ] as const).map(([word, strokes, par]) => {
+                  const tone = scoreName(strokes, par).tone;
+                  return (
+                    <div key={word} className="flex items-center gap-1.5">
+                      <div className="relative w-6 h-6 rounded-[6px]" aria-hidden="true">
+                        {tone !== 'text' && <span className="absolute inset-0 rounded-[6px] opacity-[0.12]" style={{ backgroundColor: toneVar(tone) }} />}
+                        <ScoreMark kind={scoreMark(strokes, par)} size={15} colour={toneVar(tone)} />
+                      </div>
+                      <span>{word}</span>
+                    </div>
+                  );
+                })}
                 <div className="flex items-center gap-1">
                   <div className="relative w-5 h-5 rounded border border-border bg-surface">
-                    <span className="absolute -top-1 -right-1 text-[10px] text-amber-600 dark:text-amber-400 font-bold">2</span>
+                    <span className="absolute -top-1 -right-1 text-[10px] font-bold" style={{ color: 'var(--mech-danger-text)' }}>2</span>
                   </div>
                   <span>Penalty count (hover a score for the breakdown)</span>
                 </div>

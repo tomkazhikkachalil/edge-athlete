@@ -357,6 +357,7 @@ export default function StatsHub({
           grid — this root has no space-y of its own. */}
       <div className="space-y-6" data-stats-results="">
       <FilterBar
+        hideIdleStatus
         resultCount={visibleItems.length}
         activeCount={selectedYears.length + (trimmedQuery ? 1 : 0)}
         onClearAll={() => {

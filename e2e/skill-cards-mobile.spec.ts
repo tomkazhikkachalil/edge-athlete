@@ -78,7 +78,9 @@ test('@mobile own /athlete strip row opens golf\'s sport profile, whose trends l
   await expect(page).toHaveURL(/\/athlete\/[0-9a-f-]{36}\/sport\/golf$/);
   await expect(page.locator('[data-sport-level="career"]')).toBeVisible({ timeout: 30_000 });
 
-  // The trends moved with it; the owner's path to the full trends page is inside them.
+  // The trends moved with it; the owner's path to the full trends page is inside them. Since Dec 10 2026 the career
+  // opens on its Overview: "Trends" there opens the Details page with the Trends section open.
+  await page.locator('[data-golf-dig-row="trends"]').click();
   const trends = page.locator('[data-golf-trends]');
   await expect(trends.getByText('Avg to par · last 5')).toBeVisible({ timeout: 15_000 });
   await trends.getByRole('link', { name: /Open full trends/ }).click();
