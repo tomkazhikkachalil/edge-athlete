@@ -57,7 +57,7 @@ import {
   resolveEntries,
   writeDraft,
 } from '@/lib/workouts/draft';
-import { buildWorkoutStatsData, collectWorkoutMedia, computeSummary, formatElapsed, MAX_POST_MEDIA, type CollectedMedia } from '@/lib/workouts/summary';
+import { buildWorkoutStatsData, collectWorkoutMedia, computeSummary, formatElapsed, MAX_POST_MEDIA, previousSessionVolume, routineProgress, type CollectedMedia } from '@/lib/workouts/summary';
 import { bestsOf, newPRs, prLines, workoutUnit, type ExerciseBests, type PrHit } from '@/lib/workouts/prs';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { localDayKey } from '@/lib/calendar/grid';
@@ -238,6 +238,8 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const [routineMode, setRoutineMode] = useState<RoutineWeightsMode>('weights');
   // The routine this workout was started from (workout_sessions.routine_id); cleared if the update finds it deleted.
   const [fromRoutineId, setFromRoutineId] = useState<string | null>(session?.routine_id ?? null);
+  // The routine's session before this one (Dec 9 2026): what the card's progress line compares against. Read once the workout is finished.
+  const [routinePrev, setRoutinePrev] = useState<{ routineId: string; name: string; volumeLbs: number } | null>(null);
 
   // ── Live timer ───────────────────────────────────────────────────────────
   // Derived from started_at, never counted — and it TICKS IN A LEAF
@@ -791,6 +793,29 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   };
 
   const summary = useMemo(() => computeSummary(exercises), [exercises]);
+
+  // The progress line ("▲ 495 lbs vs last Push day"): this workout's volume against the previous session of the routine it
+  // was started from. Volume only; no line when the routine has no earlier session, was deleted, or the two are equal.
+  const sessionStartedAt = session?.started_at ?? null;
+  useEffect(() => {
+    if (!fromRoutineId || !finishedSessionId) return;
+    let alive = true;
+    void fetch(`/api/workout-routines/${fromRoutineId}/preview`, { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: { routine?: { name?: string }; sessions?: Array<{ id: string; startedAt: string; exercises: EntryExercise[] }> } | null) => {
+        if (!alive || !data?.routine?.name || !Array.isArray(data.sessions)) return;
+        const volumeLbs = previousSessionVolume(data.sessions, finishedSessionId, sessionStartedAt);
+        if (volumeLbs !== null) setRoutinePrev({ routineId: fromRoutineId, name: data.routine.name, volumeLbs });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [fromRoutineId, finishedSessionId, sessionStartedAt]);
+  const progress = useMemo(
+    () => (routinePrev && routinePrev.routineId === fromRoutineId ? routineProgress(summary.totalVolumeLbs, routinePrev.volumeLbs, routinePrev.name) : null),
+    [routinePrev, fromRoutineId, summary.totalVolumeLbs]
+  );
   // The resume pill's number: sets with something in them, published as they
   // change so the pill is right the moment you leave this screen.
   useEffect(() => {
@@ -895,6 +920,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
             summary,
             // Every exercise's new records (A10) ride the post — ranked (prs.ts prLines).
             prs: prLines(exercisePRs, workoutUnit(exercises)),
+            routineProgress: progress,
           }),
         }),
       });
@@ -982,11 +1008,12 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
             durationSeconds: finishedDuration,
             summary,
             prs: prLines(exercisePRs, workoutUnit(exercises)),
+            routineProgress: progress,
           })
         : null,
     };
     return base as unknown as PostCardPost;
-  }, [finishedSessionId, caption, currentUserId, ownProfile, shareClips.selected, title, finishedDuration, summary, exercisePRs, exercises]);
+  }, [finishedSessionId, caption, currentUserId, ownProfile, shareClips.selected, title, finishedDuration, summary, exercisePRs, exercises, progress]);
 
   // 269: the owner's later Hide — a visitor's Training no longer lists it; Show brings it back.
   const [profileHidden, setProfileHidden] = useState<boolean>(!!session?.profile_hidden_at);

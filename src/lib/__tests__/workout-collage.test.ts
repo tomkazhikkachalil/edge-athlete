@@ -104,7 +104,9 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
   it('item 1: the card is the workout\'s panel; "Sets" lists one line per exercise that opens its sets; the exercise cards stay violet', () => {
     const post = read('src/components/workouts/WorkoutPostCard.tsx');
     expect(post).toMatch(/data-post-workout-details=""/);
-    expect(post).toMatch(/className="ea-mech ea-gym ea-gym-panel mb-2 overflow-hidden rounded-2xl" data-post-workout-card=""/);
+    // Dec 9 2026 (change note): ONE surface — the post card's own. No panel, no well, no bar inside it; thin lines only.
+    expect(post).toMatch(/className="ea-mech ea-gym mb-2" style=\{\{ color: 'var\(--mech-text\)' \}\} data-post-workout-card=""/);
+    expect(post).not.toMatch(/ea-gym-panel|ea-gym-well|ea-gym-bar|rounded-2xl/);
     expect(post).toMatch(/aria-expanded=\{expanded\}/);
     expect(post).toMatch(/data-post-sets-toggle=\{expanded \? 'open' : 'closed'\}/);
     expect(post).toMatch(/<WorkoutDetailItems exercises=\{detail\.exercises\} tone="post" lines \/>/);
@@ -120,9 +122,9 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
   });
   it('item 2: an untimed workout shows two tiles and no "Not timed" — the post and the summary alike', () => {
     const post = read('src/components/workouts/WorkoutPostCard.tsx');
-    // Task C3 (Dec 9 2026): a post with a personal best has a third readout whether or not it was timed.
-    expect(post).toMatch(/durationSeconds === null && pbCount === 0 \? 'grid-cols-2' : 'grid-cols-3'/);
-    expect(post).toMatch(/\) : durationSeconds !== null && \(/);
+    // Dec 9 2026 (change note): the strip is one row of readouts — volume, sets, and the time only when the workout was timed.
+    expect(post).toMatch(/data-post-workout-tiles=\{time === null \? 'untimed' : 'timed'\}/);
+    expect(post).toMatch(/\{time !== null && readout\('time', time\.value, time\.unit\)\}/);
     expect(post).not.toMatch(/Not timed/);
     const flow = read('src/components/workouts/FinishFlow.tsx');
     expect(flow).toMatch(/durationSeconds === null \? 'grid-cols-2' : 'grid-cols-3'/);

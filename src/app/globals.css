@@ -1850,6 +1850,13 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-muscle[data-state="assisted"][data-level="2"] { fill: transparent; stroke: var(--gym-muscle-2); }
 .ea-gym-muscle[data-state="assisted"][data-level="3"] { fill: transparent; stroke: var(--gym-muscle-3); filter: none; }
 .ea-gym-muscle-line { border-top: 1px solid var(--gym-ring); }
+/* The workout on a post (Dec 9 2026): ONE surface — the post card's own. The gym scope gives it colours, never a second background. */
+.ea-mech.ea-gym[data-post-workout-card] { background-color: transparent; }
+/* One figure of the map: its width comes from the caller (58 / 68 / 94 px), a second width from 640 px up; the drawing scales. */
+.ea-gym-figure { width: var(--gym-figure-w, 84px); height: auto; aspect-ratio: 84 / 178; overflow: visible; }
+@media (min-width: 640px) { .ea-gym-figure { width: var(--gym-figure-w-wide, var(--gym-figure-w, 84px)); } }
+/* The card's personal-best lamp: a small gold dot beside the words (the words say it too). */
+.ea-gym-pb-lamp { width: 7px; height: 7px; border-radius: 9999px; background-color: var(--mech-gold); box-shadow: 0 0 6px var(--mech-gold); flex-shrink: 0; }
 /* The tick lamp: a key with a muted check; done, solid green with a dark check and a glow. */
 .ea-gym-tick { color: var(--mech-chevron); }
 .ea-gym-tick[data-set-done] { background-color: var(--mech-good); color: var(--mech-on-good); box-shadow: 0 0 12px var(--mech-good-glow); }

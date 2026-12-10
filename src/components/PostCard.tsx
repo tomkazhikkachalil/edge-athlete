@@ -362,6 +362,8 @@ function PostCard({
     groupScorecard: post.group_scorecard,
     viewerId: currentUserId,
   });
+  // A shared workout: its media leads the card at 16 by 9 with a counter (the workout card's change note, Dec 9 2026).
+  const isWorkoutPost = post.stats_data?.type === 'workout_session';
   const commentSectionRef = useRef<HTMLDivElement>(null);
   // Impact (252): half on screen for a second = one view (per person per day,
   // decided server-side); never the author's own looks, never while acting as.
@@ -994,9 +996,11 @@ function PostCard({
       {/* Media */}
       {post.media && post.media.length > 0 && (
         <div
-          className="relative bg-surface-sunken"
+          // A workout post (Dec 9 2026): the media leads the card inside its padding, 16 by 9, with 12 px corners.
+          className={isWorkoutPost ? 'relative mx-4 overflow-hidden rounded-lg bg-surface-sunken sm:mx-6' : 'relative bg-surface-sunken'}
           onTouchStart={handleMediaTouchStart}
           onTouchEnd={handleMediaTouchEnd}
+          data-post-media-frame={isWorkoutPost ? 'workout' : undefined}
         >
           {/* A FIXED 4:5 frame, with the media cropped to fill it.
               LazyImage was handed width={600} height={600}, which it turns into
@@ -1007,7 +1011,7 @@ function PostCard({
               photos could read as "stats only, no media".
 
               The frame also gives the stat strip something stable to sit on. */}
-          <div className="relative w-full aspect-[4/5] sm:aspect-square bg-gray-900">
+          <div className={`relative w-full bg-gray-900 ${isWorkoutPost ? 'aspect-video' : 'aspect-[4/5] sm:aspect-square'}`}>
             {shownMedia[currentMediaIndex].media_type === 'image' ? (
               <MediaTile
                 src={shownMedia[currentMediaIndex].media_url}
@@ -1071,17 +1075,23 @@ function PostCard({
                 <FaIcon icon={faChevronRight} className="text-sm" />
               </button>
               
-              {/* Media indicators */}
-              <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex gap-1">
-                {post.media.map((_, index) => (
-                  <div
-                    key={index}
-                    className={`w-2 h-2 rounded-full ${
-                      index === currentMediaIndex ? 'bg-surface' : 'bg-surface/50'
-                    }`}
-                  />
-                ))}
-              </div>
+              {/* Media indicators: dots; on a workout post a counter in the corner ("1 / 2"). */}
+              {isWorkoutPost ? (
+                <div className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 font-mono text-xs text-white" data-post-media-counter="" aria-label={`Item ${currentMediaIndex + 1} of ${post.media.length}`}>
+                  {currentMediaIndex + 1} / {post.media.length}
+                </div>
+              ) : (
+                <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 flex gap-1">
+                  {post.media.map((_, index) => (
+                    <div
+                      key={index}
+                      className={`w-2 h-2 rounded-full ${
+                        index === currentMediaIndex ? 'bg-surface' : 'bg-surface/50'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1281,7 +1291,7 @@ function PostCard({
         {/* Workout card — shared Training sessions (compact summary from
             denormalized stats_data; Details lazy-fetches the breakdown) */}
         {post.stats_data?.type === 'workout_session' && (
-          <WorkoutPostCard statsData={post.stats_data} />
+          <WorkoutPostCard statsData={post.stats_data} hasMedia={!!post.media && post.media.length > 0} />
         )}
 
         {/* Activity card (245) — a shared run / ride / hike, drawn from the

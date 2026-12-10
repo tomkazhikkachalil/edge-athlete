@@ -68,17 +68,30 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
     const map = card.locator('[data-post-muscles]');
     await expect(map).toBeVisible({ timeout: 20_000 });
     await expect(map).toHaveAttribute('data-post-muscles', '9');
-    await expect(map.locator('[data-post-muscle]')).toHaveCount(4);
-    await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('Quads');
-    await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('4 sets');
-    await expect(map.locator('[data-post-muscle]').nth(1)).toContainText('Glutes');
-    await expect(map.locator('[data-post-muscle]').nth(1)).toContainText('3 sets');
-    await expect(map.locator('[data-post-muscle]').nth(2)).toContainText('Upper chest');
-    await expect(map.locator('[data-post-muscle]').nth(2)).toContainText('2 sets');
-    await expect(map.locator('[data-post-muscle]').nth(3)).toContainText('Lower chest');
-    // No name is cut at this width.
-    for (const label of await map.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(map).toContainText('Hard sets per muscle');
+    // The change note (Dec 9 2026): no media, so the map is the hero — 94 px figures, the region bars under them.
+    await expect(card).toHaveAttribute('data-post-workout-media', 'no');
+    await expect(map).toHaveAttribute('data-post-muscles-layout', 'hero');
+    expect(Math.round((await map.locator('svg.ea-gym-figure').first().boundingBox())!.width)).toBe(94);
+    // Region bars: hips and legs 8 (quads 4, glutes 3, adductors 1), chest 4, then shoulders and arms at 1 — arms has one muscle, so it is named.
+    await expect(map.locator('[data-post-region]')).toHaveText(['Hips and legs', 'Chest', 'Shoulders', 'Triceps']);
+    await expect(map.locator('[data-post-region="Hips and legs"] .ea-gym-muscle')).toHaveAttribute('data-level', '3');
+    await expect(map.locator('[data-post-region="Chest"] .ea-gym-muscle')).toHaveAttribute('data-level', '2');
+    await expect(map.locator('[data-post-region="Arms"] .ea-gym-muscle')).toHaveAttribute('data-level', '1');
+    // A bar carries no number, and no name is cut at this width.
+    await expect(map.locator('[data-post-regions]')).not.toContainText(/\d/);
+    for (const label of await map.locator('[data-post-region] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // The headline block: no personal best in this workout, so the gold label is the top set; then the name.
+    await expect(card.locator('[data-post-workout-label]')).toHaveAttribute('data-post-workout-label', 'top');
+    await expect(card.locator('[data-post-workout-label]')).toContainText('Top set · Squat 135 lbs × 5');
+    await expect(card.locator('[data-post-workout-progress]')).toHaveCount(0);
+    // The strip: one row, units beside the numbers, nothing wrapped.
+    const strip = card.locator('[data-post-workout-tiles]');
+    await expect(strip.locator('[data-post-readout="volume"]')).toHaveText('3,250lbs');
+    await expect(strip.locator('[data-post-readout="sets"]')).toHaveText('6sets');
+    const tops = await strip.locator('[data-post-readout]').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().bottom)));
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+    // One surface: nothing inside the card draws a frame of its own.
+    expect(await card.evaluate(el => [el, ...el.querySelectorAll('.ea-gym-panel, .ea-gym-well')].filter(n => n !== el).length)).toBe(0);
     await expect(map).toContainText('Front');
     await expect(map).toContainText('Back');
     // The figures: quads at the top level, glutes one below the top or at it, an untrained muscle at 0.
@@ -103,15 +116,25 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-${test.info().project.name}.png`, fullPage: true });
     }
-    // "+5 more" opens the whole list in place, and closes it again.
-    const more = map.locator('[data-post-muscles-more]');
-    await expect(more).toHaveText('+5 more');
-    await more.click();
-    await expect(map.locator('[data-post-muscle]')).toHaveCount(9);
-    for (const label of await map.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // "All muscles" opens every muscle with its exact sets in place, above the strip, and reads "Less"; then closes again.
+    const all = card.locator('[data-post-muscles-all]');
+    await expect(all).toHaveText('All muscles');
+    await expect(card.locator('[data-post-muscle]')).toHaveCount(0);
+    await all.click();
+    await expect(all).toHaveText('Less');
+    await expect(card.locator('[data-post-muscle]')).toHaveCount(9);
+    await expect(card.locator('[data-post-muscle]').nth(0)).toHaveText('Quads4');
+    await expect(card.locator('[data-post-muscle]').nth(1)).toHaveText('Glutes3');
+    await expect(card.locator('[data-post-muscle="upper_chest"]')).toHaveText('Upper chest2');
+    await expect(card.locator('[data-post-muscle-list]')).toContainText('Hard sets per muscle');
+    for (const label of await card.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect((await card.locator('[data-post-muscle-list]').boundingBox())!.y).toBeLessThan((await strip.boundingBox())!.y);
     if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-open-${test.info().project.name}.png`, fullPage: true });
-    await more.click();
-    await expect(map.locator('[data-post-muscle]')).toHaveCount(4);
+    await all.click();
+    await expect(card.locator('[data-post-muscle]')).toHaveCount(0);
+    // "Sets" is the list it was, opening in place.
+    await card.locator('[data-post-sets-toggle]').click();
+    await expect(card.locator('[data-post-set-line]').first()).toBeVisible({ timeout: 15_000 });
     // Nothing pushes the card wider than the phone.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
