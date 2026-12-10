@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MUSCLE_LABELS, MUSCLE_LIST_MAX, muscleLevel, muscleLevels, muscleSetsLabel, type MuscleCount } from '@/lib/workouts/muscles';
+import { MUSCLE_LABELS, MUSCLE_LIST_MAX, muscleLevel, muscleLevels, muscleSetsLabel, plateStates, type MuscleCount, type PlateState } from '@/lib/workouts/muscles';
 import type { MuscleGroup } from '@/lib/workouts/set-fields';
 
 /**
@@ -60,12 +60,18 @@ const BACK: Plate[] = [
   ...pair('calves', 25, 133, 11, 36, 5),
 ];
 
-function Figure({ plates, label, levels }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number> }) {
+/**
+ * One figure. A plate says two things (Dec 9 2026): its LEVEL (how many sets,
+ * by colour) and its STATE — `targeted` is filled, `assisted` (the muscle only
+ * ever helped) is an outline, `untrained` is a faint fill. The drawing scales
+ * with `size`; the outline stays 1.5 px at every size.
+ */
+function Figure({ plates, label, levels, states, size }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number>; states: Record<MuscleGroup, PlateState>; size: number }) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true" focusable="false">
+      <svg viewBox={`0 0 ${W} ${H}`} width={size} height={Math.round((size * H) / W)} aria-hidden="true" focusable="false" style={{ overflow: 'visible' }}>
         {plates.map((p, i) => (
-          <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 4} className="ea-gym-muscle" data-level={p.m ? levels[p.m] : 0} data-muscle={p.m ?? undefined} />
+          <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 4} className="ea-gym-muscle" data-level={p.m ? levels[p.m] : 0} data-state={p.m ? states[p.m] : 'untrained'} data-muscle={p.m ?? undefined} />
         ))}
       </svg>
       <span className="ea-mech-micro">{label}</span>
@@ -73,19 +79,27 @@ function Figure({ plates, label, levels }: { plates: Plate[]; label: string; lev
   );
 }
 
+/** The two figures, front and back, for any list of counts. `size` is one figure's width in px. */
+export function MuscleFigures({ counts, size = W, gap = 8 }: { counts: ReadonlyArray<MuscleCount>; size?: number; gap?: number }) {
+  const levels = muscleLevels(counts);
+  const states = plateStates(counts);
+  return (
+    <div className="flex shrink-0" style={{ gap }} data-muscle-figures={size}>
+      <Figure plates={FRONT} label="Front" levels={levels} states={states} size={size} />
+      <Figure plates={BACK} label="Back" levels={levels} states={states} size={size} />
+    </div>
+  );
+}
+
 export default function MuscleMap({ counts }: { counts: MuscleCount[] }) {
   const [open, setOpen] = useState(false);
   if (counts.length === 0) return null;
-  const levels = muscleLevels(counts);
   const highest = counts[0].sets;
   const more = counts.length - MUSCLE_LIST_MAX;
   const listed = open ? counts : counts.slice(0, MUSCLE_LIST_MAX);
   return (
     <div className="ea-gym-muscle-line mx-3 mt-3 flex flex-col items-center gap-3 pt-3 min-[420px]:flex-row" data-post-muscles={counts.length}>
-      <div className="flex shrink-0 gap-2">
-        <Figure plates={FRONT} label="Front" levels={levels} />
-        <Figure plates={BACK} label="Back" levels={levels} />
-      </div>
+      <MuscleFigures counts={counts} />
       <div className="w-full min-w-0 min-[420px]:flex-1">
         <ul className="grid grid-cols-2 gap-x-4 gap-y-2 min-[420px]:grid-cols-1">
           {listed.map(c => (
@@ -95,7 +109,7 @@ export default function MuscleMap({ counts }: { counts: MuscleCount[] }) {
                 {/* Under 420 px the word "sets" would cut the muscle's name: the number stays, the line under the list names the unit. */}
                 <span className="ea-mech-readout shrink-0 text-xs">{muscleSetsLabel(c.sets).split(' ')[0]}<span className="hidden min-[420px]:inline"> {muscleSetsLabel(c.sets).split(' ')[1]}</span></span>
               </div>
-              <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gym-muscle-0)' }}>
+              <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gym-track)' }}>
                 <div className="ea-gym-muscle h-full rounded-full" data-level={muscleLevel(c.sets, highest)} style={{ width: `${Math.max(8, Math.round((c.sets / highest) * 100))}%`, filter: 'none' }} />
               </div>
             </li>
