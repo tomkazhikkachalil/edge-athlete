@@ -1,6 +1,6 @@
 # Development Log
 
-## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport (branch `feat/after-round-parts`, not merged)
+## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 
 **What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.
 
@@ -16,7 +16,9 @@
 
 **Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px and 1280 px in both themes. After merging `main` (the Training numbers, #1740 and #1741): `npm run verify` exit 0 (7,648 tests), `check:schema` and `check:schema:prod` 0, and `golf-profile`, `live-stage`, `profile-sports`, `sport-profile`, `training-tab-numbers` pass again at phone width.
 
-**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen. The merge and the prod probe are still to do.
+**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen.
+
+**Production.** Merged as #1742; `/api/health` shows `c12d1a44`. Smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`, behind the launch gate); smoke `mobile` 3 pass, 1 fail by design (`tab-bar`'s signed-out step); `golf-profile` and `profile-sports` pass in `mobile` on production.
 
 **Seen, not fixed.** On Golf Trends the small "Score to par" chart's lowest scale number sits on the first date label at 1280 px.
 
