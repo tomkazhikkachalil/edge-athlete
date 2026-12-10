@@ -1,5 +1,23 @@
 # Development Log
 
+## December 10, 2026 (04:41) — The Training tab report, and four numbers it found wrong: live on production (`7c43744d`, #1740)
+
+**What prompted it.** Tom asked for the profile's Training tab as it is: pictures, and how each number is worked out. A throwaway capture seeded one athlete on staging (20 workouts over ten weeks, 6 activities, tests, body entries) and photographed every view as the owner and as a visitor. Working the week's numbers by hand against the screen matched everywhere except the streak, which read 6 for ten weeks in a row. The report page is private to Tom.
+
+**What was wrong, and the fix (#1740, no migration).**
+1. **Height, weight and age never appeared** (hero, "Body metrics" card, settings window), for the owner too, since Oct 14. `/api/vitals` sends `currentBodyMetrics` and `trainingPrivacy`; `TrainingTab` read the two names from before that day's rename. `training-rename.test.ts` even listed the old names as ones that survive. The tab now reads what the route sends.
+2. **A streak stopped at every clock change.** `sessionsStreakWeeks` stepped back a fixed 168 hours; the week of Nov 1 is 169. Every Monday-to-Monday step in `session-math.ts` now goes by calendar date (`shiftWeeks`): the streak, "last week" for the arrows, the end of this week for active days. The weekly bars already did.
+3. **59:59 read "60 min"**, 1:59:50 "1 h 60 min", 182 cm 5'12": each rounded its smaller unit on its own. Now rounded whole, then split.
+4. **"+1.3000000000000007 in since first recorded"**: two decimals at most.
+
+**A decision taken while fixing 1, for Tom to confirm.** The card has an Age tile, so making the card draw again would have shown an athlete's age to visitors for the first time in eight weeks. The age is now the owner's, on the card and in the window behind it; a visitor gets height and weight, and no card when Body is private. The design before Oct 14 showed age to visitors.
+
+**Proof.** `npm run verify` exit 0 (7,625 tests); audit, guardrails, blocklists 0. `training-tab-numbers.test.ts` sets its own time zone (CI is UTC, where a week is always 168 hours) and passes with the machine in UTC. Staging: `e2e/training-tab-numbers.spec.ts` (browser in Toronto, 28 weekly workouts) in `mobile`, `desktop`, `webkit-mobile`; `training-mobile`, `activities-profile`, `workout-muscles-view` still pass. Production: `/api/health` shows `7c43744d`; the new spec passes in `mobile`; smoke `desktop` 15 pass, 2 fail by design; `mobile` 3 pass, 1 fail by design.
+
+**Found, not fixed (waiting on Tom).** Height and weight cards wear "Personal Best" / "PB: first value". A lift logged in kg shows lbs in the Exercises list and on its chart's scale. Smaller: the latest best is cut off at 375 px; a session's time is spelled two ways ("55 min", "55:00"); the "by session" chart plots a hidden session and a typed-in max like any other; the Overview reads 52 weeks (500 sessions) while History reads everything; activities' "this week" is counted in UTC; `/api/vitals` sends the date of birth to any viewer who may see the profile.
+
+**Mistakes of mine.** The report called "1-Mile Run 0:06" doubtful: it was my seed (the app stores that time in seconds). A large-screen test run hung twice on a hidden second settings button before its own cleanup ran, so up to four QA accounts wait for the 24-hour sweep on staging.
+
 ## December 10, 2026 (01:49) — Maintenance pass after the gym follow-ups: every gate green on `7b894172`, nothing to fix
 
 **What.** The checklist, on a fresh worktree of `main` (`7b894172`; `npm ci`). No code change came out of it. Production serves `560a97d6`, the last commit with code: the two commits after it are docs only, and `scripts/vercel-ignore-build.mjs` skips a build for those on purpose.
