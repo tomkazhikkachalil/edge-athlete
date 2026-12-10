@@ -1,10 +1,20 @@
 # Development Log
 
+## December 10, 2026 (01:49) — Maintenance pass after the gym follow-ups: every gate green on `7b894172`, nothing to fix
+
+**What.** The checklist, on a fresh worktree of `main` (`7b894172`; `npm ci`). No code change came out of it. Production serves `560a97d6`, the last commit with code: the two commits after it are docs only, and `scripts/vercel-ignore-build.mjs` skips a build for those on purpose.
+
+**Proof.** `npm run verify` exit 0 (typecheck, lint with zero warnings, 7,613 tests in 753 files, build, syntax floor). `npm audit --omit=dev`: 0 vulnerabilities. Hardening guardrails and blocklists pass. `check:schema` and `check:schema:prod` exit 0: ledger head 338 on both, every file has run. Staging, production build on its own port, `@smoke` one project at a time: `desktop` 17 of 17; `mobile`, `webkit-mobile`, `android`, `firefox-mobile` 4 of 4 each. The installed app (`install-app`, `offline`, `sw-static-cache`): `desktop` 1 pass; `mobile` and `android` 6 pass, 2 skipped by design. Production (`/api/health` ok, `560a97d6`), `@smoke`, one probe at a time: `desktop` 15 pass, 2 fail by design behind the launch gate (`landing`, `org-site`); `mobile` and `android` 3 pass, 1 fail by design (`tab-bar`, signed out).
+
+**Not done, on purpose.** No dependency was upgraded (minor updates are available for Playwright, Supabase, Sentry and Tailwind; none is a security fix, and the brief was "without breaking anything"). No WebKit probe against production (the Vercel checkpoint stops it; WebKit passed on staging). There is no App Store or Google Play app yet: "the downloaded app" is the installed web app, which takes a new version from the service worker.
+
+**Not proven.** A real phone.
+
 ## December 10, 2026 (00:59) — Three small items after the Muscles view: a visible level 1 outline, the owner's `/u/` link, a guardian's switch for weight suggestions: live on production (`560a97d6`, migration 338)
 
 **What.** **#1736:** a muscle that only assisted at level 1 was drawn as a 1.5 px line in the pale level 1 fill colour and nearly vanished on the small figure. Level 1 outlines now use `--gym-muscle-1-line` (light `#9673f5`, dark `#6650b8`); fills and the outlines of levels 2 and 3 are unchanged. **#1737:** a guardian can allow weight suggestions for a supervised athlete. One switch, "Weight suggestions", on the family console's Controls screen under the five rows; off by default; a full guardian only; refused while the account is locked. With it on the athlete is as an adult: "Calibrate" is offered, a pass turns suggestions on, they switch them themselves. Taken back, the settings read answers off at once; allowed again, it is as the athlete left it. The value is `training_settings.guardian_allows` (migration 338; the table stays service role only), written only by `setGuardianAllows`; each change is a `weight_suggestions` row in the safety feed and an entry in the shared record, and the athlete is told.
 
-**Tom's decisions (Dec 10).** Its own switch, not a level: the quick sets leave it alone. The athlete still calibrates, as an adult must. Mine, said to Tom and open to reversal: "both must agree" does not apply to it (that rule is about the five rows), and the athlete's refusal now reads "Weight suggestions are off. A guardian can allow them in Controls."
+**Tom's decisions (Dec 10).** Its own switch, not a level: the quick sets leave it alone. The athlete still calibrates, as an adult must. Mine, confirmed by Tom later the same day: "both must agree" does not apply to it (that rule is about the five rows), and the athlete's refusal now reads "Weight suggestions are off. A guardian can allow them in Controls."
 
 **A wrong claim, corrected.** I had reported that the Muscles tab was missing on `/u/[username]` even for the owner. It is not: the page sends the owner to `/athlete` with the address kept, so `/u/<handle>?tab=training&view=muscles` already landed on Muscles. No app change; `e2e/workout-muscles-view.spec.ts` now pins it, and the spec line is corrected.
 
