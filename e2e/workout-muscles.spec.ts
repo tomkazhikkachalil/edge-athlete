@@ -60,14 +60,14 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
       return JSON.stringify([e?.primary_muscles ?? null, e?.secondary_muscles ?? null]);
     }, { timeout: 30_000 }).toBe(JSON.stringify([['quads'], ['glutes']]));
 
-    // Finish, then the preview: quads 2 + 2 = 4, glutes 2 + 1 = 3, upper and lower chest 2 each (the warm up is not counted), then six muscles at 1.
+    // Finish, then the preview: quads 2 + 2 = 4, glutes 2 + 1 = 3, upper and lower chest 2 each (the warm up is not counted), then five muscles at 1.
     await page.getByRole('button', { name: 'Finish' }).click();
     await expect(page.locator('[data-finish-routine]')).toBeVisible({ timeout: 20_000 });
     await page.goto(`/app/workout/${sessionId}?step=preview`);
     const card = page.locator('[data-post-workout-card]').first();
     const map = card.locator('[data-post-muscles]');
     await expect(map).toBeVisible({ timeout: 20_000 });
-    await expect(map).toHaveAttribute('data-post-muscles', '10');
+    await expect(map).toHaveAttribute('data-post-muscles', '9');
     await expect(map.locator('[data-post-muscle]')).toHaveCount(4);
     await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('Quads');
     await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('4 sets');
@@ -92,11 +92,11 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-${test.info().project.name}.png`, fullPage: true });
     }
-    // "+6 more" opens the whole list in place, and closes it again.
+    // "+5 more" opens the whole list in place, and closes it again.
     const more = map.locator('[data-post-muscles-more]');
-    await expect(more).toHaveText('+6 more');
+    await expect(more).toHaveText('+5 more');
     await more.click();
-    await expect(map.locator('[data-post-muscle]')).toHaveCount(10);
+    await expect(map.locator('[data-post-muscle]')).toHaveCount(9);
     for (const label of await map.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-open-${test.info().project.name}.png`, fullPage: true });
     await more.click();

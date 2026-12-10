@@ -48,6 +48,14 @@ describe('the tags (E1)', () => {
     expect(MUSCLE_TAGS.dips.primary).toEqual(['triceps', 'lower_chest']);
     expect(MUSCLE_TAGS.lateral_raise.primary).toEqual(['side_delts']);
     expect(MUSCLE_TAGS.barbell_row.secondary).toContain('rear_delts');
+    // Tom's review of the table (Dec 9 2026): five rows corrected; flat bench and push-ups keep both chest halves as main.
+    expect(MUSCLE_TAGS.squat).toEqual({ primary: ['quads', 'glutes'], secondary: ['adductors', 'lower_back', 'abs'] });
+    expect(MUSCLE_TAGS.leg_press).toEqual({ primary: ['quads'], secondary: ['glutes', 'adductors'] });
+    expect(MUSCLE_TAGS.dumbbell_row).toEqual({ primary: ['lats', 'mid_back'], secondary: ['rear_delts', 'biceps', 'forearms'] });
+    expect(MUSCLE_TAGS.snatch).toEqual({ primary: ['glutes', 'quads', 'upper_traps'], secondary: ['front_delts', 'hamstrings', 'lower_back'] });
+    expect(MUSCLE_TAGS.lunge).toEqual({ primary: ['quads', 'glutes'], secondary: ['hamstrings', 'adductors', 'abductors'] });
+    expect(MUSCLE_TAGS.bench_press.primary).toEqual(['upper_chest', 'lower_chest']);
+    expect(MUSCLE_TAGS.push_ups.primary).toEqual(['upper_chest', 'lower_chest']);
   });
 
   it('a custom name copies the closest catalog exercise: the alias first, then shared words; a tie or nothing is no tags', () => {
