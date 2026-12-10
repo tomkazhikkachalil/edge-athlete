@@ -1,5 +1,5 @@
-import { test, expect, type Page } from './helpers/test';
-import { apiAs, readErrorBody } from './helpers/qa-user';
+import { test, expect, request as pwRequest, type Browser } from './helpers/test';
+import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
 import { savedAfter } from './helpers/workouts';
 
 // The change note of Dec 9 2026 (Part 2): the preview and the feed card are
@@ -11,8 +11,16 @@ import { savedAfter } from './helpers/workouts';
 
 const photo = (path: string) => ({ url: path, type: 'image' });
 
-async function workoutCard(page: Page, phone: boolean) {
-  const api = await apiAs('state.json');
+/** EA_THEME=dark runs the same test on a dark account (for the pictures). */
+const DARK = process.env.EA_THEME === 'dark';
+
+async function workoutCard(browser: Browser, phone: boolean) {
+  // Its own account: the routine's history is this test's alone.
+  const user = await createQaUser({ displayName: 'Card Cam', firstName: 'Card', lastName: 'Cam', themePrefs: { mode: DARK ? 'on' : 'off' } });
+  const storageState = await mintStorageState(user);
+  const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState, extraHTTPHeaders: bypassHeaders() });
+  const ctx = await browser.newContext({ storageState, viewport: phone ? { width: 375, height: 812 } : { width: 1280, height: 800 }, extraHTTPHeaders: bypassHeaders() });
+  const page = await ctx.newPage();
   const routineName = `Push day ${Date.now() % 100000}`;
   const sessions: string[] = [];
   let routineId = '';
@@ -83,7 +91,7 @@ async function workoutCard(page: Page, phone: boolean) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) {
       await post.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-media-${test.info().project.name}.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-media-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
     }
     // (The Finish tap above completed the second session: it is now the routine's last.)
 
@@ -105,23 +113,23 @@ async function workoutCard(page: Page, phone: boolean) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) {
       await post.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-hero-${test.info().project.name}.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-hero-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
     }
   } finally {
-    for (const id of sessions) await api.delete(`/api/workouts/${id}`).catch(() => undefined);
-    if (routineId) await api.delete(`/api/workout-routines/${routineId}`).catch(() => undefined);
+    await ctx.close();
     await api.dispose();
+    await deleteQaUser(user.id);
   }
 }
 
 const NAME = 'the workout card: media leads at 16 by 9 with a counter and a compact map; without media the map is the hero; the progress line against the routine\'s last session';
 
-test(NAME, async ({ page }) => {
+test(NAME, async ({ browser }) => {
   test.setTimeout(180_000);
-  await workoutCard(page, false);
+  await workoutCard(browser, false);
 });
 
-test(`${NAME} @mobile`, async ({ page }) => {
+test(`${NAME} @mobile`, async ({ browser }) => {
   test.setTimeout(180_000);
-  await workoutCard(page, true);
+  await workoutCard(browser, true);
 });
