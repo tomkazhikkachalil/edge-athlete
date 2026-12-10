@@ -224,6 +224,9 @@ export const COPY = {
     FINISH_ROUND_TITLE: 'Finish this round?',
     FINISH_ROUND_CONFIRM: 'The round is recorded as played — scores can still be fixed afterwards. Nothing is posted until you tap Post on the review screen.',
     FINISH_ROUND_ACTION: 'Finish round',
+    // The live stage's options (Dec 10 2026): the slide is the confirmation,
+    // so the confirm's words sit behind the sheet's info icon.
+    FINISH_ROUND_INFO: 'Recorded as played. Scores can still be fixed. Nothing is posted until you slide to post.',
     REOPEN_TITLE: 'Pick up where you left off?',
     // Discard from the prompt is destructive — it is confirmed, and the
     // confirm says what goes (Tom, Oct 7 2026, from his phone).

@@ -116,6 +116,13 @@ export function toneTextVar(tone: ScoreTone): string {
   return tone === 'text' ? 'var(--mech-text)' : `var(--mech-${tone}-text)`;
 }
 
+/** A ROUND's total to par (after-the-round spec, Dec 10 2026 — C1): good when
+ *  even or under, plain text when over. A total is never red; a single hole
+ *  still is. */
+export function totalTone(toPar: number | null | undefined): ScoreTone {
+  return typeof toPar === 'number' && toPar <= 0 ? 'good' : 'text';
+}
+
 // ── The totals strip and the tabs ────────────────────────────────────────────
 export interface CardTotals {
   /** Recorded holes. */

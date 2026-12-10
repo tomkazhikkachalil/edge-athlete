@@ -790,7 +790,7 @@ export default function FeedPage() {
             {/* Quick links to the athlete's sport pages (rounds, trends) —
                 adapter-declared; renders nothing for sports without them. */}
             {profile?.sport && (
-              <SportQuickLinks sport={profile.sport} variant="card" />
+              <SportQuickLinks sport={profile.sport} variant="card" profileId={user?.id} />
             )}
 
             {/* Connection Suggestions */}

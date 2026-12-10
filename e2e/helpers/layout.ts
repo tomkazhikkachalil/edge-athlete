@@ -7,9 +7,10 @@ import type { Page } from '@playwright/test';
  */
 
 export interface FilterBarGaps {
-  /** px between the controls row's bottom edge and the status strip's top. */
-  controlsToStatus: number;
-  /** px between the status strip's bottom edge and the next visible block
+  /** px between the controls row's bottom edge and the status strip's top;
+   *  null when the strip is hidden (the Sports tab with no filter on). */
+  controlsToStatus: number | null;
+  /** px between the bar's last row (the status strip, else the controls) and the next visible block
    *  after the bar (the grid, an empty state, a spinner); null when the bar
    *  is the last thing in its container. */
   statusToNext: number | null;
@@ -27,9 +28,11 @@ export async function filterBarGaps(page: Page, scope: string): Promise<FilterBa
     const bar = root?.querySelector('[data-filter-bar]');
     const controls = bar?.querySelector('[data-filter-controls]');
     const status = bar?.querySelector('[data-filter-status]');
-    if (!bar || !controls || !status) return null;
+    if (!bar || !controls) return null;
     const round = (n: number) => Math.round(n * 10) / 10;
-    const s = status.getBoundingClientRect();
+    // The Sports tab hides the status strip while no filter is on (Dec 10
+    // 2026): the bar's last row is then the controls row.
+    const s = (status ?? controls).getBoundingClientRect();
     let next = bar.nextElementSibling;
     while (next) {
       const r = next.getBoundingClientRect();
@@ -38,7 +41,7 @@ export async function filterBarGaps(page: Page, scope: string): Promise<FilterBa
       next = next.nextElementSibling;
     }
     return {
-      controlsToStatus: round(s.top - controls.getBoundingClientRect().bottom),
+      controlsToStatus: status ? round(s.top - controls.getBoundingClientRect().bottom) : null,
       statusToNext: next ? round(next.getBoundingClientRect().top - s.bottom) : null,
       next: next ? next.tagName.toLowerCase() + '.' + (typeof next.className === 'string' ? next.className.split(/\s+/).slice(0, 4).join('.') : '') : null,
     };

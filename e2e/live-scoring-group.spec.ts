@@ -98,7 +98,7 @@ test('a group round finishes when the LAST golfer\'s card fills, not the first; 
     await page.goto(`/live/${live}`);
     await expectScorerOnHole(page, 1, 30_000);
     await expect(page.getByText('Your card is complete')).toHaveCount(0);
-    await expect(page.getByText('This round is final')).toHaveCount(0);
+    await expect(page.locator('[data-live-final]')).toHaveCount(0);
 
     await fill(userB.id, 9);
     await fill(userC.id, 8);
@@ -238,7 +238,8 @@ test('a round finished on another device: the resume pill goes and an open score
     expect((await api.patch(`/api/group-posts/${second}`, { data: { status: 'completed' } })).ok()).toBe(true);
     await expect(page.locator('[data-live-finished-elsewhere]')).toBeVisible({ timeout: 20_000 });
     await expectScorerClosed(page);
-    await expect(page.getByText('This round is final')).toBeVisible();
+    // Dec 10 2026: the final state is the pinned foot with the way to the post.
+    await expect(page.locator('[data-live-foot][data-live-final]').getByRole('link', { name: 'View the post' })).toBeVisible();
   } finally {
     await cleanup('live-scoring-other-device', [
       ...ids.flatMap(id => [

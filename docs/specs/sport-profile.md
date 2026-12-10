@@ -159,6 +159,21 @@ Golf does not fit the stat-line payload — its numbers are scores against par, 
 - My call: the owner's trends page (four charts) and rounds list (search, filters) stay — the profile links to them ("Open full trends", "Edit this round"); redirecting them would drop things the profile does not have.
 - Pinned by `golf-profile-rules.test.ts`, `view.test.ts`, `e2e/golf-profile-api.spec.ts`, `e2e/golf-profile.spec.ts`.
 
+## Golf after the round (Dec 10 2026 — `after-the-round-spec.md`)
+
+Every golf screen after a round is finished is drawn in the mechanical dialect (`.ea-mech`). What counts toward a stat, who sees what, and every address did not change.
+
+- **Which look a sport's profile wears** is one rule, `profileDialect(sportKey)` in `view.ts`: golf is `'mech'`, every other sport `'house'`. The shell (`SportProfile.tsx`) asks it and never names a sport; the next sport to move is one key in that list.
+- **Shared parts** (sport-agnostic, `src/components/mech`): `Readout`, `ExpandableSection`, `DrillTrail`, `PinSwitch`, `InfoToggle`. Golf's own: `RoundTrace`, `HandicapDial`, and the live card's `StrokesDial`, `PuttsFixed`, `StatLamp`, `HoleKeys` used read only.
+- **One score language** (`src/lib/golf/score-card.ts`): a hole takes its colour and mark from its score against par; a round TOTAL is green at even or under and the text colour over par, never red. A missed fairway or green is an empty ring, never a red cross.
+- **Career is two pages at one level:** Overview (the default: dial, Rounds / Scoring avg / Best 18, the latest three rounds, the "Dig deeper" rows) and Details (`?depth=details`: the stat cluster, Year by year, Courses played, Trends, Rivals as sections; a row of Dig deeper opens Details with that section open, by `#years`, `#courses`, `#trends`, `#rivals`).
+- **Season:** seven readouts, then the sections Scores (open), By par, By course (closed; a course filters Rounds), Rounds.
+- **A course's history** is a new level, `?course=<key>`. The key is the catalogue `course_id`, or `n:<lowercased name>` for a course typed by hand (two spellings are two courses). `GET …/sport-profile?sport=golf&course=<key>` answers `{ kind: 'golf-course', history, holes }` behind the same gate. Totals, by-year rows and hole averages fold EVERY round there (a hidden round counts); the rounds listed are the ones the viewer may see. A hole's average is coloured by `averageTone` (green at even or better, text under 0.75, yellow under 1.25, red above) and opens that hole on the latest listed round.
+- **One round layout** (`golf/RoundBody.tsx`) for the golf profile's round page and the owner's `/app/sport/golf/rounds/[id]`: hero (score, nines, round trace, four readouts), the scorecard, the Course section. The scorecard opens with hole, par and score; one control ("Putts, fairways, greens" / "Score only") shows yards, plus or minus, putts, FIR and GIR. The owner's page keeps Back, Edit, Hide, Delete and its edit form unchanged; its hole numbers and course key open the owner's golf profile.
+- **The hole page** is the live scoring card's instruments, read only, with every hole of the round as a key.
+- **Golf Trends** (`/app/sport/golf/trends`): five readouts, the handicap chart always shown, four sections (Score to par open). `TrendLineChart` takes `bare` to sit inside a panel; its hover and tap readouts are unchanged.
+- **The API only gained fields:** `courses[]`, a round's `courseKey`, `trace` and `facts`, a hole's `yards`.
+
 ## Wording that does not assume a team game (Nov 16 2026)
 
 A sport without two sides (`sportSums` false: track, running, cycling, swimming, rowing) reads in its own words. Each is one rule, used at every site:

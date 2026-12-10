@@ -8,6 +8,7 @@
 
 import { useState } from 'react';
 import GolfRoundCard from './golf/GolfRoundCard';
+import GolfPostPanel from './golf/GolfPostPanel';
 import StatLineCard from './StatLineCard';
 import StatHighlightCard from './StatHighlightCard';
 import { isStatLineData } from '@/lib/sports/stat-schemas';
@@ -93,13 +94,12 @@ export default function SportPostBody({
     const soloExpandable = !groupScorecard && !!golfRound;
     return (
       <>
-        <StatHighlightCard
-          sportKey={sportKey}
-          statsData={statsData}
-          golfRound={golfRound}
-          groupScorecard={groupScorecard}
+        {/* Dec 10 2026: golf's card is the round panel (the same builder's
+            numbers, the same two ways into the detail). */}
+        <GolfPostPanel
+          highlights={highlights}
+          showCourse={!hasMedia}
           viewerId={viewerId}
-          author={author}
           onExpand={
             groupScorecard
               ? onExpandScorecard

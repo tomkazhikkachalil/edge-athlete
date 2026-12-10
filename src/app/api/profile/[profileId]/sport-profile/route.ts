@@ -3,8 +3,8 @@ import { isUuid } from '@/lib/uuid';
 import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { readSportProfile, sportProfilePayload, sportProfileViewer } from '@/lib/sport-profile/sport-profile-server';
 import { reportRouteError } from '@/lib/observability/report';
-import { readGolfClips, readGolfProfile, readGolfSeasonHoles } from '@/lib/sport-profile/golf-profile-server';
-import { parseGolfYear } from '@/lib/sport-profile/golf-rules';
+import { readGolfClips, readGolfCourse, readGolfProfile, readGolfSeasonHoles } from '@/lib/sport-profile/golf-profile-server';
+import { parseCourseKey, parseGolfYear } from '@/lib/sport-profile/golf-rules';
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const NOT_FOUND = () => NextResponse.json({ error: 'Profile not found' }, { status: 404, headers: PRIVATE });
@@ -45,6 +45,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         const season = await readGolfSeasonHoles(admin, profileId, year, seesHidden, who.user?.id ?? null);
         if (!season) return NextResponse.json({ error: 'Could not load the rounds' }, { status: 500, headers: PRIVATE });
         return NextResponse.json({ supported: true, kind: 'golf-holes', year, holes: season.holes, media: season.media, official: season.official }, { headers: PRIVATE });
+      }
+      // `&course=<key>`: one course's history (Dec 10 2026) — its folded numbers, and the holes of the rounds this viewer may list.
+      const courseKey = parseCourseKey(request.nextUrl.searchParams.get('course'));
+      if (courseKey) {
+        const course = await readGolfCourse(admin, profileId, courseKey, seesHidden);
+        if (!course) return NextResponse.json({ error: 'Could not load the rounds' }, { status: 500, headers: PRIVATE });
+        return NextResponse.json({ supported: true, kind: 'golf-course', course: courseKey, history: course.history, holes: course.holes }, { headers: PRIVATE });
       }
       // `&media=all`: every photo and clip of the listed rounds — golf's Clips tab.
       if (request.nextUrl.searchParams.get('media') === 'all') {

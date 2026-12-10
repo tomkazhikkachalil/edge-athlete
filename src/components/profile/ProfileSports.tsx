@@ -13,18 +13,36 @@
  * Keeps `id="sports"`, the "{Sport} stats" button names and the row shape —
  * the e2e specs (skill-cards-mobile, stats-hub-mobile, equipment) rely on
  * them. The pin controls are SIBLINGS of the stats button, never nested.
+ *
+ * THE SPORT PLATE (after-the-round spec, Dec 10 2026 — D6, A14, H3). A pinned
+ * sport is one recessed plate in the mechanical dialect, the same for every
+ * sport:
+ *   line 1 — the whole line opens the sport's profile: icon, name, the
+ *            sport's headline number in mono with its label and the
+ *            provenance tick, a chevron. Golf's reads "7.4 HCP EST"; a sport
+ *            with no headline says its progress or "No stats yet".
+ *   line 2 — the owner's: the sport's own page keys (the adapter's
+ *            `getNavLinks()` — golf: Rounds and Trends; a stat-line sport:
+ *            its games and Trends), then the move keys and the PIN SWITCH
+ *            (gold when on). Same write, same "Pins are full".
+ * A visitor sees line 1 only, as before (the keys' pages are the owner's).
+ * The quick-link chips that used to sit above this section are these keys.
+ * Nothing here names a sport: the plate is filled from the skill card and
+ * the adapter, so the next sport gets it for free.
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { getSportAdapter } from '@/lib/sports';
 import { getSportDefinition } from '@/lib/sports/SportRegistry';
 import type { SkillProvenance, SportSkillCard } from '@/lib/sports/server/types';
+import PinSwitch from '@/components/mech/PinSwitch';
 import { provenanceIcon } from '../SportSkillCards';
 import { useToast } from '../Toast';
 import FaIcon from '@/components/FaIcon';
 import { faChevronDown } from '@/lib/icons/fa/chevron-down';
 import { faChevronRight } from '@/lib/icons/fa/chevron-right';
 import { faChevronUp } from '@/lib/icons/fa/chevron-up';
-import { faThumbtack } from '@/lib/icons/fa/thumbtack';
 import { sportIcon } from '@/lib/sports/sport-icons';
 
 interface ProfileSportsProps {
@@ -47,6 +65,19 @@ const PROVENANCE_TITLE: Record<SkillProvenance, string> = {
 };
 
 type PinChange = { kind: 'pin'; key: string } | { kind: 'unpin'; key: string } | { kind: 'move'; key: string; position: number };
+
+/** The sport's own pages, as short key names: "View all rounds" → "Rounds". */
+function pageKeys(sportKey: SportSkillCard['sportKey']): { href: string; label: string }[] {
+  try {
+    return getSportAdapter(sportKey).getNavLinks().map(link => {
+      const short = link.label.replace(/^view all /i, '');
+      return { href: link.href, label: short.charAt(0).toUpperCase() + short.slice(1) };
+    });
+  } catch {
+    // An adapter-less or unregistered sport has no pages of its own.
+    return [];
+  }
+}
 
 export default function ProfileSports({ cards, isOwner, onOpenSport, onCardsChange }: ProfileSportsProps) {
   const { showError } = useToast();
@@ -87,65 +118,79 @@ export default function ProfileSports({ cards, isOwner, onOpenSport, onCardsChan
   const headlineOf = (card: SportSkillCard, large: boolean) =>
     card.headline ? (
       <span className="flex items-baseline gap-1.5 min-w-0">
-        <span className={`${large ? 'text-2xl' : 'text-base'} font-bold text-primary tabular-nums`}>{card.headline.value}</span>
-        <span className="text-xs text-muted truncate">{card.headline.label}</span>
-        <FaIcon icon={provenanceIcon(card.headline.provenance)} className={`${card.headline.provenance === 'entered' || card.headline.provenance === 'imported' ? 'text-muted' : 'text-brand-fg'} text-[10px]`} title={PROVENANCE_TITLE[card.headline.provenance]} />
+        <span className={`ea-mech-readout ${large ? 'text-[22px]' : 'text-base'} leading-none`}>{card.headline.value}</span>
+        <span className="ea-mech-micro truncate">{card.headline.label}</span>
+        <FaIcon icon={provenanceIcon(card.headline.provenance)} className="text-[10px]" style={{ color: card.headline.provenance === 'entered' || card.headline.provenance === 'imported' ? 'var(--mech-label)' : 'var(--mech-accent-light)' }} title={PROVENANCE_TITLE[card.headline.provenance]} />
       </span>
     ) : card.progress ? (
-      <span className="text-xs text-muted">{card.progress.count} of {card.progress.needed} {card.progress.label}</span>
+      <span className="ea-mech-micro">{card.progress.count} of {card.progress.needed} {card.progress.label}</span>
     ) : (
-      <span className="text-xs text-muted">{card.state === 'empty' ? 'No stats yet' : 'View stats'}</span>
+      <span className="ea-mech-micro">{card.state === 'empty' ? 'No stats yet' : 'View stats'}</span>
     );
 
   const pinButton = (card: SportSkillCard) =>
     canControl ? (
-      <button
-        type="button"
-        onClick={() => change({ kind: card.pinned ? 'unpin' : 'pin', key: card.sportKey })}
+      <PinSwitch
+        on={card.pinned}
+        onToggle={() => change({ kind: card.pinned ? 'unpin' : 'pin', key: card.sportKey })}
         disabled={busy === card.sportKey}
-        className="ea-icon-btn text-secondary shrink-0"
-        aria-label={`${card.pinned ? 'Unpin' : 'Pin'} ${card.sportLabel}`}
-        aria-pressed={card.pinned}
+        label={`${card.pinned ? 'Unpin' : 'Pin'} ${card.sportLabel}`}
         data-sport-pin={card.sportKey}
-      >
-        <FaIcon icon={faThumbtack} className={card.pinned ? 'text-brand-fg' : 'text-muted'} />
-      </button>
+      />
     ) : null;
 
+  // One or two pinned sports: each plate is one row on a large screen (the
+  // keys and the pin on the right). From three: two plates per row, stacked inside.
+  const wide = pinned.length < 3;
+
   return (
-    <section id="sports" aria-label="Sports" className="space-y-3">
+    <section id="sports" aria-label="Sports" className="ea-mech space-y-3 bg-transparent">
       {pinned.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-sports-pinned="">
+        <div className={`grid grid-cols-1 gap-3 ${wide ? '' : 'lg:grid-cols-2'}`} data-sports-pinned="">
           {pinned.map((card, i) => {
             const def = getSportDefinition(card.sportKey);
+            const keys = canControl && card.enabled ? pageKeys(card.sportKey) : [];
             return (
-              <div key={card.sportKey} className="bg-surface rounded-xl shadow-sm border border-border p-4 flex flex-col gap-3" data-sport-card={card.sportKey} data-sport-pinned="">
-                <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-full bg-brand-soft text-brand-fg-strong flex items-center justify-center shrink-0">
-                    <FaIcon icon={sportIcon(def.sport_key)} className="text-lg" />
-                  </span>
-                  <span className="text-base font-bold text-primary min-w-0 truncate">{card.sportLabel}</span>
-                  <span className="ml-auto flex items-center gap-1">
-                    {canControl && pinned.length > 1 && (
-                      <>
-                        <button type="button" onClick={() => change({ kind: 'move', key: card.sportKey, position: i })} disabled={i === 0 || busy === card.sportKey} className="ea-icon-btn text-secondary disabled:opacity-40" aria-label={`Move ${card.sportLabel} up`}>
-                          <FaIcon icon={faChevronUp} className="text-xs" />
-                        </button>
-                        <button type="button" onClick={() => change({ kind: 'move', key: card.sportKey, position: i + 2 })} disabled={i === pinned.length - 1 || busy === card.sportKey} className="ea-icon-btn text-secondary disabled:opacity-40" aria-label={`Move ${card.sportLabel} down`}>
-                          <FaIcon icon={faChevronDown} className="text-xs" />
-                        </button>
-                      </>
-                    )}
-                    {pinButton(card)}
-                  </span>
-                </div>
-                {headlineOf(card, true)}
+              <div key={card.sportKey} className={`ea-mech-recess rounded-2xl p-1.5 flex flex-col ${wide ? 'lg:flex-row lg:items-center' : ''}`} data-sport-card={card.sportKey} data-sport-pinned="">
+                {/* Line 1: the sport's profile. */}
                 {card.enabled ? (
-                  <button type="button" onClick={() => onOpenSport(card.sportKey)} className="ea-btn-secondary inline-flex items-center justify-center text-sm font-medium" aria-label={`${card.sportLabel} stats`}>
-                    {card.sportLabel} stats
+                  <button type="button" onClick={() => onOpenSport(card.sportKey)} className="ea-mech-btn flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 text-left" aria-label={`${card.sportLabel} stats`} data-sport-plate-open="">
+                    <FaIcon icon={sportIcon(def.sport_key)} className="w-5 shrink-0 text-center text-lg" style={{ color: 'var(--mech-accent-light)' }} />
+                    <span className="min-w-0 shrink truncate text-base font-bold" style={{ color: 'var(--mech-text)' }}>{card.sportLabel}</span>
+                    <span className="ml-auto flex min-w-0 items-center gap-2">
+                      {headlineOf(card, true)}
+                      <FaIcon icon={faChevronRight} className="shrink-0 text-xs" style={{ color: 'var(--mech-chevron)' }} />
+                    </span>
                   </button>
                 ) : (
-                  <span className="text-xs text-muted">Stats coming soon</span>
+                  <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-2.5">
+                    <FaIcon icon={sportIcon(def.sport_key)} className="w-5 shrink-0 text-center text-lg" style={{ color: 'var(--mech-accent-light)' }} />
+                    <span className="min-w-0 truncate text-base font-bold" style={{ color: 'var(--mech-text)' }}>{card.sportLabel}</span>
+                    <span className="ea-mech-micro ml-auto">Stats coming soon</span>
+                  </div>
+                )}
+                {/* Line 2, the owner's: the sport's page keys, the move keys, the pin switch. */}
+                {canControl && (
+                  <div className={`flex items-center gap-1.5 px-1 ${wide ? 'lg:shrink-0 lg:pl-2' : ''}`} data-sport-plate-keys="">
+                    {keys.map(link => (
+                      <Link key={link.href} href={link.href} className="ea-mech-panel ea-mech-btn inline-flex h-10 items-center rounded-xl px-3.5 text-[13px] font-semibold" style={{ color: 'var(--mech-text)' }} data-sport-plate-key={link.label}>
+                        {link.label}
+                      </Link>
+                    ))}
+                    <span className="ml-auto flex items-center">
+                      {pinned.length > 1 && (
+                        <>
+                          <button type="button" onClick={() => change({ kind: 'move', key: card.sportKey, position: i })} disabled={i === 0 || busy === card.sportKey} className="ea-mech-btn inline-flex h-11 w-9 items-center justify-center rounded-lg disabled:opacity-40" style={{ color: 'var(--mech-text-soft)' }} aria-label={`Move ${card.sportLabel} up`}>
+                            <FaIcon icon={faChevronUp} className="text-xs" />
+                          </button>
+                          <button type="button" onClick={() => change({ kind: 'move', key: card.sportKey, position: i + 2 })} disabled={i === pinned.length - 1 || busy === card.sportKey} className="ea-mech-btn inline-flex h-11 w-9 items-center justify-center rounded-lg disabled:opacity-40" style={{ color: 'var(--mech-text-soft)' }} aria-label={`Move ${card.sportLabel} down`}>
+                            <FaIcon icon={faChevronDown} className="text-xs" />
+                          </button>
+                        </>
+                      )}
+                      {pinButton(card)}
+                    </span>
+                  </div>
                 )}
               </div>
             );
@@ -154,33 +199,47 @@ export default function ProfileSports({ cards, isOwner, onOpenSport, onCardsChan
       )}
 
       {rest.length > 0 && (
-        <div className="bg-surface rounded-xl shadow-sm border border-border divide-y divide-border-subtle overflow-hidden" data-sports-rest="">
-          {rest.map(card => {
+        <div className="ea-mech-recess rounded-2xl overflow-hidden" data-sports-rest="">
+          {rest.map((card, i) => {
             const def = getSportDefinition(card.sportKey);
+            // An unpinned sport keeps its page keys too (the owner's): the
+            // old chips never depended on a pin, so neither do these.
+            const keys = canControl && card.enabled ? pageKeys(card.sportKey) : [];
             return (
-              <div key={card.sportKey} className="flex items-center" data-sport-card={card.sportKey}>
+              <div key={card.sportKey} style={i > 0 ? { borderTop: '1px solid var(--mech-hairline)' } : undefined} data-sport-card={card.sportKey}>
+              <div className="flex items-center">
                 {card.enabled ? (
                   <button
                     type="button"
                     onClick={() => onOpenSport(card.sportKey)}
-                    className="ea-interactive flex-1 flex items-center gap-3 px-4 py-3 text-left min-h-[48px] min-w-0"
+                    className="ea-mech-btn flex-1 flex items-center gap-3 px-4 py-3 text-left min-h-[48px] min-w-0"
                     aria-label={`${card.sportLabel} stats`}
                   >
-                    <FaIcon icon={sportIcon(def.sport_key)} className="text-brand-fg-strong w-5 text-center shrink-0" />
-                    <span className="text-sm font-semibold text-primary shrink-0">{card.sportLabel}</span>
-                    <span className="ml-auto flex items-baseline gap-1.5 min-w-0">
+                    <FaIcon icon={sportIcon(def.sport_key)} className="w-5 text-center shrink-0" style={{ color: 'var(--mech-accent-light)' }} />
+                    <span className="text-sm font-semibold shrink-0" style={{ color: 'var(--mech-text)' }}>{card.sportLabel}</span>
+                    <span className="ml-auto flex items-center gap-1.5 min-w-0">
                       {headlineOf(card, false)}
-                      <FaIcon icon={faChevronRight} className="text-xs text-decor shrink-0" />
+                      <FaIcon icon={faChevronRight} className="text-xs shrink-0" style={{ color: 'var(--mech-chevron)' }} />
                     </span>
                   </button>
                 ) : (
                   <div className="flex-1 flex items-center gap-3 px-4 py-3 min-h-[48px] min-w-0">
-                    <FaIcon icon={sportIcon(def.sport_key)} className="text-brand-fg-strong w-5 text-center shrink-0" />
-                    <span className="text-sm font-semibold text-primary shrink-0">{card.sportLabel}</span>
-                    <span className="ml-auto text-xs text-muted">Stats coming soon</span>
+                    <FaIcon icon={sportIcon(def.sport_key)} className="w-5 text-center shrink-0" style={{ color: 'var(--mech-accent-light)' }} />
+                    <span className="text-sm font-semibold shrink-0" style={{ color: 'var(--mech-text)' }}>{card.sportLabel}</span>
+                    <span className="ea-mech-micro ml-auto">Stats coming soon</span>
                   </div>
                 )}
-                {canControl && <span className="pr-2">{pinButton(card)}</span>}
+                {canControl && <span className="pr-1">{pinButton(card)}</span>}
+              </div>
+              {keys.length > 0 && (
+                <div className="flex items-center gap-1.5 px-3 pb-2.5" data-sport-plate-keys="">
+                  {keys.map(link => (
+                    <Link key={link.href} href={link.href} className="ea-mech-panel ea-mech-btn inline-flex h-10 items-center rounded-xl px-3.5 text-[13px] font-semibold" style={{ color: 'var(--mech-text)' }} data-sport-plate-key={link.label}>
+                      {link.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
               </div>
             );
           })}

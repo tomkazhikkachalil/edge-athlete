@@ -17,7 +17,7 @@ import { savedRoundPreviewInput } from '@/lib/golf/final-preview-saved';
 import { asGameFormat, calcMatchStatus, calcStablefordTotal } from '@/lib/golf/formats';
 import { holeHeaderFacts, type TeeSheetSource } from '@/lib/golf/hole-detail';
 import { buildLiveFeed, type FeedCheer } from '@/lib/golf/live-feed';
-import { holeTitleLine, liveStageModel, stepFollowed } from '@/lib/golf/live-stage';
+import { finalTitleLine, holeTitleLine, liveStageModel, stepFollowed } from '@/lib/golf/live-stage';
 import { playerColour } from '@/lib/golf/player-colour';
 import { toCollageItems } from '@/lib/golf/round-media';
 import { isActiveParticipant, isRoundLive } from '@/lib/golf/round-status';
@@ -195,20 +195,13 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
   const showOptions = !final && (owner || partner);
   const followedName = stage.followed?.name ?? 'The round';
 
+  // A final round (after-the-round spec, Dec 10 2026 — R3, H2): the panel's
+  // sentence is gone and its two actions sit in the pinned foot. What a
+  // viewer still has to be TOLD stays: the round finished under their hands.
   const finalLead = final ? (
-    <div className="ea-mech-panel mb-3 flex items-center justify-between gap-3 rounded-2xl p-3" data-live-final="">
-      <div className="min-w-0">
-        <p className="text-sm font-bold text-[color:var(--mech-text)]">This round is final</p>
-        {finishedElsewhere && <p className="text-[13px] text-[color:var(--mech-text-soft)]" data-live-finished-elsewhere="">It was finished while you were scoring, so the scorer has closed.</p>}
-        <p className="text-[13px] text-[color:var(--mech-text-soft)]">{canFixScores ? 'View the scorecard — or open the full card to fix a score.' : 'Scoring is closed.'}</p>
-        {canFixScores && (
-          <button type="button" onClick={onFullCard} className="ea-mech-btn -ml-2 mt-1 inline-flex min-h-[44px] items-center rounded-lg px-2 text-[13px] font-semibold text-[color:var(--mech-accent-light)]" data-live-fix-card="">
-            Full scorecard
-          </button>
-        )}
-      </div>
-      <Link href={viewPostHref} className="ea-mech-next inline-flex h-11 shrink-0 items-center px-4 text-sm font-semibold">View the post</Link>
-    </div>
+    finishedElsewhere
+      ? <p className="mb-2 text-center text-[13px] text-[color:var(--mech-text-soft)]" data-live-finished-elsewhere="">It was finished while you were scoring, so the scorer has closed.</p>
+      : null
   ) : cardComplete ? (
     <p className="mb-2 text-center text-[13px] text-[color:var(--mech-text-soft)]" data-live-card-complete="">Your card is complete — waiting on the rest of the group.</p>
   ) : null;
@@ -265,8 +258,14 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
           )}
         </div>
 
-        {/* C3: the hole title. */}
-        {stageHole !== null && (
+        {/* C3: the hole title; a FINAL round reads the course in its place (H1). */}
+        {final ? (
+          <div className="live-stage-title pointer-events-none absolute left-[14px] right-[66px] z-[2]" data-live-final-headline="">
+            <p className="ea-mech-micro live-stage-title-label">{model.date}</p>
+            <p className="live-stage-course truncate" data-live-final-course="">{model.course.title}</p>
+            <p className="ea-mech-readout live-stage-mint text-[11px]" data-live-final-line="">{finalTitleLine(model)}</p>
+          </div>
+        ) : stageHole !== null && (
           <div className="live-stage-title pointer-events-none absolute left-[14px] z-[2]" data-live-hole={stageHole}>
             <p className="ea-mech-micro live-stage-title-label" aria-hidden="true">Hole</p>
             <p className="live-stage-number ea-mech-readout" aria-hidden="true">{stageHole}</p>
@@ -293,8 +292,10 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
                 <AvatarImage src={row.avatarUrl ?? undefined} alt="" size={26} fallbackInitials={getInitials(row.name)} />
               </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold" data-live-player-name="">{row.name}</span>
-              <span className="ea-mech-micro live-stage-thru shrink-0 max-[359px]:hidden !text-[9px] !tracking-[0.12em]" data-live-thru="">Thru {row.thru}</span>
+              {!final && <span className="ea-mech-micro live-stage-thru shrink-0 max-[359px]:hidden !text-[9px] !tracking-[0.12em]" data-live-thru="">Thru {row.thru}</span>}
               <span className="ea-mech-readout w-[36px] shrink-0 text-right text-[17px] leading-none" style={row.atOrUnderPar ? { color: 'var(--mech-good)' } : undefined} data-live-to-par="">{row.toPar}</span>
+              {/* A final round: the strokes, small and grey, after the score to par. */}
+              {final && <span className="ea-mech-readout live-stage-thru w-[26px] shrink-0 text-right text-[12px] leading-none !font-medium" data-live-strokes="">{row.strokes}</span>}
             </button>
           ))}
         </div>
@@ -363,6 +364,17 @@ export default function LiveStage({ scorecard, viewerId, owner, partner, final, 
               Continue scoring
               <ChevronRightIcon size={18} />
             </button>
+          </div>
+        )}
+        {/* H2: a final round's two actions, where Continue scoring was. The
+            scorecard key is the full scorecard dialog's door (fixing a score
+            included, for whoever may). */}
+        {final && (
+          <div className="live-stage-foot flex shrink-0 gap-2 px-4 pt-2.5" data-live-foot="" data-live-final="">
+            <button type="button" onClick={onFullCard} className="live-stage-option inline-flex h-[52px] min-w-0 flex-1 items-center justify-center rounded-[14px] text-[15px] font-semibold" data-live-final-card="" data-live-fix-card={canFixScores ? '' : undefined}>
+              Scorecard
+            </button>
+            <Link href={viewPostHref} className="live-stage-continue inline-flex h-[52px] min-w-0 flex-[1.4] items-center justify-center rounded-[26px] text-base font-bold">View the post</Link>
           </div>
         )}
       </div>

@@ -21,6 +21,8 @@ interface TrendLineChartProps {
   /** Override the too-few-points message entirely. */
   emptyMessage?: string;
   formatValue?: (v: number) => string;
+  /** No card of its own: the chart sits inside a panel that already frames it (Dec 10 2026). Readouts unchanged. */
+  bare?: boolean;
 }
 
 // Plain-SVG line chart (no chart lib):
@@ -48,6 +50,7 @@ export default function TrendLineChart({
   formatValue,
   pointNoun = 'round',
   emptyMessage,
+  bare = false,
 }: TrendLineChartProps) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -95,9 +98,10 @@ export default function TrendLineChart({
     };
   }, [points, yDomain, rollingWindow]);
 
+  const frame = bare ? '' : 'bg-surface rounded-lg shadow-sm border border-border p-4';
   if (points.length < 2) {
     return (
-      <div className="bg-surface rounded-lg shadow-sm border border-border p-4">
+      <div className={frame}>
         <h3 className="text-sm font-semibold text-primary mb-2">{title}</h3>
         <p className="text-sm text-muted py-8 text-center">
           {emptyMessage ?? `Log at least two ${pointNoun}s with this stat to see a trend.`}
@@ -138,7 +142,7 @@ export default function TrendLineChart({
   const hover = hoverIndex !== null ? points[hoverIndex] : null;
 
   return (
-    <div className="bg-surface rounded-lg shadow-sm border border-border p-4">
+    <div className={frame}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <h3 className="text-sm font-semibold text-primary">{title}</h3>
         {hasAvg && (

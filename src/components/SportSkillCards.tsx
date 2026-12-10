@@ -32,6 +32,7 @@ import type {
   SportSkillCard,
 } from '@/lib/sports/server/types';
 import SportSettingsRow from './SportSettingsRow';
+import { skillGauge } from './sports/skill-gauges';
 import FaIcon from '@/components/FaIcon';
 import { faMedal } from '@/lib/icons/fa/medal';
 import { faBoxArchive } from '@/lib/icons/fa/box-archive';
@@ -125,48 +126,89 @@ export function TileGrid({ tiles }: { tiles: SkillTile[] }) {
   );
 }
 
-function CardBody({ card }: { card: SportSkillCard }) {
+/**
+ * The card's body in the mechanical dialect (after-the-round spec, Dec 10
+ * 2026 — D7), ONE layout for every sport: the sport as a label, a lamp that
+ * says where the headline comes from ("TRACKED · 7 RDS" — lit for tracked and
+ * official numbers, unlit for self-reported and imported ones), the sport's
+ * gauge or its headline as a large readout, the tiles as readouts, and the
+ * door's key. On a large screen it is one row.
+ */
+function CardBody({ card, doorLabel }: { card: SportSkillCard; doorLabel: string | null }) {
   const sportDef = getSportDefinition(card.sportKey);
+  const gauge = skillGauge(card);
+  const lit = card.headline ? OFFICIAL.has(card.headline.provenance) || card.headline.provenance === 'tracked' : false;
   return (
     <>
-      <h2 className="text-sm font-semibold text-secondary flex items-center gap-2">
-        <FaIcon icon={sportIcon(sportDef.sport_key)} />
-        {card.sportLabel}
-      </h2>
-
-      {card.state === 'empty' && (
-        <p className="mt-3 text-sm text-muted">No stats yet</p>
-      )}
-
-      {card.headline && (
-        <div className="mt-3 flex items-baseline gap-2 flex-wrap">
-          <span className="text-3xl font-bold text-primary">{card.headline.value}</span>
-          <span className="text-sm text-muted">
-            {card.headline.label}
-            {card.headline.detail ? ` ${card.headline.detail}` : ''}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="ea-mech-micro flex min-w-0 items-center gap-2">
+          <FaIcon icon={sportIcon(sportDef.sport_key)} />
+          <span className="truncate">{card.sportLabel}</span>
+        </h2>
+        {card.headline && (
+          <span className="inline-flex min-w-0 items-center gap-1.5" title={PROVENANCE_TITLE[card.headline.provenance]} data-skill-lamp={card.headline.provenance}>
+            <span aria-hidden="true" className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={lit ? { backgroundColor: 'var(--mech-good)', boxShadow: '0 0 8px var(--mech-good-glow)' } : { backgroundColor: 'var(--mech-lamp-off)' }} />
+            <span className="ea-mech-micro truncate">
+              {PROVENANCE_LABEL[card.headline.provenance]}
+              {card.headline.detail ? ` ${card.headline.detail}` : ''}
+            </span>
           </span>
-          <ProvenanceChip provenance={card.headline.provenance} />
-        </div>
-      )}
+        )}
+      </div>
 
-      {card.progress && (
-        <div className="mt-3">
-          <p className="text-sm font-medium text-secondary">
-            {card.progress.count} of {card.progress.needed} {card.progress.label}
-          </p>
-          <div className="mt-2 h-1.5 rounded-full bg-surface-muted overflow-hidden">
-            <div
-              className="h-full rounded-full bg-brand"
-              style={{
-                width: `${Math.min(100, Math.round((card.progress.count / card.progress.needed) * 100))}%`,
-              }}
-            />
+      <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+        {card.state === 'empty' && (
+          <p className="ea-mech-micro">No stats yet</p>
+        )}
+
+        {card.headline && (gauge ? (
+          <div className="flex justify-center lg:shrink-0" data-skill-gauge="">{gauge}</div>
+        ) : (
+          <div className="flex items-baseline gap-2 flex-wrap lg:shrink-0" data-skill-headline="">
+            <span className="ea-mech-readout text-[30px] leading-none">{card.headline.value}</span>
+            <span className="ea-mech-micro">{card.headline.label}</span>
           </div>
-          {card.progress.hint && <p className="mt-2 text-xs text-muted">{card.progress.hint}</p>}
-        </div>
-      )}
+        ))}
 
-      <TileGrid tiles={card.tiles} />
+        {card.progress && (
+          <div className="min-w-0 lg:flex-1">
+            <p className="text-sm font-medium" style={{ color: 'var(--mech-text-soft)' }}>
+              {card.progress.count} of {card.progress.needed} {card.progress.label}
+            </p>
+            <div className="mt-2 h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--mech-progress-empty)' }}>
+              <div
+                className="h-full rounded-full"
+                style={{
+                  backgroundColor: 'var(--mech-accent-light)',
+                  width: `${Math.min(100, Math.round((card.progress.count / card.progress.needed) * 100))}%`,
+                }}
+              />
+            </div>
+            {card.progress.hint && <p className="mt-2 text-xs" style={{ color: 'var(--mech-label)' }}>{card.progress.hint}</p>}
+          </div>
+        )}
+
+        {card.tiles.length > 0 && (
+          <div className="grid min-w-0 grid-cols-3 gap-2 lg:flex-1" data-skill-tiles="">
+            {card.tiles.map(tile => (
+              <div key={tile.label} className="ea-mech-recess min-w-0 rounded-xl px-2.5 py-2.5 text-center" title={PROVENANCE_TITLE[tile.provenance]}>
+                <span className="ea-mech-readout block truncate text-[20px] leading-none">{tile.value}</span>
+                <span className="ea-mech-micro mt-1.5 flex items-center justify-center gap-1 !text-[9px] !tracking-[0.04em]">
+                  <span className="truncate">{tile.label}</span>
+                  <FaIcon icon={provenanceIcon(tile.provenance)} className="shrink-0 text-[9px]" style={{ color: tile.provenance === 'entered' || tile.provenance === 'imported' ? 'var(--mech-label)' : 'var(--mech-accent-light)' }} />
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {doorLabel && (
+          <span className="ea-mech-panel inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold" style={{ color: 'var(--mech-text)' }} data-skill-open="">
+            {doorLabel} <span aria-hidden="true">→</span>
+          </span>
+        )}
+      </div>
+
       <SelfPostedNote games={card.selfPostedGames} where="profile" />
 
       <SportSettingsRow items={card.entered} className="mt-3 px-0 pb-0" />
@@ -241,27 +283,24 @@ export default function SportSkillCards({
   }
 
   return (
-    <section id={sectionId} aria-label="Sports">
+    <section id={sectionId} aria-label="Sports" className="ea-mech bg-transparent">
       {cards.map(card => {
-        const shell = 'mt-4 bg-surface rounded-xl shadow-sm border border-border p-4';
-        const body = <CardBody card={card} />;
+        const shell = 'mt-4 ea-mech-recess rounded-2xl p-4';
         const way = door?.(card) ?? null;
+        const body = <CardBody card={card} doorLabel={way ? `Open ${card.sportLabel}` : null} />;
         if (way) {
-          const foot = <p className="mt-3 text-sm font-semibold text-brand-fg">Open {card.sportLabel} <span aria-hidden="true">→</span></p>;
           return 'href' in way ? (
-            <Link key={card.sportKey} href={way.href} className={`block ea-interactive ${shell}`} aria-label={`Open ${card.sportLabel}`} data-sport-profile-door={card.sportKey}>
+            <Link key={card.sportKey} href={way.href} className={`block ea-mech-btn ${shell}`} aria-label={`Open ${card.sportLabel}`} data-sport-profile-door={card.sportKey}>
               {body}
-              {foot}
             </Link>
           ) : (
-            <div key={card.sportKey} role="button" tabIndex={0} onClick={way.onOpen} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); way.onOpen(); } }} className={`cursor-pointer ea-interactive ${shell}`} aria-label={`Open ${card.sportLabel}`} data-sport-layer-door={card.sportKey}>
+            <div key={card.sportKey} role="button" tabIndex={0} onClick={way.onOpen} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); way.onOpen(); } }} className={`cursor-pointer ea-mech-btn ${shell}`} aria-label={`Open ${card.sportLabel}`} data-sport-layer-door={card.sportKey}>
               {body}
-              {foot}
             </div>
           );
         }
         return isOwner && card.detailHref ? (
-          <Link key={card.sportKey} href={card.detailHref} className={`block ea-interactive ${shell}`}>
+          <Link key={card.sportKey} href={card.detailHref} className={`block ea-mech-btn ${shell}`}>
             {body}
           </Link>
         ) : (

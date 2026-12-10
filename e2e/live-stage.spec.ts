@@ -187,9 +187,16 @@ for (const tag of ['', ' @mobile']) {
       await expect(page.getByRole('button', { name: 'Delete Round', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(stage).toBeVisible();
+      // Finish is a slide (Dec 10 2026): the slide is the confirmation, no dialog asks again.
+      // A plain tap on the key does nothing; the info icon holds what the dialog said.
       sheet = await openRoundOptions(page);
       await sheet.locator('[data-round-finish]').click();
-      await page.getByRole('button', { name: /finish/i }).last().click();
+      await expect(page.getByText('Finish this round?')).toHaveCount(0);
+      await expect(stage).toBeVisible();
+      await sheet.getByRole('button', { name: 'About finishing the round' }).click();
+      await expect(sheet.locator('[data-round-finish-info]')).toContainText('Nothing is posted until you slide to post');
+      await expect(sheet.getByRole('button', { name: 'Slide to finish' })).toBeVisible();
+      await sheet.locator('[data-round-finish]').press('Enter');
       await page.waitForURL(`**/athlete/drafts/${made.postId}`, { timeout: 30_000 });
     } finally {
       await cleanup('live-stage-owner', [
@@ -308,12 +315,19 @@ test('live stage, a partner and a spectator: what each sees; a cheer; the round 
     await expect(fan.locator('[data-live-status="final"]')).toBeVisible({ timeout: 45_000 });
     await expect(fan.locator('[data-live-status="live"]')).toHaveCount(0);
     await expect(fan.locator('[data-live-strip] [data-current]')).toHaveCount(0);
-    await expect(fan.locator('[data-live-final]')).toContainText('This round is final');
-    await expect(fan.locator('[data-live-final]').getByRole('link', { name: 'View the post' })).toBeVisible();
+    // Dec 10 2026: the course is the headline, and the two actions are pinned at the foot.
+    await expect(fan.getByText('This round is final')).toHaveCount(0);
+    await expect(fan.locator('[data-live-hole]')).toHaveCount(0);
+    await expect(fan.locator('[data-live-final-headline] [data-live-final-course]')).not.toBeEmpty();
+    await expect(fan.locator('[data-live-foot][data-live-final]').getByRole('link', { name: 'View the post' })).toBeVisible();
+    await expect(fan.locator('[data-live-final] [data-live-final-card]')).toHaveText('Scorecard');
+    await expect(fan.locator(`[data-live-player="${alpha.id}"] [data-live-strokes]`)).not.toBeEmpty();
+    await expect(fan.locator('[data-live-thru]')).toHaveCount(0);
     await expect(fan.locator('[data-cheer]')).toHaveCount(6);
-    // The partner's page: the foot and the options key are gone.
+    // The partner's page: Continue scoring and the options key are gone; the foot holds the final actions.
     await expect(partner.locator('[data-live-status="final"]')).toBeVisible({ timeout: 45_000 });
-    await expect(partner.locator('[data-live-foot]')).toHaveCount(0);
+    await expect(partner.locator('[data-live-continue]')).toHaveCount(0);
+    await expect(partner.locator('[data-live-foot] [data-live-final-card]')).toBeVisible();
     await expect(partner.locator('[data-live-options]')).toHaveCount(0);
   } finally {
     await partnerCtx.close();

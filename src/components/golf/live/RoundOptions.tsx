@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import ConfirmModal from '@/components/ConfirmModal';
+import InfoToggle from '@/components/mech/InfoToggle';
+import SlideToConfirm from '@/components/mech/SlideToConfirm';
 import { useDeleteRound } from '@/hooks/useDeleteRound';
 import { useEndRound } from '@/hooks/useEndRound';
 import { COPY } from '@/lib/copy';
@@ -14,13 +16,18 @@ import type { CompleteGolfScorecard } from '@/types/group-posts';
  * three buttons on the round card. A bottom sheet on a phone; from 900 px a
  * small menu under the three dot key (the stylesheet places it).
  *
- * The actions are the round card's own, unchanged: Finish (the round's owner,
- * once it has a score; asked first; then the draft's page), Manage (the full
- * scorecard dialog), Delete (asked first, in the same words as before: a
- * round nobody scored is deleted, one with scores is discarded, and partners
- * who scored are counted in the question). A playing partner who does not own
- * the round gets one row, the full scorecard, where their media and their
- * own scores are.
+ * Finish is a SLIDE (after-the-round spec, Dec 10 2026 — A12, R1): the same
+ * control as Go Live and Slide to post. The slide is the confirmation, so
+ * the old "Finish this round?" dialog is gone and its words sit behind the
+ * sheet's info icon. The write is the same one (`useEndRound`), for the same
+ * person (the round's owner, once it has a score), and it lands on the same
+ * page (the draft).
+ *
+ * Manage (the full scorecard dialog) and Delete are unchanged: Delete is
+ * asked first, in the same words as before (a round nobody scored is
+ * deleted, one with scores is discarded, and partners who scored are counted
+ * in the question). A playing partner who does not own the round gets one
+ * row, the full scorecard, where their media and their own scores are.
  */
 function Icon({ d }: { d: string }) {
   return (
@@ -48,10 +55,12 @@ export default function RoundOptions({ scorecard, owner, anchor, open, onClose, 
   onDeleted: () => void;
 }) {
   const { group_post, participants } = scorecard;
-  const [ask, setAsk] = useState<'finish' | 'delete' | null>(null);
+  const [askDelete, setAskDelete] = useState(false);
+  const [info, setInfo] = useState(false);
   const { endRound, ending } = useEndRound(group_post.id, onFinished);
   const { deleteRound, deleting } = useDeleteRound(group_post.id, onDeleted);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const infoId = useId();
 
   // Escape closes; the first row takes the focus when it opens.
   useEffect(() => {
@@ -67,6 +76,8 @@ export default function RoundOptions({ scorecard, owner, anchor, open, onClose, 
   const canFinish = owner && group_post.status === 'active';
   const canDelete = owner && group_post.status !== 'completed';
   const row = 'live-stage-option flex h-[52px] w-full items-center gap-3 rounded-[14px] px-4 text-left text-[15px] font-semibold';
+  // Manage and Delete share a row on a phone's sheet; the 264 px menu stacks them.
+  const key = 'live-stage-option flex h-[52px] w-full min-w-0 items-center justify-center gap-2 rounded-[14px] px-2 text-[14px] font-semibold min-[900px]:justify-start min-[900px]:gap-3 min-[900px]:px-4 min-[900px]:text-[15px]';
 
   return (
     <>
@@ -75,23 +86,39 @@ export default function RoundOptions({ scorecard, owner, anchor, open, onClose, 
           <button type="button" aria-label="Close the round options" className="live-stage-scrim absolute inset-0 h-full w-full cursor-default" onClick={onClose} tabIndex={-1} />
           <div ref={sheetRef} role="dialog" aria-modal="true" aria-label="Round options" className="live-stage-sheet ea-mech absolute flex flex-col gap-2 px-4 pb-6" style={anchor ? { ['--options-top' as string]: `${anchor.top}px`, ['--options-right' as string]: `${anchor.right}px` } : undefined}>
             <span aria-hidden="true" className="live-stage-grab mx-auto mb-1 mt-2 h-1 w-10 rounded-full" />
+            <div className="flex min-h-[28px] items-center justify-between gap-2 pl-1">
+              <span className="ea-mech-micro" aria-hidden="true">Round options</span>
+              {canFinish && <InfoToggle open={info} onToggle={() => setInfo(v => !v)} label="About finishing the round" controls={infoId} className="-my-2 -mr-2" />}
+            </div>
+            {canFinish && info && (
+              <p id={infoId} className="px-1 text-[13px] leading-[18px] text-[color:var(--mech-text-soft)]" data-round-finish-info="">{COPY.FORMS.FINISH_ROUND_INFO}</p>
+            )}
             {canFinish && (
-              <button type="button" className={row} disabled={ending} onClick={() => { onClose(); setAsk('finish'); }} aria-label="Finish round" data-round-finish="">
-                <span className="text-[color:var(--mech-accent-light)]"><Icon d={FLAG} /></span>Finish round
-              </button>
+              <SlideToConfirm
+                tone="finish"
+                label="Slide to finish"
+                doneLabel="Round finished"
+                ariaLabel="Slide to finish"
+                icon={<Icon d={FLAG} />}
+                busy={ending}
+                onConfirm={() => { void endRound(); }}
+                keyProps={{ 'data-round-finish': '' }}
+              />
             )}
             {owner ? (
-              <button type="button" className={row} onClick={() => { onClose(); onManage(); }} data-round-manage="">
-                <span className="text-[color:var(--mech-accent-light)]"><Icon d={GEAR} /></span>Manage round
-              </button>
+              <div className={canDelete ? 'grid grid-cols-2 gap-2 min-[900px]:grid-cols-1' : undefined}>
+                <button type="button" className={canDelete ? key : row} onClick={() => { onClose(); onManage(); }} data-round-manage="">
+                  <span className="text-[color:var(--mech-accent-light)]"><Icon d={GEAR} /></span>Manage round
+                </button>
+                {canDelete && (
+                  <button type="button" className={`${key} live-stage-option-delete`} disabled={deleting} onClick={() => { onClose(); setAskDelete(true); }} aria-label="Delete round" data-round-delete="">
+                    <Icon d={TRASH} />Delete round
+                  </button>
+                )}
+              </div>
             ) : (
               <button type="button" className={row} onClick={() => { onClose(); onManage(); }} data-round-full-card="">
                 <span className="text-[color:var(--mech-accent-light)]"><Icon d={TABLE} /></span>Full scorecard
-              </button>
-            )}
-            {canDelete && (
-              <button type="button" className={`${row} live-stage-option-delete`} disabled={deleting} onClick={() => { onClose(); setAsk('delete'); }} aria-label="Delete round" data-round-delete="">
-                <Icon d={TRASH} />Delete round
               </button>
             )}
             <button type="button" className="ea-mech-btn h-[46px] w-full rounded-[14px] text-[15px] font-semibold text-[color:var(--mech-accent-light)]" onClick={onClose} data-round-options-cancel="">
@@ -102,16 +129,7 @@ export default function RoundOptions({ scorecard, owner, anchor, open, onClose, 
       )}
 
       <ConfirmModal
-        isOpen={ask === 'finish'}
-        title={COPY.FORMS.FINISH_ROUND_TITLE}
-        message={COPY.FORMS.FINISH_ROUND_CONFIRM}
-        confirmText={COPY.FORMS.FINISH_ROUND_ACTION}
-        confirmButtonClass="bg-brand hover:bg-brand-hover"
-        onConfirm={() => { setAsk(null); void endRound(); }}
-        onCancel={() => setAsk(null)}
-      />
-      <ConfirmModal
-        isOpen={ask === 'delete'}
+        isOpen={askDelete}
         title={COPY.FORMS.DELETE_ROUND_TITLE}
         message={
           /* The round card's own words (SharedRoundQuickView), for a casual round. */
@@ -122,8 +140,8 @@ export default function RoundOptions({ scorecard, owner, anchor, open, onClose, 
               : COPY.FORMS.DISCARD_ROUND_CONFIRM
         }
         confirmText={COPY.FORMS.DELETE_ROUND_ACTION}
-        onConfirm={() => { setAsk(null); void deleteRound(); }}
-        onCancel={() => setAsk(null)}
+        onConfirm={() => { setAskDelete(false); void deleteRound(); }}
+        onCancel={() => setAskDelete(false)}
       />
     </>
   );
