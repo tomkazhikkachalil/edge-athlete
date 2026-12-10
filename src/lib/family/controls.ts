@@ -290,10 +290,13 @@ export function controlRowOfAuditField(field: string): ControlRow | null {
 }
 /** Feed words: the field ("chats with adults") and a value ("Heads up"). */
 export function auditFieldLabel(field: string): string | null {
+  // The guardian's switch for weight suggestions (338): not a level row, but a Controls change in the same feed.
+  if (field === 'weight_suggestions') return 'weight suggestions';
   const row = controlRowOfAuditField(field);
   return row ? ROW_LABEL[row].toLowerCase() : null;
 }
 export function auditValueLabel(field: string, value: string | null): string | null {
+  if (field === 'weight_suggestions') return value === 'on' ? 'Allowed' : value === 'off' ? 'Off' : value ?? '—';
   if (!controlRowOfAuditField(field)) return null;
   return isControlLevel(value) ? LEVEL_LABEL[value] : value ?? '—';
 }

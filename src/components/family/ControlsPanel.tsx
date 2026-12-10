@@ -42,6 +42,8 @@ interface ControlsPayload {
   controls: Controls;
   suggested: ControlPreset;
   saved: boolean;
+  /** 338: the guardian allows weight suggestions in the gym for this athlete. */
+  weightSuggestions?: boolean;
   updatedAt: string | null;
   updatedByName: string | null;
   visibility: string | null;
@@ -125,6 +127,29 @@ export default function ControlsPanel({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount; state lands after the await
     void load();
   }, [load]);
+
+  /** The weight suggestions switch: its own change through the same route; put back if the save is refused. */
+  const saveWeightSuggestions = async (allowed: boolean) => {
+    if (!data || blocked || !canEdit) return;
+    const before = data;
+    setData({ ...data, weightSuggestions: allowed });
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/guardian/athletes/${athleteId}/controls`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weightSuggestions: allowed }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save the change');
+      setData(json as ControlsPayload);
+    } catch (e) {
+      setData(before);
+      showError('Not saved', e instanceof Error ? e.message : 'Please try again');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async (body: { rows?: Partial<Controls>; preset?: ControlPreset }, optimistic?: Controls) => {
     if (!data || blocked || !canEdit) return;
@@ -304,6 +329,35 @@ export default function ControlsPanel({
           </div>
         );
       })}
+      {/* Weight suggestions (338, Tom Dec 10 2026): one switch of its own, off by default. Not a level: the quick sets
+          leave it alone. Said in words, never by the switch's colour alone. */}
+      {!asAthlete && (
+        <div className={`${CARD} px-4 py-3`} data-family-weight-suggestions={data.weightSuggestions ? 'on' : 'off'}>
+          <Eyebrow>Gym</Eyebrow>
+          <div className="mt-2 flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-primary">Weight suggestions</p>
+              <p className="text-xs text-muted" data-family-weight-suggestions-line="">
+                {data.weightSuggestions
+                  ? `Allowed. ${firstName} does a short test in a workout first, then the app suggests the weight for the next set. ${firstName} can switch them off.`
+                  : `Off. The app does not suggest weights to ${firstName}.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!data.weightSuggestions}
+              aria-label={`Allow weight suggestions for ${firstName}`}
+              disabled={blocked || !canEdit}
+              onClick={() => void saveWeightSuggestions(!data.weightSuggestions)}
+              data-family-weight-suggestions-switch=""
+              className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-60 ${data.weightSuggestions ? 'border-brand bg-brand' : 'border-border-strong bg-surface-sunken'}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${data.weightSuggestions ? 'left-6' : 'left-0.5'}`} />
+            </button>
+          </div>
+        </div>
+      )}
       {asAthlete && (
         <p className="px-1 text-center text-xs text-muted">
           This is what {firstName} sees in their Settings, with an Ask button on each row.

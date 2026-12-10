@@ -4,7 +4,8 @@ import path from 'node:path';
 import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
 import { applyLiveRules, isLiftExercise, rangeOfExercise, type LiveRuleContext } from '../workouts/live-rules';
 import { lastForSets, lastLabel, lastTimeByExercise } from '../workouts/last-time';
-import { cannotEnable, DEFAULT_TRAINING_SETTINGS, settingsOfRow, validateSettingsPatch } from '../workouts/training-settings';
+import { CANNOT_ENABLE_TEXT, cannotEnable, DEFAULT_TRAINING_SETTINGS, guardianAllows, settingsOfRow, validateSettingsPatch, WEIGHT_SUGGESTIONS_AUDIT_FIELD } from '../workouts/training-settings';
+import { auditFieldLabel, auditValueLabel } from '../family/controls';
 import { previewRows, startWithOptions, suggestedFill, suggestionFor, type RoutineSession } from '../workouts/routine-preview';
 import { routineToEntries, type RoutineExercise, type WorkoutRoutine } from '../workouts/routines';
 
@@ -132,6 +133,53 @@ describe('the reps-left settings (training_settings, 336)', () => {
     expect(cannotEnable(settingsOfRow(row, true))).toBe('supervised');
     expect(cannotEnable(settingsOfRow(null, false))).toBe('uncalibrated');
     expect(cannotEnable(settingsOfRow(row, false))).toBeNull();
+  });
+
+  it('a guardian can allow them for a supervised athlete (338, Tom Dec 10 2026): then the athlete is as an adult; taken back, off at once', () => {
+    const calibrated = { suggestions_enabled: true, rir_calibrated: true };
+    // Only a saved true allows; nothing saved, null and false all hold.
+    for (const guardian_allows of [undefined, null, false]) {
+      const held = settingsOfRow({ ...calibrated, guardian_allows }, true);
+      expect(held).toMatchObject({ supervised: true, suggestionsEnabled: false, calibrated: true });
+      expect(cannotEnable(held)).toBe('supervised');
+    }
+    expect(guardianAllows(null)).toBe(false);
+    expect(guardianAllows({ guardian_allows: true })).toBe(true);
+    // Allowed: not held; still needs the calibration, as an adult does.
+    expect(cannotEnable(settingsOfRow({ guardian_allows: true }, true))).toBe('uncalibrated');
+    expect(settingsOfRow({ ...calibrated, guardian_allows: true }, true)).toMatchObject({ supervised: false, suggestionsEnabled: true });
+    expect(cannotEnable(settingsOfRow({ ...calibrated, guardian_allows: true }, true))).toBeNull();
+    // The switch means nothing for a profile no guardian manages.
+    expect(settingsOfRow({ ...calibrated, guardian_allows: false }, false)).toMatchObject({ supervised: false, suggestionsEnabled: true });
+    expect(CANNOT_ENABLE_TEXT.supervised).toBe('Weight suggestions are off. A guardian can allow them in Controls.');
+    expect(WEIGHT_SUGGESTIONS_AUDIT_FIELD).toBe('weight_suggestions');
+    // The family's words for it: the feed and the athlete's notice.
+    expect(auditFieldLabel('weight_suggestions')).toBe('weight suggestions');
+    expect([auditValueLabel('weight_suggestions', 'on'), auditValueLabel('weight_suggestions', 'off')]).toEqual(['Allowed', 'Off']);
+  });
+
+  it('the guardian\'s switch — source pins: one writer, a full guardian only, its own change, the lock, the feed; the browser cannot write the table', () => {
+    const server = fs.readFileSync(path.join(process.cwd(),'src/lib/workouts/training-settings-server.ts'), 'utf8');
+    expect(server).toMatch(/const COLS = '[^']*guardian_allows'/);
+    expect(server).toMatch(/export async function setGuardianAllows\(admin: Admin, actorId: string, profileId: string, allowed: boolean\)/);
+    expect(server).toMatch(/writeTrainingSettings\(admin, profileId, \{ guardian_allows: allowed \}\)/);
+    expect(server).toMatch(/return !error && guardianAllows\(row as TrainingSettingsRow \| null\);/);
+    expect(server).toMatch(/field: WEIGHT_SUGGESTIONS_AUDIT_FIELD,/);
+    const route = fs.readFileSync(path.join(process.cwd(),'src/app/api/guardian/athletes/[profileId]/controls/route.ts'), 'utf8');
+    expect(route).toMatch(/requireProfileRole\(request, profileId, 'manage_privacy'\)/);
+    expect(route).toMatch(/typeof body\.weightSuggestions !== 'boolean' \|\| body\.rows !== undefined \|\| body\.preset !== undefined/);
+    expect(route.indexOf("requireProfileRole(request, profileId, 'manage_privacy')")).toBeLessThan(route.indexOf('body.weightSuggestions !== undefined'));
+    expect(route).toMatch(/isLocked\(admin, profileId\)/);
+    expect(route).toMatch(/setGuardianAllows\(admin, actor\.id, profileId, body\.weightSuggestions\)/);
+    // The athlete's own route never writes the switch.
+    const own = fs.readFileSync(path.join(process.cwd(),'src/app/api/settings/training/route.ts'), 'utf8');
+    expect(own).not.toMatch(/guardian_allows|setGuardianAllows/);
+    const sql = fs.readFileSync(path.join(process.cwd(),'database/migrations/338_guardian_weight_suggestions.sql'), 'utf8');
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS guardian_allows boolean NOT NULL DEFAULT false;/);
+    expect(sql).not.toMatch(/GRANT [A-Z, ]+ ON TABLE public\.training_settings TO (anon|authenticated)/);
+    // The quick sets do not carry it.
+    const controls = fs.readFileSync(path.join(process.cwd(),'src/lib/family/controls.ts'), 'utf8');
+    expect(controls).not.toMatch(/weightSuggestions|guardian_allows/);
   });
 
   it('what a PATCH may carry', () => {

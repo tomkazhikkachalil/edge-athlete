@@ -88,6 +88,9 @@ export function athleteNotice(kind: string, actor: string, detail: Record<string
       const lines = Object.keys(ROW_WORD)
         .filter(row => typeof to[row] === 'string' && ATHLETE_LEVEL[to[row] as string])
         .map(row => `${ROW_WORD[row]}: ${ATHLETE_LEVEL[to[row] as string]}`);
+      // The weight suggestions switch (338) is a Controls change too, with its own two words.
+      if (to.weight_suggestions === 'on') lines.push('Weight suggestions: allowed. Calibrate in a workout to turn them on');
+      else if (to.weight_suggestions === 'off') lines.push('Weight suggestions: off');
       return {
         title: `${actor} changed your Controls`,
         message: lines.length > 0 ? `${lines.join('. ')}.` : 'See what changed in Settings.',

@@ -35,8 +35,11 @@ function available(): boolean {
   return FEATURE_FLAGS.FEATURE_GUARDIAN_PROFILES && FEATURE_FLAGS.FEATURE_FAMILY_CONSOLE_V2;
 }
 
-async function payload(state: ControlsState, visibilityHeld = false) {
+async function payload(profileId: string, state: ControlsState, visibilityHeld = false) {
   const admin = getSupabaseAdmin();
+  // The weight suggestions switch (338) lives with the athlete's training settings, read through their one reader.
+  const { readGuardianAllows } = await import('@/lib/workouts/training-settings-server');
+  const weightSuggestions = await readGuardianAllows(admin, profileId);
   let updatedByName: string | null = null;
   if (state.updatedBy) {
     const { data } = await admin.from('profiles').select('first_name, display_name, full_name').eq('id', state.updatedBy).maybeSingle();
@@ -47,6 +50,7 @@ async function payload(state: ControlsState, visibilityHeld = false) {
     preset: state.preset,
     suggested: suggestedPreset(ageInYears(state.dob, new Date())),
     saved: state.saved,
+    weightSuggestions,
     updatedAt: state.updatedAt,
     updatedByName,
     visibility: state.visibility,
@@ -70,7 +74,7 @@ export async function GET(
     if (!state || !state.supervised) {
       return NextResponse.json({ error: 'Only supervised athlete profiles have Controls.' }, { status: 409, headers: NO_STORE });
     }
-    return NextResponse.json(await payload(state), { headers: NO_STORE });
+    return NextResponse.json(await payload(profileId, state), { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('[GUARDIAN] controls read error:', error);
@@ -92,7 +96,30 @@ export async function PATCH(
     const limited = await enforceRateLimit(request, 'family-settings', { userId: actor.id });
     if (limited) return limited;
 
-    const body = (await request.json().catch(() => ({}))) as { rows?: unknown; preset?: unknown };
+    const body = (await request.json().catch(() => ({}))) as { rows?: unknown; preset?: unknown; weightSuggestions?: unknown };
+
+    // The weight suggestions switch (338, Tom Dec 10 2026): its own change, never mixed with levels or a preset. It is
+    // not a level, so the quick sets leave it alone and "both must agree" (which is about the five rows) does not apply.
+    if (body.weightSuggestions !== undefined) {
+      if (typeof body.weightSuggestions !== 'boolean' || body.rows !== undefined || body.preset !== undefined) {
+        return NextResponse.json({ error: 'Invalid weight suggestions change' }, { status: 400 });
+      }
+      const admin = getSupabaseAdmin();
+      const { readControlsState } = await import('@/lib/family/controls-server');
+      const state = await readControlsState(admin, profileId);
+      if (!state || !state.supervised) {
+        return NextResponse.json({ error: 'Only supervised athlete profiles can be managed here. Transferred accounts belong to their owner.' }, { status: 409 });
+      }
+      if (await (await import('@/lib/family/safety-server')).isLocked(admin, profileId)) {
+        return NextResponse.json({ error: 'This account is locked. Unlock it to change Controls.', code: 'account_locked' }, { status: 409, headers: NO_STORE });
+      }
+      const { setGuardianAllows } = await import('@/lib/workouts/training-settings-server');
+      if ((await setGuardianAllows(admin, actor.id, profileId, body.weightSuggestions)) === null) {
+        return NextResponse.json({ error: 'Could not save the change. Please try again.' }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, ...(await payload(profileId, state)) }, { headers: NO_STORE });
+    }
+
     const rows: Partial<Record<ControlRow, ControlLevel>> = {};
     if (body.rows !== undefined) {
       if (!body.rows || typeof body.rows !== 'object' || Array.isArray(body.rows)) {
@@ -137,7 +164,7 @@ export async function PATCH(
             if (!agreement) {
               return NextResponse.json({ error: 'Could not send the request. Please try again.' }, { status: 500 });
             }
-            return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id, loosened, ...(await payload(before, false)) }, { headers: NO_STORE });
+            return NextResponse.json({ ok: true, waiting: true, agreementId: agreement.id, loosened, ...(await payload(profileId, before, false)) }, { headers: NO_STORE });
           }
         }
       }
@@ -154,7 +181,7 @@ export async function PATCH(
       }
       return NextResponse.json({ error: 'Could not save the change. Please try again.' }, { status: 500 });
     }
-    return NextResponse.json({ ok: true, ...(await payload(result.state, result.visibilityHeld)) }, { headers: NO_STORE });
+    return NextResponse.json({ ok: true, ...(await payload(profileId, result.state, result.visibilityHeld)) }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('[GUARDIAN] controls patch error:', error);
