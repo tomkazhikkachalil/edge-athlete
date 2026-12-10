@@ -313,6 +313,6 @@ export function buildWorkoutStatsData(input: {
       ? { pb_count: input.summary.pbCount, pb_exercises: input.summary.pbExercises ?? [] }
       : {}),
     // 336 (Task E): hard sets per muscle — ONLY when there are any.
-    ...(input.summary.muscles && input.summary.muscles.length > 0 ? { muscles: input.summary.muscles.map(m => ({ group: m.group, sets: m.sets })) } : {}),
+    ...(input.summary.muscles && input.summary.muscles.length > 0 ? { muscles: input.summary.muscles.map(m => ({ group: m.group, sets: m.sets, ...(m.main === undefined ? {} : { main: m.main }) })) } : {}),
   };
 }

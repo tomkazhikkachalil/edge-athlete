@@ -4,7 +4,7 @@ import path from 'node:path';
 import { EXERCISE_CATALOG } from '../workout-config';
 import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
 import { LEGACY_MUSCLES, MUSCLE_GROUPS, MUSCLE_REGIONS, cleanMuscles } from '../workouts/set-fields';
-import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf, platesOf } from '../workouts/muscles';
+import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf, plateStates, platesOf } from '../workouts/muscles';
 import { buildWorkoutStatsData, computeSummary } from '../workouts/summary';
 
 // The gym redesign, Task E (Dec 9 2026): muscle tags, hard sets per muscle, the map.
@@ -87,10 +87,10 @@ describe('counting (E2)', () => {
     ex('Run', 'run', [{ ...emptyEntrySet(1), distance: 5, durationSeconds: 1500 }], { category: 'cardio' }),
   ];
   const FINE = [
-    { group: 'lower_chest', sets: 5 },
-    { group: 'triceps', sets: 3.5 },
-    { group: 'upper_chest', sets: 3 },
-    { group: 'front_delts', sets: 2.5 },
+    { group: 'lower_chest', sets: 5, main: 5 },
+    { group: 'triceps', sets: 3.5, main: 2 },
+    { group: 'upper_chest', sets: 3, main: 3 },
+    { group: 'front_delts', sets: 2.5, main: 0 },
   ];
 
   it('1 per primary and 0.5 per secondary for each work set; warm ups and empty sets are not counted; highest first', () => {
@@ -112,6 +112,33 @@ describe('counting (E2)', () => {
     expect(muscleSetsLabel(9)).toBe('9 sets');
     expect(muscleSetsLabel(1)).toBe('1 set');
     expect(muscleSetsLabel(3.5)).toBe('3.5 sets');
+  });
+
+  it('plate states (Dec 9 2026): a muscle that only helped is assisted, a main muscle in one counted set is targeted; a post without the split is all targeted', () => {
+    // Front delts only ever assisted (bench and dips); triceps assisted on the bench but were MAIN on dips.
+    expect(plateStates(muscleSets(workout))).toMatchObject({ lower_chest: 'targeted', upper_chest: 'targeted', triceps: 'targeted', front_delts: 'assisted', side_delts: 'untrained', quads: 'untrained' });
+    // A warm up alone counts nothing: every plate stays untrained.
+    expect(new Set(Object.values(plateStates(muscleSets([ex('Bench Press', 'bench_press', [set(1, 10, 45, { setType: 'warmup' })])]))))).toEqual(new Set(['untrained']));
+    // Stored before the states: no `main` → targeted, retired names included (each plate they cover).
+    const old = muscleCountsOf([{ group: 'chest', sets: 3 }, { group: 'front_delts', sets: 1.5 }, { group: 'traps', sets: 0.5 }]);
+    expect(old.every(c => c.main === undefined)).toBe(true);
+    expect(plateStates(old)).toMatchObject({ upper_chest: 'targeted', lower_chest: 'targeted', front_delts: 'targeted', upper_traps: 'targeted', mid_back: 'targeted', abs: 'untrained' });
+    // A retired name beside a fine one: targeted wins on a shared plate.
+    expect(plateStates([{ group: 'shoulders', sets: 2 }, { group: 'front_delts', sets: 1, main: 0 }]).front_delts).toBe('targeted');
+    // `main` is read back when stored, never above the sets, and a bad value is ignored.
+    expect(muscleCountsOf([{ group: 'lats', sets: 4, main: 4 }, { group: 'biceps', sets: 2, main: 0 }, { group: 'forearms', sets: 2, main: 9 }, { group: 'abs', sets: 1, main: 'x' }])).toEqual([
+      { group: 'lats', sets: 4, main: 4 },
+      { group: 'biceps', sets: 2, main: 0 },
+      { group: 'forearms', sets: 2, main: 2 },
+      { group: 'abs', sets: 1 },
+    ]);
+    // Drawn: every plate carries its state, the outline keeps its width at any size, and the two themes' untrained fill is faint.
+    const map = root('src/components/workouts/ui/MuscleMap.tsx');
+    expect(map).toMatch(/data-state=\{p\.m \? states\[p\.m\] : 'untrained'\}/);
+    const css = root('src/app/globals.css');
+    expect(css).toMatch(/\.ea-gym-muscle\[data-state="assisted"\] \{ fill: transparent; stroke-width: 1\.5px; vector-effect: non-scaling-stroke; filter: none; \}/);
+    expect(css).toMatch(/--gym-muscle-0: rgb\(163 159 180 \/ 0\.12\);/);
+    expect(css).toMatch(/--gym-muscle-0: rgb\(76 29 149 \/ 0\.07\);/);
   });
 
   it('the post carries them only when there are any: an untagged workout keeps the keys it always had', () => {

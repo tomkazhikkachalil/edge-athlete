@@ -180,6 +180,8 @@ export interface MuscleCount {
   /** One of the 20 muscles; on a post made before the split, maybe a retired group name. */
   group: MuscleKey;
   sets: number;
+  /** The sets in which it was a MAIN muscle. Absent on a post made before the plate states (Dec 9 2026). */
+  main?: number;
 }
 
 /** The plates a count paints: its own, or — for a retired group name — every muscle it was split into. */
@@ -190,16 +192,38 @@ const hasData = (s: EntryExercise['sets'][number]) => (s.reps ?? 0) > 0 || (s.we
 /** Hard sets per muscle, highest first (ties in the body's order): 1 per primary, 0.5 per secondary; warm ups and empty sets are not counted. */
 export function muscleSets(exercises: EntryExercise[]): MuscleCount[] {
   const totals = new Map<MuscleGroup, number>();
+  const mains = new Map<MuscleGroup, number>();
   for (const e of exercises) {
     const n = workSets(e.sets).filter(hasData).length;
     if (n === 0) continue;
     const tags = musclesOf(e);
-    for (const m of tags.primary) totals.set(m, (totals.get(m) ?? 0) + n);
+    for (const m of tags.primary) {
+      totals.set(m, (totals.get(m) ?? 0) + n);
+      mains.set(m, (mains.get(m) ?? 0) + n);
+    }
     for (const m of tags.secondary) totals.set(m, (totals.get(m) ?? 0) + n * 0.5);
   }
   return MUSCLE_GROUPS.filter(g => (totals.get(g) ?? 0) > 0)
-    .map(group => ({ group, sets: totals.get(group)! }))
+    .map(group => ({ group, sets: totals.get(group)!, main: mains.get(group) ?? 0 }))
     .sort((a, b) => b.sets - a.sets);
+}
+
+/**
+ * What a plate says besides its level (Dec 9 2026): a muscle that only ever
+ * HELPED is drawn as an outline, one that was a main muscle in at least one
+ * counted set is filled. A count with no `main` (a post made before this, or
+ * a retired group name) is targeted, so that post looks as it did.
+ */
+export type PlateState = 'untrained' | 'assisted' | 'targeted';
+
+export function plateStates(counts: ReadonlyArray<MuscleCount>): Record<MuscleGroup, PlateState> {
+  const out = Object.fromEntries(MUSCLE_GROUPS.map(g => [g, 'untrained'])) as Record<MuscleGroup, PlateState>;
+  for (const c of counts) {
+    if (!(c.sets > 0)) continue;
+    const state: PlateState = c.main === undefined || c.main > 0 ? 'targeted' : 'assisted';
+    for (const m of platesOf(c.group)) if (out[m] !== 'targeted') out[m] = state;
+  }
+  return out;
 }
 
 export type MuscleLevel = 0 | 1 | 2 | 3;
@@ -243,7 +267,10 @@ export function muscleCountsOf(raw: unknown): MuscleCount[] {
     const group = (r as { group?: unknown } | null)?.group;
     const sets = Number((r as { sets?: unknown } | null)?.sets);
     const known = typeof group === 'string' && (MUSCLE_GROUPS.includes(group as MuscleGroup) || isLegacyMuscle(group));
-    if (known && Number.isFinite(sets) && sets > 0 && !out.some(o => o.group === group)) out.push({ group: group as MuscleKey, sets });
+    if (!known || !Number.isFinite(sets) || !(sets > 0) || out.some(o => o.group === group)) continue;
+    const rawMain = (r as { main?: unknown }).main;
+    const main = typeof rawMain === 'number' && Number.isFinite(rawMain) && rawMain >= 0 ? Math.min(rawMain, sets) : undefined;
+    out.push({ group: group as MuscleKey, sets, ...(main === undefined ? {} : { main }) });
   }
   return out.sort((a, b) => b.sets - a.sets);
 }

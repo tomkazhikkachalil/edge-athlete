@@ -1740,7 +1740,8 @@ html:has(.org-scope[data-theme="dark"]) body {
   /* Task C2: a drop set's letter (the dark theme's #6fb1ff, darkened for a light key). */
   --gym-drop-text: #1d5fbf;
   /* Task E: the muscle map's plates by level. On a light card more work is DARKER (the dark theme's steps, mirrored). */
-  --gym-muscle-0: var(--gym-track);
+  /* Untrained is a very faint wash (Dec 9 2026): as the track colour it sat too close to level 1. */
+  --gym-muscle-0: rgb(76 29 149 / 0.07);
   --gym-muscle-1: #c9b8fb;
   --gym-muscle-2: #8b5cf6;
   --gym-muscle-3: #4c1d95;
@@ -1794,7 +1795,7 @@ html:has(.org-scope[data-theme="dark"]) body {
   --gym-sheet-line: rgb(255 255 255 / 0.14);
   --gym-dim: rgb(0 0 0 / 0.65);
   --gym-drop-text: #6fb1ff;
-  --gym-muscle-0: #2a2833;
+  --gym-muscle-0: rgb(163 159 180 / 0.12);
   --gym-muscle-1: #4c3a8a;
   --gym-muscle-2: #7c3aed;
   --gym-muscle-3: #cbbcff;
@@ -1843,6 +1844,11 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-muscle[data-level="1"] { fill: var(--gym-muscle-1); background-color: var(--gym-muscle-1); }
 .ea-gym-muscle[data-level="2"] { fill: var(--gym-muscle-2); background-color: var(--gym-muscle-2); }
 .ea-gym-muscle[data-level="3"] { fill: var(--gym-muscle-3); background-color: var(--gym-muscle-3); filter: drop-shadow(0 0 3px var(--gym-muscle-glow)); }
+/* Plate states (Dec 9 2026): a muscle that only ever helped is an OUTLINE in its level's colour, never a fill — so main and assist differ by shape, not by colour alone. */
+.ea-gym-muscle[data-state="assisted"] { fill: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; filter: none; }
+.ea-gym-muscle[data-state="assisted"][data-level="1"] { fill: transparent; stroke: var(--gym-muscle-1); }
+.ea-gym-muscle[data-state="assisted"][data-level="2"] { fill: transparent; stroke: var(--gym-muscle-2); }
+.ea-gym-muscle[data-state="assisted"][data-level="3"] { fill: transparent; stroke: var(--gym-muscle-3); filter: none; }
 .ea-gym-muscle-line { border-top: 1px solid var(--gym-ring); }
 /* The tick lamp: a key with a muted check; done, solid green with a dark check and a glow. */
 .ea-gym-tick { color: var(--mech-chevron); }

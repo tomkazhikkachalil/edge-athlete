@@ -88,6 +88,17 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
     await expect(map.locator('rect[data-muscle="adductors"]').first()).toHaveAttribute('data-level', '1');
     await expect(map.locator('rect[data-muscle="rear_delts"]').first()).toHaveAttribute('data-level', '0');
     await expect(map.locator('rect[data-muscle="calves"]').first()).toHaveAttribute('data-level', '0');
+    // Plate states (Dec 9 2026): a main muscle is filled, a muscle that only helped is an outline, the rest are untrained.
+    await expect(map.locator('rect[data-muscle="quads"]').first()).toHaveAttribute('data-state', 'targeted');
+    await expect(map.locator('rect[data-muscle="upper_chest"]').first()).toHaveAttribute('data-state', 'targeted');
+    await expect(map.locator('rect[data-muscle="front_delts"]').first()).toHaveAttribute('data-state', 'assisted');
+    await expect(map.locator('rect[data-muscle="adductors"]').first()).toHaveAttribute('data-state', 'assisted');
+    await expect(map.locator('rect[data-muscle="calves"]').first()).toHaveAttribute('data-state', 'untrained');
+    // The outline is drawn, not filled: a stroke in the level colour and no fill.
+    const drawn = await map.locator('rect[data-muscle="front_delts"]').first().evaluate(el => { const s = getComputedStyle(el); return { fill: s.fill, stroke: s.stroke, width: s.strokeWidth }; });
+    expect(drawn.fill).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    expect(drawn.stroke).not.toMatch(/none|rgba\(0, 0, 0, 0\)/);
+    expect(drawn.width).toBe('1.5px');
     if (process.env.EA_SHOTS) {
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-${test.info().project.name}.png`, fullPage: true });
