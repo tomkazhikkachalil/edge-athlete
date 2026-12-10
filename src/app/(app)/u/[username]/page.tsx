@@ -31,7 +31,6 @@ import { topPills } from '@/lib/achievements/display';
 import {
   formatHeight,
   formatWeightWithUnit,
-  formatAge,
   formatDisplayName,
   getInitials
 } from '@/lib/formatters';
@@ -72,7 +71,8 @@ interface PublicProfile {
   height_cm: number | null;
   weight_kg: number | null;
   weight_unit: string | null;
-  dob: string | null;
+  /** Whole years, from the server; null when hidden (a child's profile whose guardian has not turned it on). */
+  age?: number | null;
   class_year: number | null;
   social_twitter: string | null;
   social_instagram: string | null;
@@ -441,7 +441,7 @@ export default function PublicProfilePage() {
                 />
 
                 {/* Physical stats */}
-                {(profile.height_cm || profile.weight_kg) && (
+                {(profile.height_cm || profile.weight_kg || profile.age != null) && (
                   <div className="mt-2 flex gap-3 text-sm text-tertiary">
                     {profile.height_cm && (
                       <span>{formatHeight(profile.height_cm)}</span>
@@ -449,8 +449,9 @@ export default function PublicProfilePage() {
                     {profile.weight_kg && (
                       <span>{formatWeightWithUnit(profile.weight_kg, profile.weight_unit as 'lbs' | 'kg' | 'stone' | null)}</span>
                     )}
-                    {profile.dob && (
-                      <span>{formatAge(profile.dob)}</span>
+                    {/* The age is a number the server worked out (Dec 10 2026): this page never receives a birth date. */}
+                    {profile.age != null && (
+                      <span data-public-profile-age>Age {profile.age}</span>
                     )}
                   </div>
                 )}

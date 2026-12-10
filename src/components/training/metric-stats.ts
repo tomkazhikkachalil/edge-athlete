@@ -57,7 +57,9 @@ export interface MetricStats {
   sorted: BodyMetricEntry[];
   first: BodyMetricEntry;
   latest: BodyMetricEntry;
-  best: BodyMetricEntry;
+  /** The best entry by the metric's direction. Null for a MEASUREMENT (height, weight, wingspan, body fat:
+   *  `lower_is_better` is null): a body measurement is not a record, so it has no best and no badge (Tom, Dec 10 2026). */
+  best: BodyMetricEntry | null;
   isCurrentBest: boolean;
   /** e.g. "+40 lbs since first recorded"; null when flat or single entry. */
   deltaText: string | null;
@@ -77,14 +79,17 @@ export function computeMetricStats(metricKey: string, entries: BodyMetricEntry[]
   const first = sorted[0];
   const latest = sorted[sorted.length - 1];
 
-  let best = sorted[0];
-  for (const e of sorted) {
-    if (e.value !== null && best.value !== null && isBetter(e.value, best.value, metric.lower_is_better)) {
-      best = e;
+  let best: BodyMetricEntry | null = null;
+  if (metric.lower_is_better !== null) {
+    best = sorted[0];
+    for (const e of sorted) {
+      if (e.value !== null && best.value !== null && isBetter(e.value, best.value, metric.lower_is_better)) {
+        best = e;
+      }
     }
   }
 
-  const isCurrentBest = best.id === latest.id;
+  const isCurrentBest = best !== null && best.id === latest.id;
 
   let deltaText: string | null = null;
   let deltaGood: boolean | null = null;

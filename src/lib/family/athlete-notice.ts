@@ -91,6 +91,9 @@ export function athleteNotice(kind: string, actor: string, detail: Record<string
       // The weight suggestions switch (338) is a Controls change too, with its own two words.
       if (to.weight_suggestions === 'on') lines.push('Weight suggestions: allowed. Calibrate in a workout to turn them on');
       else if (to.weight_suggestions === 'off') lines.push('Weight suggestions: off');
+      // The age switch (339): what visitors to the profile see.
+      if (to.show_age === 'on') lines.push('Your age: shown on your profile, as a number. Your birth date is never shown');
+      else if (to.show_age === 'off') lines.push('Your age: hidden from visitors');
       return {
         title: `${actor} changed your Controls`,
         message: lines.length > 0 ? `${lines.join('. ')}.` : 'See what changed in Settings.',

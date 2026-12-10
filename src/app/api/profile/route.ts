@@ -14,6 +14,8 @@ import { revalidatePublicHead } from '@/lib/profiles/public-head';
 import { PRIVATE_DETAIL_FIELDS, cleanPrivateDetails } from '@/lib/profiles/private-details';
 import { isValidRecordedDate, measurementFromProfileEdit } from '@/lib/body-measurement';
 import { reportRouteError } from '@/lib/observability/report';
+import { dobOf } from '@/lib/profiles/age';
+import { ageForVisitors } from '@/lib/profiles/age-server';
 
 // Fields stripped for any viewer who is NOT the profile owner: contact
 // details plus PII the UI never shows to other users (signup birthday,
@@ -22,7 +24,9 @@ import { reportRouteError } from '@/lib/observability/report';
 // where the recruiting gate lives — it never ships from here to a viewer.
 // favourite_sports (285) is a private composer preference — the owner reads it
 // off their own profile row; a viewer never receives it.
-const OWNER_ONLY_FIELDS = ['email', 'phone', 'birthday', 'gender', 'postal_code', 'nickname', 'recruiting_profile', 'favourite_sports', 'unit_system'] as const;
+// dob (Tom, Dec 10 2026): the date of birth never reaches a visitor's browser.
+// They get `age`, a number worked out here (ageForVisitors), in its place.
+const OWNER_ONLY_FIELDS = ['email', 'phone', 'birthday', 'dob', 'gender', 'postal_code', 'nickname', 'recruiting_profile', 'favourite_sports', 'unit_system'] as const;
 
 // Minimal subset for blocked viewers — exactly what PrivateProfileView needs.
 const MINIMAL_FIELDS = [
@@ -84,6 +88,7 @@ export async function GET(request: NextRequest) {
       if (canView) {
         shapedProfile = { ...profile };
         for (const f of OWNER_ONLY_FIELDS) delete shapedProfile[f];
+        shapedProfile.age = await ageForVisitors(supabaseAdmin, profileId, dobOf(profile), (profile as { supervision_state?: string | null }).supervision_state ?? null);
       } else {
         // Blocked (private profile, not an approved fan): minimal card only
         shapedProfile = {};

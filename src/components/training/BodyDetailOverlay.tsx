@@ -2,7 +2,7 @@
 
 import { Camera } from 'lucide-react';
 import TrainingOverlay from './TrainingOverlay';
-import { parseDateLocal, formatHeight, formatWeightWithUnit, formatAge, formatDate } from '@/lib/formatters';
+import { parseDateLocal, formatHeight, formatWeightWithUnit, formatDate } from '@/lib/formatters';
 import { categoryAccent } from './category-colors';
 import { formatEntryValue, type BodyMetricEntry } from './metric-stats';
 import { BODY_METRIC_CATEGORIES } from '@/lib/body-metrics-config';
@@ -19,6 +19,7 @@ export interface CurrentBodyMetricsShape {
   weightKg: number | null;
   weightDisplay: number | null;
   weightUnit: 'lbs' | 'kg' | 'stone' | null;
+  age?: number | null;
   dob: string | null;
 }
 
@@ -55,10 +56,11 @@ export default function BodyDetailOverlay({
             </div>
             <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
           </div>
-          {/* The age is the owner's here, as on the card (Dec 10 2026; see TrainingTab). */}
-          {isOwnProfile && (
-            <div className="text-center rounded-2xl bg-surface-muted p-4">
-              <div className="text-xl font-bold text-primary mb-1">{formatAge(currentBodyMetrics.dob)}</div>
+          {/* The age, as on the card (Dec 10 2026; see TrainingTab): a number from the server, shown to a
+              visitor only when the server sent one. The date of birth below is the owner's alone. */}
+          {(isOwnProfile || currentBodyMetrics.age != null) && (
+            <div className="text-center rounded-2xl bg-surface-muted p-4" data-body-overlay-age>
+              <div className="text-xl font-bold text-primary mb-1">{currentBodyMetrics.age ?? '—'}</div>
               <div className="text-xs text-muted uppercase tracking-wide">Age</div>
             </div>
           )}

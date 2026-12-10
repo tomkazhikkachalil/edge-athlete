@@ -93,7 +93,7 @@ export default function MetricDetailOverlay({
               <Star className="w-2.5 h-2.5 text-amber-500" aria-hidden="true" />
               Personal Best
             </span>
-          ) : best.value !== null && (
+          ) : best && best.value !== null && (
             <span className="text-xs text-muted">
               PB: <span className="font-semibold">{formatEntryValue(best)}</span>
               <span className="text-faint ml-1">
@@ -160,7 +160,7 @@ export default function MetricDetailOverlay({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-primary">{formatEntryValue(entry)}</span>
-                    {entry.id === best.id && (
+                    {best && entry.id === best.id && (
                       <span className="text-xs text-amber-600 font-medium">
                         <Star className="w-2.5 h-2.5 text-amber-500 inline mr-0.5" aria-hidden="true" />PB
                       </span>
