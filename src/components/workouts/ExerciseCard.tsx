@@ -336,9 +336,11 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
           numberInput(set.reps, v => patch({ reps: v }), 'reps', 1000, 'flex-1 min-w-[2.75rem] max-w-[4.5rem]')}
 
         {inputMode === 'reps_weight' && (
-          /* The weight's well: the number, and its unit as the corner label — a key the full height of the well (lbs ↔ kg). */
+          /* The weight's well: the number, and its unit as the corner label — a key the full height of the well (lbs ↔ kg).
+             The key lies OVER the well's right edge (Dec 10 2026): the number has the whole width, so "102.5" — an
+             everyday kg weight — is not cut at 375 px, where the well is 76 px wide. */
           <span
-            className="ea-gym-well flex h-11 flex-1 min-w-[4.5rem] max-w-[6.5rem] items-stretch rounded-[10px]"
+            className="ea-gym-well relative flex h-11 flex-1 min-w-[4.5rem] max-w-[6.5rem] items-stretch rounded-[10px]"
             data-set-suggested={suggested ? set.suggestedWeight : undefined}
             data-set-weight-locked={calibrationSet === 2 ? '' : undefined}
           >
@@ -346,7 +348,7 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
             <button
               type="button"
               onClick={() => patch({ weightUnit: wellUnit === 'kg' ? 'lbs' : 'kg' })}
-              className="ea-mech-micro ea-gym-corner flex min-w-[30px] shrink-0 items-end justify-end rounded-r-[10px] pr-1.5"
+              className="ea-mech-micro ea-gym-corner absolute inset-y-0 right-0 flex min-w-[30px] items-end justify-end rounded-r-[10px] pr-1.5"
               aria-label="Toggle weight unit"
             >
               {wellUnit}
