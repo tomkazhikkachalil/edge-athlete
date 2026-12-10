@@ -1,5 +1,13 @@
 # Development Log
 
+## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label (branch `fix/trends-chart-label`, not merged)
+
+**What.** Seen on Golf Trends at 1280 px after #1742: in the small "Score to par" chart the lowest scale number sat on the first date. `TrendLineChart` placed its scale numbers as a percent of a box that also held the 16 px strip for the dates, so the shorter the chart, the lower the number fell. The overlays now sit in a box that is exactly the plot; the dates hang below it. Every user of the chart (golf and sport trends, body metrics, activity streams, the admin series) gets numbers a few pixels higher, on their own gridline.
+
+**Proof.** `npm run verify` exit 0 (7,648 tests). `skill-cards-mobile.spec.ts` now measures the gap between the lowest number and the first date on Golf Trends; it passes at phone width with `stats-hub-mobile`, and `training-tab-numbers` passes on a large screen. The temporary capture script `e2e/_capture-golf-screens.spec.ts` is deleted (Tom's word).
+
+**Not proven.** The new check was not run against the old code, and the fixed chart was not photographed.
+
 ## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 
 **What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.
