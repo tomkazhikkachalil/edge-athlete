@@ -122,7 +122,8 @@ export default function GolfRoundLevel({ round, year, hole, card, media, officia
         )}
         {/* Every hole of the round, in the score language; the current one outlined. */}
         {rows.length > 0 && (
-          <div className="ea-mech-panel rounded-[18px] p-3">
+          // Two rows of nine on a phone; on a large screen the two rows sit side by side: every hole in one row.
+          <div className="ea-mech-panel rounded-[18px] p-3 lg:[&_[data-hole-keys]]:!flex-row lg:[&_[data-hole-keys]>div]:flex-1">
             <HoleKeys rows={rows} current={hole} scores={scores} onJump={n => router.push(holeHref(n), { scroll: false })} />
           </div>
         )}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { getSportAdapter } from '@/lib/sports';
 import { resolveSportKey } from '@/lib/sports/resolve-sport-key';
 import { getSportDefinition } from '@/lib/sports/SportRegistry';
@@ -21,9 +22,11 @@ interface SportQuickLinksProps {
   sport: string | null | undefined;
   /** 'chips' = inline row (profile header); 'card' = sidebar card (feed). */
   variant?: 'chips' | 'card';
+  /** The card's owner: with it the card shows the sport's headline number. */
+  profileId?: string;
 }
 
-export default function SportQuickLinks({ sport, variant = 'chips' }: SportQuickLinksProps) {
+export default function SportQuickLinks({ sport, variant = 'chips', profileId }: SportQuickLinksProps) {
   const key = resolveSportKey(sport);
   if (!key) return null;
 
@@ -57,9 +60,39 @@ export default function SportQuickLinks({ sport, variant = 'chips' }: SportQuick
           <FaIcon icon={sportIcon(key)} className="mr-2 text-brand-fg" />
           Your {getSportDefinition(key).display_name}
         </h3>
+        {profileId && <SportHeadline profileId={profileId} sportKey={key} />}
         {chips}
       </div>
     );
   }
   return chips;
+}
+
+/**
+ * The sport's headline number on the feed's side card (Dec 10 2026, the
+ * after-the-round spec — section E): golf's handicap, any sport's own
+ * headline. Read from the profile's sport cards, only where the side column
+ * is drawn (a phone never asks), and nothing is drawn until there is a number.
+ */
+function SportHeadline({ profileId, sportKey }: { profileId: string; sportKey: string }) {
+  const [headline, setHeadline] = useState<{ value: string; label: string } | null>(null);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function' || !window.matchMedia('(min-width: 768px)').matches) return;
+    let cancelled = false;
+    fetch(`/api/profile/${profileId}/skill-cards`)
+      .then(res => (res.ok ? res.json() : null))
+      .then((body: { skillCards?: Array<{ sportKey: string; headline: { value: string; label: string } | null }> } | null) => {
+        const card = body?.skillCards?.find(c => c.sportKey === sportKey);
+        if (!cancelled && card?.headline) setHeadline({ value: card.headline.value, label: card.headline.label });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [profileId, sportKey]);
+  if (!headline) return null;
+  return (
+    <p className="mb-3 flex items-baseline gap-2" data-sport-card-headline="">
+      <span className="font-mono text-2xl font-bold tabular-nums text-primary">{headline.value}</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-muted">{headline.label}</span>
+    </p>
+  );
 }

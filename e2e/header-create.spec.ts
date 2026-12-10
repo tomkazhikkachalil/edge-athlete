@@ -40,8 +40,9 @@ test('own profile shows adapter-declared sport quick links', async ({ page }) =>
 
   try {
     await page.goto('/athlete');
-    const rounds = page.getByRole('link', { name: /view all rounds/i });
-    const trends = page.getByRole('link', { name: /trends/i }).first();
+    // Dec 10 2026 (the after-the-round spec, H3): the links are the two keys on the sport's plate, "Rounds" and "Trends".
+    const rounds = page.locator('[data-sport-plate-keys]').getByRole('link', { name: 'Rounds', exact: true });
+    const trends = page.locator('[data-sport-plate-keys]').getByRole('link', { name: 'Trends', exact: true });
     await expect(rounds).toBeVisible({ timeout: 15_000 });
     await expect(trends).toBeVisible();
 

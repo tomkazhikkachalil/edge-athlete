@@ -1,5 +1,23 @@
 # Development Log
 
+## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport (branch `feat/after-round-parts`, not merged)
+
+**What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.
+
+**Why.** After a round the app changed look from the live card back to the house cards. The spec makes it one look and adds what was missing: a course's history, hole averages, a short Overview before the tables.
+
+**Every sport.** The profile's plate, the Sports tab card (a gauge slot: golf passes the handicap dial, a sport with none shows its headline) and the parts in `src/components/mech` name no sport. `profileDialect()` decides which sport's profile wears the dialect; today golf only. The stat-line sports' Career, Season and Game pages are unchanged, and `sport-profile.spec.ts` (soccer) and `profile-sports.spec.ts` (basketball) pass unchanged.
+
+**Tests changed, each because section A of the spec changed what it pinned.** `golf-profile.spec.ts` (Overview first, year table on Details, By course closed, the scorecard toggle), `skill-cards-mobile` and `stats-hub-mobile` (Trends is one tap further), `round-detail-yardage.spec.ts` (yards behind the toggle, two nine tables), `header-create.spec.ts` (the quick links are the plate's "Rounds" and "Trends" keys), `round-layout-nov19.test.ts` (the marks live in `golf/RoundBody.tsx`), `view.test.ts` (`depth`, `course`).
+
+**Kept though the spec does not name them.** The match-play banner, "Add scores" rows, Report post, the draft banner, Partial round and indoor plates, the hidden notice, Penalties on the hole line, "Forecast at tee-off", the club's info card and Round notes on the owner's round page, Official and Hidden marks, the sport switcher.
+
+**Differs from the spec.** R5 (no "No filters applied" line) is on the Sports tab only. Round tiles stay square, not 150 px tall. The course page has no Official mark. A visitor's history key reads "History at this course".
+
+**Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px in both themes and at 1280 px in light.
+
+**Not proven.** A real phone; 1280 px in dark; WebKit, Android and Firefox projects. The schema checks, the merge and the prod probe are still to do.
+
 ## December 10, 2026 (01:49) — Maintenance pass after the gym follow-ups: every gate green on `7b894172`, nothing to fix
 
 **What.** The checklist, on a fresh worktree of `main` (`7b894172`; `npm ci`). No code change came out of it. Production serves `560a97d6`, the last commit with code: the two commits after it are docs only, and `scripts/vercel-ignore-build.mjs` skips a build for those on purpose.
