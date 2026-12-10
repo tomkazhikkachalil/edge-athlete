@@ -156,13 +156,15 @@ test('the live set row: last time, set types, the PB lamp, reps left, calibratio
     await ticks.nth(1).click();
     await expect(bench.locator('[data-set-rir="3"]')).toHaveCount(0);
 
-    // The finish: the preview card's third readout is the personal bests, and the Sets list tags the exercise.
+    // The finish: the preview card's gold label is the personal best (the change note, Dec 9 2026: lamp, then the set), and the Sets list tags the exercise.
     await page.getByRole('button', { name: 'Finish' }).click();
     await expect(page.locator('[data-finish-routine]')).toBeVisible({ timeout: 20_000 });
     await page.goto(`/app/workout/${live.id}?step=preview`);
     const card = page.locator('[data-post-workout-card]').first();
     await expect(card.locator('[data-post-workout-pbs]')).toBeVisible({ timeout: 20_000 });
-    await expect(card.locator('[data-post-workout-pbs]')).toContainText(/Personal bests?/);
+    await expect(card.locator('[data-post-workout-pbs]')).toContainText(/Personal best · Bench Press \d+ lbs × \d+/);
+    await expect(card.locator('[data-post-workout-pbs]')).toHaveAttribute('data-post-workout-label', 'pb');
+    await expect(card.locator('[data-post-workout-pbs] .ea-gym-pb-lamp')).toBeVisible();
     await card.locator('[data-post-sets-toggle]').click();
     await expect(card.locator('[data-post-set-line="e:0"] [data-post-set-line-pb]')).toHaveText('PB');
     await expect(card.locator('[data-post-set-line="e:1"] [data-post-set-line-pb]')).toHaveCount(0);

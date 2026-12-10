@@ -4,8 +4,8 @@ import path from 'node:path';
 import { EXERCISE_CATALOG } from '../workout-config';
 import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
 import { LEGACY_MUSCLES, MUSCLE_GROUPS, MUSCLE_REGIONS, cleanMuscles } from '../workouts/set-fields';
-import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf, plateStates, platesOf } from '../workouts/muscles';
-import { buildWorkoutStatsData, computeSummary } from '../workouts/summary';
+import { MUSCLE_LABELS, MUSCLE_TAGS, matchExercise, matchMuscles, muscleCountsOf, muscleLevel, muscleLevels, muscleSets, muscleSetsLabel, musclesOf, plateStates, platesOf, regionBars, regionTotals, REGION_BARS_MAX } from '../workouts/muscles';
+import { buildWorkoutStatsData, computeSummary, previousSessionVolume, routineProgress, routineProgressOf, routineProgressText } from '../workouts/summary';
 
 // The gym redesign, Task E (Dec 9 2026): muscle tags, hard sets per muscle, the map.
 
@@ -157,10 +157,9 @@ describe('the map (E3) — source pins', () => {
 
   it('is drawn from the post\'s own numbers, in the readout well; the list is always there; no hex at the call site', () => {
     expect(card).toMatch(/const muscles = muscleCountsOf\(statsData\.muscles\);/);
-    expect(card).toMatch(/<MuscleMap counts=\{muscles\} \/>/);
+    expect(card).toMatch(/<MuscleMap counts=\{muscles\} compact=\{hasMedia\} \/>/);
     expect(map).toMatch(/if \(counts\.length === 0\) return null;/);
     expect(map).toMatch(/Hard sets per muscle/);
-    expect(map).toMatch(/counts\.slice\(0, MUSCLE_LIST_MAX\)/);
     expect(map).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
     expect(map).not.toMatch(/fetch\(/);
   });
@@ -176,11 +175,88 @@ describe('the map (E3) — source pins', () => {
     for (const m of MUSCLE_GROUPS) expect([...groupsIn('FRONT'), ...groupsIn('BACK')], m).toContain(m);
   });
 
-  it('the list: four rows then "+N more" that opens the rest in place; under 420 px it sits under the figures', () => {
-    expect(map).toMatch(/const listed = open \? counts : counts\.slice\(0, MUSCLE_LIST_MAX\);/);
-    expect(map).toMatch(/data-post-muscles-more=/);
-    expect(map).toMatch(/flex-col items-center gap-3 pt-3 min-\[420px\]:flex-row/);
-    expect(map).toMatch(/grid-cols-2 gap-x-4 gap-y-2 min-\[420px\]:grid-cols-1/);
+  it('region bars (Dec 9 2026): the 20 muscles rolled into six, up to four shown, highest first, zeros dropped, Arms named by its one muscle', () => {
+    const counts = muscleCountsOf([
+      { group: 'quads', sets: 6, main: 6 }, { group: 'glutes', sets: 4, main: 4 }, { group: 'adductors', sets: 1.5, main: 0 },
+      { group: 'upper_chest', sets: 3, main: 3 }, { group: 'lower_chest', sets: 3, main: 3 },
+      { group: 'front_delts', sets: 1.5, main: 0 }, { group: 'triceps', sets: 1.5, main: 0 }, { group: 'abs', sets: 1, main: 0 }, { group: 'lower_back', sets: 0.5, main: 0 },
+    ]);
+    expect(regionTotals(counts).map(r => [r.region, r.sets])).toEqual([['Chest', 6], ['Shoulders', 1.5], ['Arms', 1.5], ['Core', 1], ['Back', 0.5], ['Hips and legs', 11.5]]);
+    // Four of the five trained regions, highest first; a tie keeps the body's order (Shoulders before Arms). Level by the same rule on region totals.
+    expect(regionBars(counts).map(b => [b.label, b.sets, b.level])).toEqual([['Hips and legs', 11.5, 3], ['Chest', 6, 2], ['Shoulders', 1.5, 1], ['Triceps', 1.5, 1]]);
+    expect(regionBars(counts)[1].frac).toBeCloseTo(6 / 11.5);
+    expect(REGION_BARS_MAX).toBe(4);
+    // Arms with two muscles trained keeps its name; a region with nothing is not shown; no muscles, no bars.
+    expect(regionBars(muscleCountsOf([{ group: 'biceps', sets: 3 }, { group: 'forearms', sets: 1.5 }])).map(b => b.label)).toEqual(['Arms']);
+    expect(regionBars([])).toEqual([]);
+    // A post made before the split: a retired name falls into its region (traps → Back).
+    expect(regionBars(muscleCountsOf([{ group: 'chest', sets: 3 }, { group: 'traps', sets: 2 }, { group: 'lats', sets: 1 }, { group: 'core', sets: 1 }])).map(b => [b.label, b.sets])).toEqual([['Chest', 3], ['Back', 3], ['Core', 1]]);
+  });
+
+  it('the card\'s layouts: the map is the hero without media and compact under it; bars carry no number; "All muscles" lists exact sets', () => {
+    expect(map).toMatch(/<MuscleFigures counts=\{counts\} size=\{compact \? 58 : 94\} wide=\{94\} gap=\{compact \? 12 : 28\} \/>/);
+    expect(map).toMatch(/compact \? 'flex flex-row items-center gap-4 sm:gap-6' : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-6'/);
+    expect(map).toMatch(/compact \? 'grid min-w-0 flex-1 grid-cols-1 gap-y-3' : 'grid w-full min-w-0 grid-cols-2 gap-x-5 gap-y-3 sm:flex-1 sm:grid-cols-1'/);
+    // A region row is a name and a bar: the row never prints its sets.
+    const row = map.slice(map.indexOf('data-post-region={b.region}'), map.indexOf('</li>', map.indexOf('data-post-region={b.region}')));
+    expect(row).not.toMatch(/b\.sets\}|muscleSetsLabel/);
+    expect(map).toMatch(/data-post-muscle-list=\{counts\.length\}/);
+    expect(card).toMatch(/\{allMuscles \? 'Less' : 'All muscles'\}/);
+    expect(card).toMatch(/data-post-muscles-all=\{allMuscles \? 'open' : 'closed'\}/);
+    expect(card).not.toMatch(/data-post-muscles-more/);
+    // The list opens ABOVE the strip.
+    expect(card.indexOf('<MuscleList counts={muscles} />')).toBeLessThan(card.indexOf('data-post-workout-tiles='));
+    const css = root('src/app/globals.css');
+    expect(css).toMatch(/\.ea-gym-figure \{ width: var\(--gym-figure-w, 84px\); height: auto; aspect-ratio: 84 \/ 178; overflow: visible; \}/);
+  });
+
+  it('the headline block: a personal best with its lamp, else the top set; the progress line only from a routine with an earlier, different session', () => {
+    expect(card).toMatch(/Personal best · \{pbLine\}/);
+    expect(card).toMatch(/Top set · \{topLine\}/);
+    expect(card).toMatch(/className="ea-gym-pb-lamp" aria-hidden="true"/);
+    expect(card).toMatch(/text-2xl font-bold leading-8/);
+    expect(card).not.toMatch(/statsData\.prs|PR ·/);
+    expect(routineProgress(6495, 6000, 'Push day')).toEqual({ routine: 'Push day', diffLbs: 495 });
+    expect(routineProgressText({ routine: 'Push day', diffLbs: 495 })).toBe('▲ 495 lbs vs last Push day');
+    expect(routineProgressText({ routine: 'Push day', diffLbs: -120 })).toBe('▼ 120 lbs vs last Push day');
+    expect(routineProgressText({ routine: 'Leg day', diffLbs: 1250 })).toBe('▲ 1,250 lbs vs last Leg day');
+    // Equal, no earlier session, or no routine name: no line.
+    expect(routineProgress(6000, 6000, 'Push day')).toBeNull();
+    expect(routineProgress(6000, null, 'Push day')).toBeNull();
+    expect(routineProgress(6000, 5000, '  ')).toBeNull();
+    expect(routineProgressOf({ routine: 'Push day', diff_lbs: -120 })).toEqual({ routine: 'Push day', diffLbs: -120 });
+    expect(routineProgressOf({ routine: 'Push day', diff_lbs: 0 })).toBeNull();
+    expect(routineProgressOf({ routine: 7, diff_lbs: 5 })).toBeNull();
+    expect(routineProgressOf(undefined)).toBeNull();
+    // The previous session: the first that is not this workout and started before it.
+    const s = (id: string, startedAt: string, weight: number) => ({ id, startedAt, exercises: [ex('Bench Press', 'bench_press', [set(1, 5, weight)])] });
+    const sessions = [s('later', '2026-12-10T10:00:00Z', 300), s('now', '2026-12-09T10:00:00Z', 200), s('before', '2026-12-02T10:00:00Z', 100), s('oldest', '2026-11-25T10:00:00Z', 50)];
+    expect(previousSessionVolume(sessions, 'now', '2026-12-09T10:00:00Z')).toBe(500);
+    expect(previousSessionVolume(sessions, 'oldest', '2026-11-25T10:00:00Z')).toBeNull();
+    expect(previousSessionVolume(sessions.slice(1), 'now')).toBe(500);
+    // Stored only when there is one; it is volume only.
+    const base = { sessionId: 's', title: 'T', durationSeconds: 600, summary: computeSummary([ex('Bench Press', 'bench_press', [set(1, 5, 100)])]) };
+    expect(buildWorkoutStatsData({ ...base, routineProgress: { routine: 'Push day', diffLbs: 495 } }).routine_progress).toEqual({ routine: 'Push day', diff_lbs: 495 });
+    expect(Object.keys(buildWorkoutStatsData({ ...base, routineProgress: null }))).not.toContain('routine_progress');
+  });
+
+  it('the personal-best line: heaviest weight first, then most reps, then the longest hold', () => {
+    const pb = (over: Partial<EntrySet>) => ({ isPb: true, completedAt: '2026-12-09T10:00:00Z', ...over });
+    const lift = [
+      ex('Bench Press', 'bench_press', [set(1, 5, 100, pb({})), set(2, 5, 105, pb({})), set(3, 8, 105, pb({}))]),
+      ex('Squat', 'squat', [set(1, 3, 60, pb({ weightUnit: 'kg' }))]),
+      ex('Pull-Ups', 'pull_ups', [set(1, 14, null, pb({}))]),
+    ];
+    // 60 kg is 132 lbs: the heaviest. Reps break a tie on weight (105 × 8 over 105 × 5).
+    expect(computeSummary(lift).pbLine).toBe('Squat 60 kg × 3');
+    expect(computeSummary([lift[0], lift[2]]).pbLine).toBe('Bench Press 105 lbs × 8');
+    expect(computeSummary([lift[2], ex('Plank', 'plank', [{ ...emptyEntrySet(1), durationSeconds: 95, ...pb({}) }])]).pbLine).toBe('Pull-Ups × 14');
+    expect(computeSummary([ex('Plank', 'plank', [{ ...emptyEntrySet(1), durationSeconds: 95, ...pb({}) }])]).pbLine).toBe('Plank 1:35');
+    // Not ticked, or a warm up: not a personal best, so no line and no key on the post.
+    const none = computeSummary([ex('Bench Press', 'bench_press', [set(1, 5, 100, { isPb: true }), set(2, 5, 200, pb({ setType: 'warmup' }))])]);
+    expect(none.pbLine).toBeUndefined();
+    expect(Object.keys(buildWorkoutStatsData({ sessionId: 's', title: 'T', durationSeconds: 600, summary: none }))).not.toContain('pb_line');
+    expect(buildWorkoutStatsData({ sessionId: 's', title: 'T', durationSeconds: 600, summary: computeSummary(lift) }).pb_line).toBe('Squat 60 kg × 3');
   });
 
   it('the word is never used', () => {

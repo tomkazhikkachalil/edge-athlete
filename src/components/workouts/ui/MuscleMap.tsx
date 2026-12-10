@@ -1,19 +1,21 @@
-'use client';
-
-import { useState } from 'react';
-import { MUSCLE_LABELS, MUSCLE_LIST_MAX, muscleLevel, muscleLevels, muscleSetsLabel, plateStates, type MuscleCount, type PlateState } from '@/lib/workouts/muscles';
+import type { CSSProperties } from 'react';
+import { MUSCLE_LABELS, muscleLevels, muscleSetsLabel, plateStates, regionBars, type MuscleCount, type PlateState } from '@/lib/workouts/muscles';
 import type { MuscleGroup } from '@/lib/workouts/set-fields';
 
 /**
  * The muscle map (Tom's gym redesign, Task E3, Dec 9 2026): two mannequins of
- * rounded plates — one plate per muscle and side — painted by how many hard
- * sets each muscle got, and with them the list that says the same in words
- * (four, highest first, then "+N more"), so the map never relies on colour
- * alone. Individual muscles since Dec 9 2026 (20, not 13 groups). Drawn from
- * the post's own numbers (`stats_data.muscles`): no fetch.
+ * rounded plates — one plate per muscle and side (20 muscles) — painted by how
+ * many hard sets each muscle got. Drawn from the post's own numbers
+ * (`stats_data.muscles`): no fetch.
  *
- * Under 420 px the list sits UNDER the figures in two columns: beside them it
- * had no room for "Upper chest" or "Hip abductors".
+ * The card (change note, Dec 9 2026): beside or under the figures the 20
+ * muscles are rolled up into REGION BARS — a name and a bar, no number — so
+ * the map never relies on colour alone. The exact sets per muscle are behind
+ * the card's "All muscles" (`MuscleList`).
+ *
+ *   no media   → the map is the hero: 94 px figures, the bars under them in two columns
+ *   with media → compact: 58 px figures on the left, the bars in one column on the right
+ *   wide       → the hero figures on the left, the bars on the right, either way
  */
 
 type Plate = { m: MuscleGroup | null; x: number; y: number; w: number; h: number; r?: number };
@@ -64,12 +66,12 @@ const BACK: Plate[] = [
  * One figure. A plate says two things (Dec 9 2026): its LEVEL (how many sets,
  * by colour) and its STATE — `targeted` is filled, `assisted` (the muscle only
  * ever helped) is an outline, `untrained` is a faint fill. The drawing scales
- * with `size`; the outline stays 1.5 px at every size.
+ * with its width (`.ea-gym-figure`); the outline stays 1.5 px at every size.
  */
-function Figure({ plates, label, levels, states, size }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number>; states: Record<MuscleGroup, PlateState>; size: number }) {
+function Figure({ plates, label, levels, states }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number>; states: Record<MuscleGroup, PlateState> }) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <svg viewBox={`0 0 ${W} ${H}`} width={size} height={Math.round((size * H) / W)} aria-hidden="true" focusable="false" style={{ overflow: 'visible' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="ea-gym-figure" aria-hidden="true" focusable="false">
         {plates.map((p, i) => (
           <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 4} className="ea-gym-muscle" data-level={p.m ? levels[p.m] : 0} data-state={p.m ? states[p.m] : 'untrained'} data-muscle={p.m ?? undefined} />
         ))}
@@ -79,51 +81,58 @@ function Figure({ plates, label, levels, states, size }: { plates: Plate[]; labe
   );
 }
 
-/** The two figures, front and back, for any list of counts. `size` is one figure's width in px. */
-export function MuscleFigures({ counts, size = W, gap = 8 }: { counts: ReadonlyArray<MuscleCount>; size?: number; gap?: number }) {
+/**
+ * The two figures, front and back, for any list of counts. `size` is one
+ * figure's width in px; `wide` is its width from 640 px up (default: the same).
+ */
+export function MuscleFigures({ counts, size = W, wide, gap = 8 }: { counts: ReadonlyArray<MuscleCount>; size?: number; wide?: number; gap?: number }) {
   const levels = muscleLevels(counts);
   const states = plateStates(counts);
   return (
-    <div className="flex shrink-0" style={{ gap }} data-muscle-figures={size}>
-      <Figure plates={FRONT} label="Front" levels={levels} states={states} size={size} />
-      <Figure plates={BACK} label="Back" levels={levels} states={states} size={size} />
+    <div className="flex shrink-0" style={{ gap, '--gym-figure-w': `${size}px`, '--gym-figure-w-wide': `${wide ?? size}px` } as CSSProperties} data-muscle-figures={size}>
+      <Figure plates={FRONT} label="Front" levels={levels} states={states} />
+      <Figure plates={BACK} label="Back" levels={levels} states={states} />
     </div>
   );
 }
 
-export default function MuscleMap({ counts }: { counts: MuscleCount[] }) {
-  const [open, setOpen] = useState(false);
-  if (counts.length === 0) return null;
-  const highest = counts[0].sets;
-  const more = counts.length - MUSCLE_LIST_MAX;
-  const listed = open ? counts : counts.slice(0, MUSCLE_LIST_MAX);
+/** Every muscle the workout touched with its exact hard sets (half sets included), highest first, in two columns: the card's "All muscles". */
+export function MuscleList({ counts }: { counts: ReadonlyArray<MuscleCount> }) {
   return (
-    <div className="ea-gym-muscle-line mx-3 mt-3 flex flex-col items-center gap-3 pt-3 min-[420px]:flex-row" data-post-muscles={counts.length}>
-      <MuscleFigures counts={counts} />
-      <div className="w-full min-w-0 min-[420px]:flex-1">
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-2 min-[420px]:grid-cols-1">
-          {listed.map(c => (
-            <li key={c.group} className="min-w-0" data-post-muscle={c.group}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate text-xs font-semibold">{MUSCLE_LABELS[c.group]}</span>
-                {/* Under 420 px the word "sets" would cut the muscle's name: the number stays, the line under the list names the unit. */}
-                <span className="ea-mech-readout shrink-0 text-xs">{muscleSetsLabel(c.sets).split(' ')[0]}<span className="hidden min-[420px]:inline"> {muscleSetsLabel(c.sets).split(' ')[1]}</span></span>
-              </div>
-              <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gym-track)' }}>
-                <div className="ea-gym-muscle h-full rounded-full" data-level={muscleLevel(c.sets, highest)} style={{ width: `${Math.max(8, Math.round((c.sets / highest) * 100))}%`, filter: 'none' }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <p className="ea-mech-micro">Hard sets per muscle</p>
-          {more > 0 && (
-            <button type="button" onClick={() => setOpen(o => !o)} className="ea-mech-micro inline-flex min-h-[44px] items-center underline underline-offset-2" aria-expanded={open} data-post-muscles-more={open ? 'open' : 'closed'}>
-              {open ? 'Show fewer' : `+${more} more`}
-            </button>
-          )}
-        </div>
-      </div>
+    <div data-post-muscle-list={counts.length}>
+      <p className="ea-mech-micro">Hard sets per muscle</p>
+      <ul className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5">
+        {counts.map(c => (
+          <li key={c.group} className="flex min-w-0 items-baseline justify-between gap-2" data-post-muscle={c.group}>
+            <span className="min-w-0 truncate text-xs font-semibold">{MUSCLE_LABELS[c.group]}</span>
+            <span className="ea-mech-readout shrink-0 text-xs">{muscleSetsLabel(c.sets).split(' ')[0]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function MuscleMap({ counts, compact = false }: { counts: MuscleCount[]; compact?: boolean }) {
+  if (counts.length === 0) return null;
+  const bars = regionBars(counts);
+  return (
+    <div
+      className={compact ? 'flex flex-row items-center gap-4 sm:gap-6' : 'flex flex-col items-center gap-4 sm:flex-row sm:gap-6'}
+      data-post-muscles={counts.length}
+      data-post-muscles-layout={compact ? 'compact' : 'hero'}
+    >
+      <MuscleFigures counts={counts} size={compact ? 58 : 94} wide={94} gap={compact ? 12 : 28} />
+      <ul className={compact ? 'grid min-w-0 flex-1 grid-cols-1 gap-y-3' : 'grid w-full min-w-0 grid-cols-2 gap-x-5 gap-y-3 sm:flex-1 sm:grid-cols-1'} data-post-regions={bars.length}>
+        {bars.map(b => (
+          <li key={b.region} className="min-w-0" data-post-region={b.region}>
+            <span className="block truncate text-xs font-semibold">{b.label}</span>
+            <div className="mt-1 h-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--gym-track)' }}>
+              <div className="ea-gym-muscle h-full rounded-full" data-level={b.level} style={{ width: `${Math.max(8, Math.round(b.frac * 100))}%`, filter: 'none' }} />
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

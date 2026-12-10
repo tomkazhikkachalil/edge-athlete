@@ -63,9 +63,9 @@ test('a posted workout: Edit workout from the post menu opens the editor; an edi
     await page.goto('/feed');
     const after = page.locator('[data-testid="post-card"]').filter({ hasText: `${title} renamed` }).first();
     await expect(after).toBeVisible({ timeout: 30_000 });
-    // The redesign (Dec 8 2026): one well — Volume, then the sets with the exercise count in the label.
-    await expect(after.locator('[data-post-workout-tiles]')).toContainText('2,600Volume · lbs');
-    await expect(after.locator('[data-post-workout-tiles]')).toContainText('3Sets · 1 exercise');
+    // The change note (Dec 9 2026): one quiet strip — each number with its unit beside it.
+    await expect(after.locator('[data-post-readout="volume"]')).toHaveText('2,600lbs');
+    await expect(after.locator('[data-post-readout="sets"]')).toHaveText('3sets');
   } finally {
     if (postId) await api.delete(`/api/posts?postId=${postId}`).catch(() => undefined);
     if (workoutId) await api.delete(`/api/workouts/${workoutId}`).catch(() => undefined);

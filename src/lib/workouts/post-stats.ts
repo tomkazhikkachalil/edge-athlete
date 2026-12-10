@@ -5,11 +5,19 @@
 // rows (never taken from the client), the confirmed records kept as they were.
 // Pure: the server helper reads the rows and writes the result.
 
-import { computeSummary, buildWorkoutStatsData } from './summary';
+import { computeSummary, buildWorkoutStatsData, routineProgress } from './summary';
 import { serverToEntries, type ServerWorkoutSession } from './serialize';
 
-/** The post's new stats_data for a completed session; null when the session is not completed. */
-export function workoutPostStatsFromSession(session: ServerWorkoutSession, existing: Record<string, unknown> | null): Record<string, unknown> | null {
+/**
+ * The post's new stats_data for a completed session; null when the session is not completed.
+ * `previous` (Dec 9 2026) is the routine's session before this one — its name and volume — when
+ * the workout was started from a routine that has one: the progress line is rebuilt from it.
+ */
+export function workoutPostStatsFromSession(
+  session: ServerWorkoutSession,
+  existing: Record<string, unknown> | null,
+  previous?: { routine: string; volumeLbs: number } | null
+): Record<string, unknown> | null {
   if (session.status !== 'completed') return null;
   const entries = serverToEntries(session);
   const summary = computeSummary(entries);
@@ -22,5 +30,6 @@ export function workoutPostStatsFromSession(session: ServerWorkoutSession, exist
     durationSeconds: session.timed === false ? null : session.duration_seconds ?? null,
     summary,
     prs,
+    routineProgress: previous ? routineProgress(summary.totalVolumeLbs, previous.volumeLbs, previous.routine) : null,
   });
 }

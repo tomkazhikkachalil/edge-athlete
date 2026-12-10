@@ -25,7 +25,7 @@
 
 import { EXERCISE_CATALOG, EXERCISE_MAP, exerciseRefOf, type CatalogExercise } from '@/lib/workout-config';
 import type { EntryExercise } from './entries';
-import { LEGACY_MUSCLES, MUSCLE_GROUPS, isLegacyMuscle, workSets, type LegacyMuscle, type MuscleGroup } from './set-fields';
+import { LEGACY_MUSCLES, MUSCLE_GROUPS, MUSCLE_REGIONS, isLegacyMuscle, workSets, type LegacyMuscle, type MuscleGroup } from './set-fields';
 
 export interface MuscleTags {
   primary: readonly MuscleGroup[];
@@ -245,14 +245,59 @@ export function muscleLevels(counts: ReadonlyArray<MuscleCount>): Record<MuscleG
   return out;
 }
 
+// ── Regions (Dec 9 2026): the 20 muscles rolled up into six, for the card's bars and the Muscles view ──
+
+/** The region a retired group name's sets belong to. */
+const LEGACY_REGION: Record<LegacyMuscle, string> = { chest: 'Chest', shoulders: 'Shoulders', core: 'Core', traps: 'Back' };
+
+export interface RegionTotal {
+  region: string;
+  /** The sum of its muscles' hard sets. */
+  sets: number;
+  /** Its counts with any sets, highest first. */
+  muscles: MuscleCount[];
+}
+
+/** Every region with its total, in the body's order (all six, zeros included). */
+export function regionTotals(counts: ReadonlyArray<MuscleCount>): RegionTotal[] {
+  return MUSCLE_REGIONS.map(r => {
+    const muscles = counts.filter(c => c.sets > 0 && (isLegacyMuscle(c.group) ? LEGACY_REGION[c.group] === r.label : r.muscles.includes(c.group)));
+    return { region: r.label, sets: muscles.reduce((n, c) => n + c.sets, 0), muscles: [...muscles].sort((a, b) => b.sets - a.sets) };
+  });
+}
+
+/** How many region bars the card shows. */
+export const REGION_BARS_MAX = 4;
+
+export interface RegionBar {
+  region: string;
+  /** The row's words: the region, or — for Arms with ONE muscle trained — that muscle ("Triceps"). */
+  label: string;
+  sets: number;
+  /** The level rule, applied to region totals. */
+  level: MuscleLevel;
+  /** 0–1 of the highest region. */
+  frac: number;
+}
+
+/** The card's bars: up to four regions, highest first (ties in the body's order); a region with nothing is not shown. */
+export function regionBars(counts: ReadonlyArray<MuscleCount>): RegionBar[] {
+  const totals = regionTotals(counts).filter(r => r.sets > 0).sort((a, b) => b.sets - a.sets);
+  const highest = totals[0]?.sets ?? 0;
+  return totals.slice(0, REGION_BARS_MAX).map(r => ({
+    region: r.region,
+    label: r.region === 'Arms' && r.muscles.length === 1 ? MUSCLE_LABELS[r.muscles[0].group] : r.region,
+    sets: r.sets,
+    level: muscleLevel(r.sets, highest),
+    frac: highest > 0 ? r.sets / highest : 0,
+  }));
+}
+
 /** "9 sets", "1 set", "4.5 sets". */
 export function muscleSetsLabel(sets: number): string {
   const n = Math.round(sets * 2) / 2;
   return `${n} ${n === 1 ? 'set' : 'sets'}`;
 }
-
-/** How many muscles the card lists beside the figures. */
-export const MUSCLE_LIST_MAX = 4;
 
 /**
  * What a post stored (`stats_data.muscles`) back as counts: unknown names and

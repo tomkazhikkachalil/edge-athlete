@@ -39,6 +39,8 @@ export interface WorkoutSummary {
   pbCount?: number;
   /** 336: the exercises (by name, in order) that had one. */
   pbExercises?: string[];
+  /** The most notable personal best, as the card's label says it ("Bench Press 105 lbs × 5"): heaviest weight first, then most reps, then longest hold. */
+  pbLine?: string;
   /** 336 (Task E): hard sets per muscle, highest first — only when an exercise has muscle tags. */
   muscles?: MuscleCount[];
 }
@@ -59,6 +61,66 @@ export function toLbs(weight: number, unit: 'lbs' | 'kg' | null): number {
   return unit === 'kg' ? weight * KG_TO_LBS : weight;
 }
 
+/**
+ * How notable a personal-best set is, for the card's one label (Dec 9 2026):
+ * a weighted set before a reps-only set before a hold (`kind` 0, 1, 2); within
+ * a kind the heavier / the more reps / the longer wins, reps breaking a tie on weight.
+ */
+interface PbRank { kind: 0 | 1 | 2; value: number; tie: number; text: string }
+
+function pbRankOf(set: EntrySet): PbRank | null {
+  const reps = set.reps !== null && set.reps > 0 ? set.reps : 0;
+  if (set.weight !== null && set.weight > 0) {
+    return { kind: 0, value: toLbs(set.weight, set.weightUnit), tie: reps, text: `${set.weight} ${set.weightUnit === 'kg' ? 'kg' : 'lbs'}${reps > 0 ? ` × ${reps}` : ''}` };
+  }
+  if (reps > 0) return { kind: 1, value: reps, tie: 0, text: `× ${reps}` };
+  const hold = set.durationSeconds !== null && set.durationSeconds > 0 ? set.durationSeconds : 0;
+  if (hold > 0) return { kind: 2, value: hold, tie: 0, text: `${Math.floor(hold / 60)}:${String(Math.floor(hold % 60)).padStart(2, '0')}` };
+  return null;
+}
+
+/**
+ * This workout's volume against the previous session of the SAME routine
+ * (Dec 9 2026): what the card's progress line says. Null when there is no
+ * earlier session, no routine name, or the two are equal — then no line.
+ * Volume only: nothing personal (rest, reps left, suggestions) is in it.
+ */
+export interface RoutineProgress { routine: string; diffLbs: number }
+
+export function routineProgress(volumeLbs: number, previousLbs: number | null | undefined, routine: string | null | undefined): RoutineProgress | null {
+  const name = routine?.trim();
+  if (!name || typeof previousLbs !== 'number' || !Number.isFinite(previousLbs)) return null;
+  const diffLbs = Math.round(volumeLbs - previousLbs);
+  return diffLbs === 0 ? null : { routine: name, diffLbs };
+}
+
+/**
+ * The volume of the routine's session BEFORE this one, from the routine's
+ * finished sessions given newest first: the first that is not this workout
+ * and (when this workout's start is known) started earlier. Null with none.
+ */
+export function previousSessionVolume(
+  sessions: ReadonlyArray<{ id: string; startedAt: string; exercises: EntryExercise[] }>,
+  currentId: string,
+  currentStartedAt?: string | null
+): number | null {
+  const before = currentStartedAt ? Date.parse(currentStartedAt) : NaN;
+  const previous = sessions.find(s => s.id !== currentId && (Number.isNaN(before) || Date.parse(s.startedAt) < before));
+  return previous ? computeSummary(previous.exercises).totalVolumeLbs : null;
+}
+
+/** "▲ 495 lbs vs last Push day" / "▼ 120 lbs vs last Push day". The arrow says the direction, not the colour alone. */
+export function routineProgressText(p: RoutineProgress): string {
+  return `${p.diffLbs > 0 ? '▲' : '▼'} ${formatVolume(Math.abs(p.diffLbs))} vs last ${p.routine}`;
+}
+
+/** What a post stored (`stats_data.routine_progress`) back as the rule's shape; anything else is null. */
+export function routineProgressOf(raw: unknown): RoutineProgress | null {
+  const r = raw as { routine?: unknown; diff_lbs?: unknown } | null;
+  if (!r || typeof r.routine !== 'string' || !r.routine.trim() || typeof r.diff_lbs !== 'number' || !Number.isFinite(r.diff_lbs) || Math.round(r.diff_lbs) === 0) return null;
+  return { routine: r.routine.trim(), diffLbs: Math.round(r.diff_lbs) };
+}
+
 export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
   let totalSets = 0;
   let totalVolumeLbs = 0;
@@ -66,6 +128,8 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
   let topWeightLbs = 0;
   let pbCount = 0;
   const pbExercises: string[] = [];
+  let pbBest: PbRank | null = null;
+  let pbLine: string | null = null;
   const perExerciseBest: WorkoutSummary['perExerciseBest'] = {};
 
   for (const exercise of exercises) {
@@ -79,6 +143,11 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
       if (set.isPb && set.completedAt) {
         pbCount += 1;
         if (!pbExercises.includes(exercise.name)) pbExercises.push(exercise.name);
+        const rank = pbRankOf(set);
+        if (rank && (pbBest === null || rank.kind < pbBest.kind || (rank.kind === pbBest.kind && (rank.value > pbBest.value || (rank.value === pbBest.value && rank.tie > pbBest.tie))))) {
+          pbBest = rank;
+          pbLine = `${exercise.name} ${rank.text}`;
+        }
       }
 
       if (set.reps !== null && set.reps > 0 && (maxReps === null || set.reps > maxReps)) {
@@ -163,7 +232,7 @@ export function computeSummary(exercises: EntryExercise[]): WorkoutSummary {
     avgRestS: restCount > 0 ? Math.round(restSeconds / restCount) : null,
     groups,
     // Only when there is one: a summary without a best keeps the keys it always had.
-    ...(pbCount > 0 ? { pbCount, pbExercises } : {}),
+    ...(pbCount > 0 ? { pbCount, pbExercises, ...(pbLine ? { pbLine } : {}) } : {}),
     ...(muscles.length > 0 ? { muscles } : {}),
   };
 }
@@ -280,6 +349,8 @@ export function buildWorkoutStatsData(input: {
   /** PRs the athlete confirmed at finish — display data only; the field is
    *  omitted entirely when empty so old posts' shape stays byte-identical. */
   prs?: Array<{ label: string; display: string }>;
+  /** `routineProgress(...)`: the workout was started from a routine that has an earlier session with a different volume. */
+  routineProgress?: RoutineProgress | null;
 }): Record<string, unknown> {
   return {
     type: 'workout_session',
@@ -310,8 +381,10 @@ export function buildWorkoutStatsData(input: {
       : {}),
     // 336 (Task C): personal bests — ONLY when there is one, so every older post keeps its shape.
     ...(input.summary.pbCount && input.summary.pbCount > 0
-      ? { pb_count: input.summary.pbCount, pb_exercises: input.summary.pbExercises ?? [] }
+      ? { pb_count: input.summary.pbCount, pb_exercises: input.summary.pbExercises ?? [], ...(input.summary.pbLine ? { pb_line: input.summary.pbLine } : {}) }
       : {}),
+    // Dec 9 2026: the volume against the routine's previous session — ONLY when there is a difference to say.
+    ...(input.routineProgress ? { routine_progress: { routine: input.routineProgress.routine, diff_lbs: input.routineProgress.diffLbs } } : {}),
     // 336 (Task E): hard sets per muscle — ONLY when there are any.
     ...(input.summary.muscles && input.summary.muscles.length > 0 ? { muscles: input.summary.muscles.map(m => ({ group: m.group, sets: m.sets, ...(m.main === undefined ? {} : { main: m.main }) })) } : {}),
   };
