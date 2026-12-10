@@ -8,7 +8,7 @@
 
 **Every sport.** The profile's plate, the Sports tab card (a gauge slot: golf passes the handicap dial, a sport with none shows its headline) and the parts in `src/components/mech` name no sport. `profileDialect()` decides which sport's profile wears the dialect; today golf only. The stat-line sports' Career, Season and Game pages are unchanged, and `sport-profile.spec.ts` (soccer) and `profile-sports.spec.ts` (basketball) pass unchanged.
 
-**Tests changed, each because section A of the spec changed what it pinned.** `golf-profile.spec.ts` (Overview first, year table on Details, By course closed, the scorecard toggle), `skill-cards-mobile` and `stats-hub-mobile` (Trends is one tap further), `round-detail-yardage.spec.ts` (yards behind the toggle, two nine tables), `header-create.spec.ts` (the quick links are the plate's "Rounds" and "Trends" keys), `round-layout-nov19.test.ts` (the marks live in `golf/RoundBody.tsx`), `view.test.ts` (`depth`, `course`).
+**Tests changed, each because section A of the spec changed what it pinned.** `golf-profile.spec.ts` (Overview first, year table on Details, By course closed, the scorecard toggle), `skill-cards-mobile` and `stats-hub-mobile` (Trends is one tap further), `round-detail-yardage.spec.ts` (yards behind the toggle, two nine tables), `header-create.spec.ts` (the quick links are the plate's "Rounds" and "Trends" keys), `round-layout-nov19.test.ts` (the marks live in `golf/RoundBody.tsx`), `view.test.ts` (`depth`, `course`), `profile-spacing.spec.ts` and `helpers/layout.ts` (the Sports tab hides the status strip while no filter is on, R5), `live-stage.spec.ts`, `live-scoring-group.spec.ts`, `golf-live-stage-surface.test.ts` and `live-stage.test.ts` (slide to finish in place of the dialog, the final page's course headline and keys: R1, R3, H1).
 
 **Kept though the spec does not name them.** The match-play banner, "Add scores" rows, Report post, the draft banner, Partial round and indoor plates, the hidden notice, Penalties on the hole line, "Forecast at tee-off", the club's info card and Round notes on the owner's round page, Official and Hidden marks, the sport switcher.
 
@@ -17,6 +17,24 @@
 **Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px in both themes and at 1280 px in light.
 
 **Not proven.** A real phone; 1280 px in dark; WebKit, Android and Firefox projects. The schema checks, the merge and the prod probe are still to do.
+
+## December 10, 2026 (04:41) — The Training tab report, and four numbers it found wrong: live on production (`7c43744d`, #1740)
+
+**What prompted it.** Tom asked for the profile's Training tab as it is: pictures, and how each number is worked out. A throwaway capture seeded one athlete on staging (20 workouts over ten weeks, 6 activities, tests, body entries) and photographed every view as the owner and as a visitor. Working the week's numbers by hand against the screen matched everywhere except the streak, which read 6 for ten weeks in a row. The report page is private to Tom.
+
+**What was wrong, and the fix (#1740, no migration).**
+1. **Height, weight and age never appeared** (hero, "Body metrics" card, settings window), for the owner too, since Oct 14. `/api/vitals` sends `currentBodyMetrics` and `trainingPrivacy`; `TrainingTab` read the two names from before that day's rename. `training-rename.test.ts` even listed the old names as ones that survive. The tab now reads what the route sends.
+2. **A streak stopped at every clock change.** `sessionsStreakWeeks` stepped back a fixed 168 hours; the week of Nov 1 is 169. Every Monday-to-Monday step in `session-math.ts` now goes by calendar date (`shiftWeeks`): the streak, "last week" for the arrows, the end of this week for active days. The weekly bars already did.
+3. **59:59 read "60 min"**, 1:59:50 "1 h 60 min", 182 cm 5'12": each rounded its smaller unit on its own. Now rounded whole, then split.
+4. **"+1.3000000000000007 in since first recorded"**: two decimals at most.
+
+**A decision taken while fixing 1, for Tom to confirm.** The card has an Age tile, so making the card draw again would have shown an athlete's age to visitors for the first time in eight weeks. The age is now the owner's, on the card and in the window behind it; a visitor gets height and weight, and no card when Body is private. The design before Oct 14 showed age to visitors.
+
+**Proof.** `npm run verify` exit 0 (7,625 tests); audit, guardrails, blocklists 0. `training-tab-numbers.test.ts` sets its own time zone (CI is UTC, where a week is always 168 hours) and passes with the machine in UTC. Staging: `e2e/training-tab-numbers.spec.ts` (browser in Toronto, 28 weekly workouts) in `mobile`, `desktop`, `webkit-mobile`; `training-mobile`, `activities-profile`, `workout-muscles-view` still pass. Production: `/api/health` shows `7c43744d`; the new spec passes in `mobile`; smoke `desktop` 15 pass, 2 fail by design; `mobile` 3 pass, 1 fail by design.
+
+**Found, not fixed (waiting on Tom).** Height and weight cards wear "Personal Best" / "PB: first value". A lift logged in kg shows lbs in the Exercises list and on its chart's scale. Smaller: the latest best is cut off at 375 px; a session's time is spelled two ways ("55 min", "55:00"); the "by session" chart plots a hidden session and a typed-in max like any other; the Overview reads 52 weeks (500 sessions) while History reads everything; activities' "this week" is counted in UTC; `/api/vitals` sends the date of birth to any viewer who may see the profile.
+
+**Mistakes of mine.** The report called "1-Mile Run 0:06" doubtful: it was my seed (the app stores that time in seconds). A large-screen test run hung twice on a hidden second settings button before its own cleanup ran, so up to four QA accounts wait for the 24-hour sweep on staging.
 
 ## December 10, 2026 (01:49) — Maintenance pass after the gym follow-ups: every gate green on `7b894172`, nothing to fix
 
