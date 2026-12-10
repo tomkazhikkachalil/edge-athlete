@@ -79,8 +79,15 @@ export function loadOf(s: Pick<TrainingSession, 'seconds' | 'effort'>): number {
 
 const isRated = (s: Pick<TrainingSession, 'effort'>): boolean => typeof s.effort === 'number' && s.effort >= 1 && s.effort <= 10;
 
-const DAY_MS = 24 * 3600 * 1000;
-const WEEK_MS = 7 * DAY_MS;
+/**
+ * The local Monday `weeks` weeks from a local Monday, by CALENDAR date. Never
+ * a fixed 168 hours: the week the clocks change is 167 or 169 hours long, and
+ * a fixed step lands an hour off the Monday it is looking for (Dec 10 2026:
+ * every streak stopped at the clock change; "last week" was cut by an hour).
+ */
+function shiftWeeks(monday: Date, weeks: number): Date {
+  return new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7 * weeks);
+}
 
 function localDateKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -90,8 +97,9 @@ function localDateKey(d: Date): string {
 
 /** This week vs last week. */
 export function sessionsWeeklySummary(sessions: readonly TrainingSession[], now: Date = new Date()): WeeklySummary {
-  const thisWeekStart = startOfWeek(now).getTime();
-  const priorWeekStart = thisWeekStart - WEEK_MS;
+  const thisMonday = startOfWeek(now);
+  const thisWeekStart = thisMonday.getTime();
+  const priorWeekStart = shiftWeeks(thisMonday, -1).getTime();
   const totals: WeekTotals = { workouts: 0, volumeLbs: 0, seconds: 0, load: 0, rated: 0 };
   const prior: WeekTotals = { workouts: 0, volumeLbs: 0, seconds: 0, load: 0, rated: 0 };
   for (const s of sessions) {
@@ -119,20 +127,21 @@ export function sessionsWeeklySummary(sessions: readonly TrainingSession[], now:
 export function sessionsStreakWeeks(sessions: readonly TrainingSession[], now: Date = new Date()): number {
   const weeks = new Set<number>();
   for (const s of sessions) weeks.add(startOfWeek(new Date(s.startedAt)).getTime());
-  let cursor = startOfWeek(now).getTime();
+  let cursor = startOfWeek(now);
   let streak = 0;
-  if (!weeks.has(cursor)) cursor -= WEEK_MS;
-  while (weeks.has(cursor)) {
+  if (!weeks.has(cursor.getTime())) cursor = shiftWeeks(cursor, -1);
+  while (weeks.has(cursor.getTime())) {
     streak += 1;
-    cursor -= WEEK_MS;
+    cursor = shiftWeeks(cursor, -1);
   }
   return streak;
 }
 
 /** Distinct local days with a session in the current Monday-anchored week (n of 7). */
 export function sessionsActiveDays(sessions: readonly TrainingSession[], now: Date = new Date()): number {
-  const weekStart = startOfWeek(now).getTime();
-  const weekEnd = weekStart + WEEK_MS;
+  const monday = startOfWeek(now);
+  const weekStart = monday.getTime();
+  const weekEnd = shiftWeeks(monday, 1).getTime();
   const days = new Set<string>();
   for (const s of sessions) {
     const d = new Date(s.startedAt);

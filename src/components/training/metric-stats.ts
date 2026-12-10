@@ -98,15 +98,17 @@ export function computeMetricStats(metricKey: string, entries: BodyMetricEntry[]
     if (diff !== 0) {
       const sign = diff > 0 ? '+' : '';
       if (metric.time_format === 'mm:ss') {
-        const absDiff = Math.abs(diff);
+        // Whole seconds first, then split (never "0m 60s").
+        const absDiff = Math.round(Math.abs(diff));
         const mins = Math.floor(absDiff / 60);
-        const secs = Math.round(absDiff % 60);
+        const secs = absDiff % 60;
         const formatted = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
         deltaText = `${diff < 0 ? '-' : '+'}${formatted} since first recorded`;
       } else if (metric.time_format === 'decimal_seconds') {
         deltaText = `${sign}${diff.toFixed(2)} sec since first recorded`;
       } else {
-        deltaText = `${sign}${diff} ${metric.unit} since first recorded`;
+        // At most two decimals, trailing zeros dropped: 25.5 − 24.2 is 1.3, not 1.3000000000000007.
+        deltaText = `${sign}${Number(diff.toFixed(2))} ${metric.unit} since first recorded`;
       }
       deltaGood = (latest.value < first.value) === metric.lower_is_better;
     }

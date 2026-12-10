@@ -250,9 +250,11 @@ export function formatElapsed(totalSeconds: number): string {
 
 /** Human duration: "47 min", "1 h 2 min". */
 export function formatDuration(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(s / 3600);
-  const minutes = Math.round((s % 3600) / 60);
+  // Round the WHOLE time to minutes, then split it. Rounding the minutes on their own made
+  // 59:59 read "60 min" and 1:59:50 read "1 h 60 min" (Dec 10 2026).
+  const total = Math.round(Math.max(0, Math.floor(totalSeconds)) / 60);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
   if (hours === 0) return `${Math.max(1, minutes)} min`;
   if (minutes === 0) return `${hours} h`;
   return `${hours} h ${minutes} min`;

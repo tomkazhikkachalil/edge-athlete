@@ -42,7 +42,7 @@ export default function BodyDetailOverlay({
   return (
     <TrainingOverlay title="Body metrics" subtitle="Growth over time" onClose={onClose}>
       {currentBodyMetrics && (
-        <div className={`grid grid-cols-2 gap-3 mb-5 ${isOwnProfile ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+        <div className={`grid grid-cols-2 gap-3 mb-5 ${isOwnProfile ? 'sm:grid-cols-4' : ''}`}>
           <div className="text-center rounded-2xl bg-surface-muted p-4">
             <div className="text-xl font-bold text-primary mb-1">{formatHeight(currentBodyMetrics.heightCm)}</div>
             <div className="text-xs text-muted uppercase tracking-wide">Height</div>
@@ -55,10 +55,13 @@ export default function BodyDetailOverlay({
             </div>
             <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
           </div>
-          <div className="text-center rounded-2xl bg-surface-muted p-4">
-            <div className="text-xl font-bold text-primary mb-1">{formatAge(currentBodyMetrics.dob)}</div>
-            <div className="text-xs text-muted uppercase tracking-wide">Age</div>
-          </div>
+          {/* The age is the owner's here, as on the card (Dec 10 2026; see TrainingTab). */}
+          {isOwnProfile && (
+            <div className="text-center rounded-2xl bg-surface-muted p-4">
+              <div className="text-xl font-bold text-primary mb-1">{formatAge(currentBodyMetrics.dob)}</div>
+              <div className="text-xs text-muted uppercase tracking-wide">Age</div>
+            </div>
+          )}
           {isOwnProfile && (
             <div className="text-center rounded-2xl bg-surface-muted p-4">
               <div className="text-xl font-bold text-primary mb-1">

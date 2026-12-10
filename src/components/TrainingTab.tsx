@@ -269,9 +269,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           setBodyMetrics(data.vitals || []);
           setTrainingPosts(data.trainingPosts || []);
           setAthleteBirthday(data.athleteBirthday || null);
-          setCurrentBodyMetrics(data.currentVitals || null);
+          // The names the route sends. Until Dec 10 2026 this read the two names from before the
+          // Oct 14 rename, so height, weight, age and the saved privacy switches never arrived.
+          setCurrentBodyMetrics(data.currentBodyMetrics || null);
           setHeroProfile(data.profile || null);
-          setTrainingPrivacy(data.vitalsPrivacy ?? null);
+          setTrainingPrivacy(data.trainingPrivacy ?? null);
           setHiddenByPrivacy(Boolean(data.hidden));
           if (activitiesRes?.ok) {
             const year = await activitiesRes.json();
@@ -704,7 +706,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         {/* Owners update height/weight via the header gear (each save also
             appends a dated timeline entry); DOB stays an Edit Profile job and
             shows only inside the owner's detail overlay. */}
-        {currentBodyMetrics && (
+        {/* Dec 10 2026: this card was blank for everyone for eight weeks (the payload names). Now that it
+            draws again, a visitor gets height and weight only (the server already nulls both when Body is
+            private; with neither there is no card) and never the age, which stays the owner's until Tom
+            decides otherwise. */}
+        {currentBodyMetrics && (isOwnProfile || currentBodyMetrics.heightCm != null || currentBodyMetrics.weightKg != null || currentBodyMetrics.weightDisplay != null) && (
           <StatBubbleCard
             span="lg"
             icon={Ruler}
@@ -714,7 +720,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
             onOpen={() => setShowBodyOverlay(true)}
             staggerIndex={2}
           >
-            <div className="grid grid-cols-3 gap-3">
+            <div className={`grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-3`} data-training-body-card>
               <div className="text-center">
                 <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatHeight(currentBodyMetrics.heightCm)}</div>
                 <div className="text-xs text-muted uppercase tracking-wide">Height</div>
@@ -727,10 +733,12 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
                 </div>
                 <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
               </div>
-              <div className="text-center">
-                <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatAge(currentBodyMetrics.dob)}</div>
-                <div className="text-xs text-muted uppercase tracking-wide">Age</div>
-              </div>
+              {isOwnProfile && (
+                <div className="text-center" data-training-body-age>
+                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatAge(currentBodyMetrics.dob)}</div>
+                  <div className="text-xs text-muted uppercase tracking-wide">Age</div>
+                </div>
+              )}
             </div>
           </StatBubbleCard>
         )}

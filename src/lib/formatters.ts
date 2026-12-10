@@ -7,9 +7,10 @@
 export const formatHeight = (heightCm: number | null | undefined): string => {
   if (!heightCm || heightCm <= 0) return "—";
   
-  const totalInches = heightCm / 2.54;
+  // Round to whole inches first, then split: rounding the inches on their own gave 5'12" for 182 cm.
+  const totalInches = Math.round(heightCm / 2.54);
   const feet = Math.floor(totalInches / 12);
-  const inches = Math.round(totalInches % 12);
+  const inches = totalInches % 12;
   
   return `${feet}'${inches}"`;
 };
