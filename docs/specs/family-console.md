@@ -341,6 +341,10 @@ Tom's choices: quiet hours cover group chats; at "Heads up" a guardian is told w
 - **The athlete's own edit follows the Posts level** (`PUT /api/posts`, `editGoesBackForReview`): a change to the words, hashtags or tagged people of a published post goes through `supervisedPostDecision` like a new post. Held = `pending_approval` and the guardians' card again (`metadata.edited`); Heads up = a `post_heads_up` "edited a post". A guardian's edit, the feed switch and an unchanged save do not.
 - **Emergency info after a moved start.** `events.starts_at_changed_at` is stamped by the trigger `events_start_moved` (nobody sets it by hand); `emergencyWindowOpen` stays closed for thirty minutes after it.
 
+### Weight suggestions in the gym (migration 338, Dec 10 2026)
+
+- **One switch on the Controls screen, under the five rows** ("Gym · Weight suggestions"), off by default, a full guardian only. It is NOT a sixth level row: Close / Growing / Ready do not change it, "both must agree" does not apply to it, and a locked account refuses it like any Controls change. The value lives with the athlete's training settings (`training_settings.guardian_allows`; one writer, `setGuardianAllows` in `training-settings-server.ts`), and the rule it feeds is in `docs/specs/workouts-and-sessions.md` ("Who gets suggestions"). Each change is a `weight_suggestions` row in the safety feed and a `controls_changed` entry in the shared record; the athlete's notice says "Weight suggestions: allowed" or "off".
+
 ## Phase 7: the check before go-live (Dec 4 2026)
 
 **Live on production since Dec 5 2026** (`NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1` for Production, every guardian). Rollback: remove the variable and redeploy. A managed athlete's stored password always passes production's policy (`storedPassword`, `loginCandidates` in `src/lib/supervised-credentials.ts`).
