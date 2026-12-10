@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
 import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
-import { savedAfter } from './helpers/workouts';
+import { savedAfter, tallShot } from './helpers/workouts';
 
 // The change note of Dec 9 2026 (Part 2): the preview and the feed card are
 // one card. With media it LEADS the card at 16 by 9 with a counter, and the
@@ -91,7 +91,7 @@ async function workoutCard(browser: Browser, phone: boolean) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) {
       await post.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-media-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
+      await tallShot(page, `${process.env.EA_SHOTS}/p2-media-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`);
     }
     // (The Finish tap above completed the second session: it is now the routine's last.)
 
@@ -113,7 +113,7 @@ async function workoutCard(browser: Browser, phone: boolean) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) {
       await post.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: `${process.env.EA_SHOTS}/p2-hero-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
+      await tallShot(page, `${process.env.EA_SHOTS}/p2-hero-${test.info().project.name}-${DARK ? 'dark' : 'light'}.png`);
     }
   } finally {
     await ctx.close();

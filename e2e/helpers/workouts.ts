@@ -54,3 +54,21 @@ export function savedAfter(session: { last_activity_at?: string | null }): numbe
   const stamp = session.last_activity_at ? Date.parse(session.last_activity_at) : NaN;
   return Number.isFinite(stamp) ? Math.max(Date.now(), stamp + 1) : Date.now();
 }
+
+/**
+ * A picture of the whole page as a person would see it on a screen that tall.
+ * `fullPage: true` stitches a scrolled page, so a fixed header and a fixed
+ * bottom bar land across the middle of the content; a tall window puts them
+ * at the top and the bottom, where they are.
+ */
+export async function tallShot(page: Page, path: string): Promise<void> {
+  const size = page.viewportSize();
+  if (!size) return;
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path });
+  await page.setViewportSize(size);
+}

@@ -1,4 +1,5 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
+import { tallShot } from './helpers/workouts';
 import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
 
 // Training → Muscles (the change note of Dec 9 2026, Part 3): a fifth view,
@@ -93,7 +94,7 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     const shoulders = screen.locator('[data-muscles-detail="Shoulders"]');
     await expect(shoulders.locator('[data-muscles-muscle="front_delts"]')).toHaveText('Front delts5 assist2.5');
     await expect(shoulders.locator('[data-muscles-muscle="side_delts"]')).toHaveText('Side deltsNot trained');
-    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/p3-muscles-${shot}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
+    if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/p3-muscles-${shot}-${DARK ? 'dark' : 'light'}.png`);
     await region('Shoulders').locator('[data-muscles-region-toggle]').click();
     await expect(screen.locator('[data-muscles-detail]')).toHaveCount(0);
 
