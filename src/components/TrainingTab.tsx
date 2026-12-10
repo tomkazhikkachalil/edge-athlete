@@ -32,6 +32,7 @@ import TrainingHero from './training/TrainingHero';
 import TrainingViewSwitcher from './training/TrainingViewSwitcher';
 import { parseExerciseParam, parseTrainingView, trainingViewSearch, type TrainingView } from '@/lib/training/views';
 import TrainingExercises from './training/TrainingExercises';
+import TrainingMuscles from './training/TrainingMuscles';
 import PinnedBests from './training/PinnedBests';
 import { useTrainingPins } from '@/hooks/useTrainingPins';
 import { isPinned, type TrainingPin } from '@/lib/training/pins';
@@ -169,15 +170,19 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // Training redesign PR 3 (Nov 11 2026): four views behind one switcher, the view in
   // the URL (?tab=training&view=history). Read in the initializer, window-guarded: this
   // component renders its spinner first on both sides, so the first DOM cannot diverge.
-  const [view, setView] = useState<TrainingView>(() => {
+  const [askedView, setView] = useState<TrainingView>(() => {
     const aliasTab = focusSection === 'activities' ? 'activities' : null;
-    if (typeof window === 'undefined') return parseTrainingView(null, aliasTab);
+    if (typeof window === 'undefined') return parseTrainingView(null, aliasTab, true);
     const query = new URLSearchParams(window.location.search);
-    return parseTrainingView(query.get('view'), aliasTab ?? query.get('tab'));
+    return parseTrainingView(query.get('view'), aliasTab ?? query.get('tab'), true);
   });
   // PR 7: the pinned showcase — what this viewer may see of the athlete's pins; the athlete (never a
   // guardian, never a visitor) pins and unpins where each best is.
   const isSelf = !!currentUserId && currentUserId === profileId;
+  // Muscles (Dec 9 2026) is the athlete's alone: the address may ask for it (the viewer's id can arrive after the first
+  // render), but anyone else is shown the Overview and never the tab. The route behind it reads only the caller's own rows.
+  const ownsMuscles = !!isOwnProfile && isSelf;
+  const view: TrainingView = askedView === 'muscles' && !ownsMuscles ? 'overview' : askedView;
   const pins = useTrainingPins(profileId, isSelf);
   // PR 5: the exercise whose page is open rides the Exercises view's address (&exercise=bench_press).
   const [openExercise, setOpenExercise] = useState<string | null>(() =>
@@ -201,7 +206,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     const onPop = () => {
       const query = new URLSearchParams(window.location.search);
       if (query.get('tab') !== 'training') return;
-      setView(parseTrainingView(query.get('view'), query.get('tab')));
+      setView(parseTrainingView(query.get('view'), query.get('tab'), true));
       setHistoryScope(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }));
       setOpenExercise(parseExerciseParam(query.get('exercise')));
     };
@@ -392,9 +397,18 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
-            <SectionInfo heading="Training" headingClassName="text-h2 text-primary">
-              <p>Workouts, activities, body metrics, and training history.</p>
-            </SectionInfo>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <SectionInfo heading="Training" headingClassName="text-h2 text-primary">
+                <p>Workouts, activities, body metrics, and training history.</p>
+              </SectionInfo>
+              {/* Muscles is private to the athlete: said beside the heading while it is open (a lock AND the words). */}
+              {view === 'muscles' && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted" data-training-only-you="">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  Only you
+                </span>
+              )}
+            </div>
             {/* Section-wide quick settings (body measurements + workout
                 routines). The form seeds from currentBodyMetrics when present and
                 from an empty snapshot when not — routines must stay reachable
@@ -454,7 +468,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
 
       </div>
 
-      <TrainingViewSwitcher view={view} onChange={changeView} />
+      <TrainingViewSwitcher view={view} onChange={changeView} owner={ownsMuscles} />
 
       {/* ══ Overview: this week, the streak, the latest sessions ═══════════ */}
       {view === 'overview' && (
@@ -679,6 +693,9 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       <TrainingExercises profileId={profileId} isOwnProfile={isOwnProfile} openRef={openExercise} onOpen={changeExercise} pins={isSelf ? pins.mine : undefined} onTogglePin={pins.toggle} onBestsChanged={() => void pins.reload()} onOpenSession={id => openScope({ level: 'session', id })} />
       </>
       )}
+
+      {/* ══ Muscles: hard sets per muscle over a period — the athlete's alone ═══ */}
+      {view === 'muscles' && <TrainingMuscles />}
 
       {/* ══ Body & tests: height and weight, and every test (a lift is its exercise's) ═ */}
       {view === 'body' && (

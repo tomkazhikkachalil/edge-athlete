@@ -1,12 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseExerciseParam, parseTrainingView, TRAINING_VIEWS, trainingViewSearch } from '../training/views';
+import { parseExerciseParam, parseTrainingView, TRAINING_VIEWS, trainingViewSearch, trainingViewsFor } from '../training/views';
 
 // Training's four views (Training redesign PR 3, Nov 11 2026).
 describe('training views', () => {
-  it('are four, in Tom\'s order', () => {
-    expect(TRAINING_VIEWS.map(v => v.label)).toEqual(['Overview', 'History', 'Exercises', 'Body & tests']);
+  it('are four for a visitor, in Tom\'s order; the athlete has a fifth, Muscles, fourth in the row (Dec 9 2026)', () => {
+    expect(trainingViewsFor(false).map(v => v.label)).toEqual(['Overview', 'History', 'Exercises', 'Body & tests']);
+    expect(trainingViewsFor(true).map(v => v.label)).toEqual(['Overview', 'History', 'Exercises', 'Muscles', 'Body & tests']);
+    expect(TRAINING_VIEWS.filter(v => v.ownerOnly).map(v => v.id)).toEqual(['muscles']);
+  });
+
+  it('Muscles is the athlete\'s alone: the address opens it only for them; the screen never draws it for anyone else', () => {
+    expect(parseTrainingView('muscles', 'training')).toBe('overview');
+    expect(parseTrainingView('muscles', 'training', false)).toBe('overview');
+    expect(parseTrainingView('muscles', 'training', true)).toBe('muscles');
+    expect(trainingViewSearch('muscles')).toBe('?tab=training&view=muscles');
+    const tab = readFileSync(join(process.cwd(), 'src/components/TrainingTab.tsx'), 'utf8');
+    expect(tab).toMatch(/const ownsMuscles = !!isOwnProfile && isSelf;/);
+    expect(tab).toMatch(/const view: TrainingView = askedView === 'muscles' && !ownsMuscles \? 'overview' : askedView;/);
+    expect(tab).toMatch(/<TrainingViewSwitcher view=\{view\} onChange=\{changeView\} owner=\{ownsMuscles\} \/>/);
+    expect(tab).toMatch(/\{view === 'muscles' && <TrainingMuscles \/>\}/);
+    expect(tab).toMatch(/data-training-only-you=""/);
+    // The route takes no profile id: it can only read the caller's own rows, and never caches.
+    const route = readFileSync(join(process.cwd(), 'src/app/api/workouts/muscles/route.ts'), 'utf8');
+    expect(route).toMatch(/const user = await requireAuth\(request\);/);
+    expect(route).toMatch(/readMuscleSessions\(getSupabaseAdmin\(\), user\.id\)/);
+    expect(route).not.toMatch(/searchParams|profileId/);
+    expect(route.match(/headers: NO_STORE/g)?.length).toBe(3);
+    expect(route).toMatch(/if \(error instanceof Response\) return error;/);
   });
 
   it('the URL names the view; anything else is the Overview; the old activities link is History', () => {
@@ -26,7 +48,7 @@ describe('training views', () => {
     for (const v of TRAINING_VIEWS) {
       const q = new URLSearchParams(trainingViewSearch(v.id));
       expect(q.get('tab')).toBe('training');
-      expect(parseTrainingView(q.get('view'), q.get('tab'))).toBe(v.id);
+      expect(parseTrainingView(q.get('view'), q.get('tab'), true)).toBe(v.id);
     }
   });
 

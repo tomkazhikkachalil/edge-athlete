@@ -189,6 +189,9 @@ export const platesOf = (group: MuscleKey): readonly MuscleGroup[] => (isLegacyM
 
 const hasData = (s: EntryExercise['sets'][number]) => (s.reps ?? 0) > 0 || (s.weight ?? 0) > 0 || (s.durationSeconds ?? 0) > 0 || (s.distance ?? 0) > 0;
 
+/** An exercise's sets that count: not a warm up, with something in them. */
+export const hardSetCount = (e: Pick<EntryExercise, 'sets'>): number => workSets(e.sets).filter(hasData).length;
+
 /** Hard sets per muscle, highest first (ties in the body's order): 1 per primary, 0.5 per secondary; warm ups and empty sets are not counted. */
 export function muscleSets(exercises: EntryExercise[]): MuscleCount[] {
   const totals = new Map<MuscleGroup, number>();

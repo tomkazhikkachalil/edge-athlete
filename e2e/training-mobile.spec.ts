@@ -22,13 +22,16 @@ test('training @mobile: deep links reach the dashboard at phone width', async ({
   const trainingTab = page.getByRole('button', { name: /training/i }).first();
   await expect(trainingTab).toBeInViewport({ timeout: 15_000 });
   await expect(page.getByText('Sessions this week')).toBeVisible({ timeout: 15_000 });
-  // The four views fit the phone: every tab is on screen without a sideways scroll, and nothing overflows the page.
+  // The athlete has five views since Dec 9 2026 (Muscles is theirs alone). Five labels do not fit a phone: the ROW scrolls
+  // sideways, the first three are on screen at once, every tab is reachable, and the page itself never overflows.
   const views = page.getByRole('tablist', { name: 'Training views' });
-  for (const name of ['Overview', 'History', 'Exercises', 'Body & tests']) await expect(views.getByRole('tab', { name })).toBeInViewport();
+  await expect(views.getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Muscles', 'Body & tests']);
+  for (const name of ['Overview', 'History', 'Exercises']) await expect(views.getByRole('tab', { name })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  for (const name of ['History', 'Exercises', 'Body & tests']) {
+  for (const name of ['History', 'Exercises', 'Muscles', 'Body & tests']) {
     await views.getByRole('tab', { name }).click();
     await expect(views.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await expect(views.getByRole('tab', { name })).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} overflows the phone`).toBe(true);
   }
 

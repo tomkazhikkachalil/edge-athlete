@@ -5,24 +5,36 @@
 // in the URL (`?tab=training&view=history`) so a link, a refresh and a remount
 // land where the athlete was.
 
-export type TrainingView = 'overview' | 'history' | 'exercises' | 'body';
+//
+// Dec 9 2026 (the change note, Part 3): a fifth view, Muscles — hard sets per
+// muscle over a period. It is the athlete's ALONE (`ownerOnly`): the tab is not
+// drawn for anyone else, and `?view=muscles` on someone else's page is the
+// Overview. It sits fourth, after Exercises; Body & tests is fifth.
 
-export const TRAINING_VIEWS: ReadonlyArray<{ id: TrainingView; label: string }> = [
+export type TrainingView = 'overview' | 'history' | 'exercises' | 'muscles' | 'body';
+
+export const TRAINING_VIEWS: ReadonlyArray<{ id: TrainingView; label: string; ownerOnly?: boolean }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'history', label: 'History' },
   { id: 'exercises', label: 'Exercises' },
+  { id: 'muscles', label: 'Muscles', ownerOnly: true },
   { id: 'body', label: 'Body & tests' },
 ];
 
-const IDS: readonly string[] = TRAINING_VIEWS.map(v => v.id);
+/** The tabs a viewer is shown: every view for the athlete, the shared ones for anyone else. */
+export function trainingViewsFor(owner: boolean): ReadonlyArray<{ id: TrainingView; label: string }> {
+  return TRAINING_VIEWS.filter(v => owner || !v.ownerOnly);
+}
 
 /**
  * The view a URL asks for. `view` arrives from the query string, so anything
  * unrecognised is the Overview. The old `?tab=activities` link (the activity
  * screen and shared links use it) opens History, where the activities live.
+ * An owner-only view asked for by anyone else is the Overview.
  */
-export function parseTrainingView(view: string | null | undefined, tab?: string | null): TrainingView {
-  if (view && IDS.includes(view)) return view as TrainingView;
+export function parseTrainingView(view: string | null | undefined, tab?: string | null, owner = false): TrainingView {
+  const known = view ? TRAINING_VIEWS.find(v => v.id === view) : undefined;
+  if (known && (owner || !known.ownerOnly)) return known.id;
   return tab === 'activities' ? 'history' : 'overview';
 }
 
