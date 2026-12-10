@@ -1743,6 +1743,7 @@ html:has(.org-scope[data-theme="dark"]) body {
   /* Untrained is a very faint wash (Dec 9 2026): as the track colour it sat too close to level 1. */
   --gym-muscle-0: rgb(76 29 149 / 0.07);
   --gym-muscle-1: #c9b8fb;
+  --gym-muscle-1-line: #9673f5;
   --gym-muscle-2: #8b5cf6;
   --gym-muscle-3: #4c1d95;
   --gym-muscle-glow: rgb(76 29 149 / 0.35);
@@ -1797,6 +1798,7 @@ html:has(.org-scope[data-theme="dark"]) body {
   --gym-drop-text: #6fb1ff;
   --gym-muscle-0: rgb(163 159 180 / 0.12);
   --gym-muscle-1: #4c3a8a;
+  --gym-muscle-1-line: #6650b8;
   --gym-muscle-2: #7c3aed;
   --gym-muscle-3: #cbbcff;
   --gym-muscle-glow: rgb(203 188 255 / 0.55);
@@ -1846,7 +1848,8 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-muscle[data-level="3"] { fill: var(--gym-muscle-3); background-color: var(--gym-muscle-3); filter: drop-shadow(0 0 3px var(--gym-muscle-glow)); }
 /* Plate states (Dec 9 2026): a muscle that only ever helped is an OUTLINE in its level's colour, never a fill — so main and assist differ by shape, not by colour alone. */
 .ea-gym-muscle[data-state="assisted"] { fill: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; filter: none; }
-.ea-gym-muscle[data-state="assisted"][data-level="1"] { fill: transparent; stroke: var(--gym-muscle-1); }
+/* Level 1 as a LINE has its own colour: the level 1 fill colour is pale by design, and a 1.5 px line of it nearly vanished on the small figure. */
+.ea-gym-muscle[data-state="assisted"][data-level="1"] { fill: transparent; stroke: var(--gym-muscle-1-line); }
 .ea-gym-muscle[data-state="assisted"][data-level="2"] { fill: transparent; stroke: var(--gym-muscle-2); }
 .ea-gym-muscle[data-state="assisted"][data-level="3"] { fill: transparent; stroke: var(--gym-muscle-3); filter: none; }
 .ea-gym-muscle-line { border-top: 1px solid var(--gym-ring); }

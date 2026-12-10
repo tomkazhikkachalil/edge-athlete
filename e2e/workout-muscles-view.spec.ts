@@ -115,8 +115,33 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     if (viewport.width >= 1024) expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
     else expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
 
-    // ── Anyone else: no Muscles tab, and its address is the Overview. ──
+    // ── Route parity: the athlete's own /u/<handle> sends them to /athlete with the address kept, so a link to
+    //    their handle with ?view=muscles lands on their Muscles, with "Only you" and Start. ──
+    // A fresh QA account has no handle unless the database gave it one: give it its own.
+    const { data: prof } = await adminClient().from('profiles').select('handle').eq('id', owner.id).single();
+    let handle = (prof as { handle: string | null } | null)?.handle ?? null;
+    if (!handle) {
+      handle = `edgeqamia${Date.now().toString(36)}`;
+      const { error: handleError } = await adminClient().from('profiles').update({ handle }).eq('id', owner.id);
+      expect(handleError, handleError?.message).toBeNull();
+    }
+    // /u/<handle> is the public page: it only draws a public profile, whoever is looking.
     await adminClient().from('profiles').update({ visibility: 'public' }).eq('id', owner.id);
+    await page.goto(`/u/@${handle}?tab=training&view=muscles`);
+    await expect(page).toHaveURL(/\/athlete\?tab=training&view=muscles$/, { timeout: 30_000 });
+    await expect(views.getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Muscles', 'Body & tests'], { timeout: 30_000 });
+    await expect(views.getByRole('tab', { name: 'Muscles' })).toHaveAttribute('aria-selected', 'true');
+    await expect(screen).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-training-only-you]')).toHaveText('Only you');
+    await expect(region('Chest').locator('[data-muscles-region-sets]')).toHaveText('10');
+    await expect(page.locator('[data-training-start]')).toBeVisible();
+
+    // ── Anyone else: no Muscles tab, and its address is the Overview — on either route. ──
+    const onHandle = await ctxVisitor.newPage();
+    await onHandle.goto(`/u/@${handle}?tab=training&view=muscles`);
+    await expect(onHandle.getByRole('tablist', { name: 'Training views' }).getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Body & tests'], { timeout: 30_000 });
+    await expect(onHandle.locator('[data-training-muscles]')).toHaveCount(0);
+    await onHandle.close();
     const other = await ctxVisitor.newPage();
     await other.goto(`/athlete/${owner.id}?tab=training&view=muscles`);
     const otherViews = other.getByRole('tablist', { name: 'Training views' });
