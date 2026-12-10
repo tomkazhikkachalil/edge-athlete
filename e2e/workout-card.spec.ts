@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
 import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
-import { savedAfter, tallShot } from './helpers/workouts';
+import { ownContextOptions, savedAfter, tallShot } from './helpers/workouts';
 
 // The change note of Dec 9 2026 (Part 2): the preview and the feed card are
 // one card. With media it LEADS the card at 16 by 9 with a counter, and the
@@ -19,7 +19,7 @@ async function workoutCard(browser: Browser, phone: boolean) {
   const user = await createQaUser({ displayName: 'Card Cam', firstName: 'Card', lastName: 'Cam', themePrefs: { mode: DARK ? 'on' : 'off' } });
   const storageState = await mintStorageState(user);
   const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState, extraHTTPHeaders: bypassHeaders() });
-  const ctx = await browser.newContext({ storageState, viewport: phone ? { width: 375, height: 812 } : { width: 1280, height: 800 }, extraHTTPHeaders: bypassHeaders() });
+  const ctx = await browser.newContext({ ...ownContextOptions(test.info().project.use as Record<string, unknown>, phone), storageState, extraHTTPHeaders: bypassHeaders() });
   const page = await ctx.newPage();
   const routineName = `Push day ${Date.now() % 100000}`;
   const sessions: string[] = [];
