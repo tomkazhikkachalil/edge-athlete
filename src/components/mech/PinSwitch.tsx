@@ -6,6 +6,9 @@
  * gold when on) used as a pin. It only reports the tap; the caller owns the
  * write. A 44 px target around the small track. Sport-agnostic. Inside
  * `.ea-mech`.
+ *
+ * Any `data-*` attribute passed to it lands on the button (the hook the old
+ * pin button carried, e.g. `data-sport-pin`).
  */
 interface PinSwitchProps {
   on: boolean;
@@ -14,11 +17,10 @@ interface PinSwitchProps {
   label: string;
   disabled?: boolean;
   className?: string;
-  /** Extra data-* hooks (the hooks the old pin button carried). */
-  attrs?: Record<string, string>;
+  [hook: `data-${string}`]: string | undefined;
 }
 
-export default function PinSwitch({ on, onToggle, label, disabled = false, className = '', attrs }: PinSwitchProps) {
+export default function PinSwitch({ on, onToggle, label, disabled = false, className = '', ...hooks }: PinSwitchProps) {
   return (
     <button
       type="button"
@@ -27,7 +29,7 @@ export default function PinSwitch({ on, onToggle, label, disabled = false, class
       aria-pressed={on}
       aria-label={label}
       className={`inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-[14px] disabled:opacity-50 ${className}`}
-      {...attrs}
+      {...hooks}
     >
       <span className="ea-mech-fav-track" aria-hidden="true">
         <span className="ea-mech-fav-knob" />
