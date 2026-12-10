@@ -55,8 +55,9 @@ interface SlideToConfirmProps {
   /** The work succeeded: the locked key stays, in the done colours (tone "post"). */
   done?: boolean;
   /** 'live' (default): the red 48 px key in a 56 px track. 'post': the accent 40 px key in a 48 px track.
-   *  'gym' (the gym workout, Dec 8 2026): the accent 52 px round key in a 64 px pill, a mono label, a double chevron at the right end. */
-  tone?: 'live' | 'post' | 'gym';
+   *  'gym' (the gym workout, Dec 8 2026): the accent 52 px round key in a 64 px pill, a mono label, a double chevron at the right end.
+   *  'finish' (finishing a round, Dec 10 2026): the live tone's sizes with a white key and the accent trail. */
+  tone?: 'live' | 'post' | 'gym' | 'finish';
   /** The key's icon at rest (tone "gym"); the default is the double chevron. */
   icon?: ReactNode;
   /** Extra attributes for the key (a test hook such as `data-workout-start`). */
@@ -148,7 +149,7 @@ export default function SlideToConfirm({ label, doneLabel, ariaLabel, onConfirm,
         className="absolute inset-y-0 left-0"
         style={{
           width: offset > 0 ? slideTrailWidth(offset, keySize) : 0,
-          backgroundColor: post ? (done ? 'var(--mech-posted-trail)' : 'var(--mech-post-trail)') : 'var(--mech-go-live-trail)',
+          backgroundColor: post ? (done ? 'var(--mech-posted-trail)' : 'var(--mech-post-trail)') : tone === 'finish' ? 'var(--mech-accent)' : 'var(--mech-go-live-trail)',
           transition: dragging ? 'none' : `width 260ms ${SPRING}`,
         }}
       />

@@ -158,8 +158,7 @@ export default function SavedRoundPreview({ round, canEdit, caption, onCaption, 
               )}
               {canEdit && (
                 <div data-draft-notes="">
-                  <CaptionPanel caption={caption} onCaption={onCaption} maxCaption={maxCaption} />
-                  {captionNote}
+                  <CaptionPanel caption={caption} onCaption={onCaption} maxCaption={maxCaption} status={captionNote} />
                 </div>
               )}
               {canEdit && feedSwitch}

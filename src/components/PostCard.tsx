@@ -20,6 +20,8 @@ import MediaTile from './media/MediaTile';
 import VideoFrame from './media/VideoFrame';
 import { useProcessingRefresh } from './media/useProcessingRefresh';
 import MediaStatStrip from './media/MediaStatStrip';
+import { GolfMediaPlate } from './golf/GolfPostPanel';
+import { buildStatHighlights } from '@/lib/sports/post-stat-highlights';
 import { buildPostHeadline } from '@/lib/sports/post-headline';
 import ConfirmModal from './ConfirmModal';
 import CommentSection from './CommentSection';
@@ -362,6 +364,27 @@ function PostCard({
     groupScorecard: post.group_scorecard,
     viewerId: currentUserId,
   });
+  // A golf round's post (after-the-round spec, Dec 10 2026 — D4) wears the
+  // mechanical dialect: the card is an `.ea-mech` scope (the house tokens are
+  // re-pointed inside it, so the shared header, actions and comments follow),
+  // the lead media carries the course and the owner's score, and the round
+  // panel lists the players. An event's golf post keeps the event's own cards.
+  const isGolfPost = post.sport_key === 'golf' && !post.sport_event;
+  const golfHighlights = isGolfPost
+    ? buildStatHighlights({
+        sportKey: 'golf',
+        statsData: post.stats_data,
+        golfRound: post.golf_round,
+        groupScorecard: (groupScorecard ?? post.group_scorecard ?? null) as Record<string, unknown> | null,
+        viewerId: currentUserId,
+        author: post.profile,
+      })
+    : null;
+  // R2: the "with" line is dropped when everyone it names is a player listed
+  // in the round panel (each name there links to the profile). A tag on
+  // someone who did not play keeps the line: nothing a post says goes missing.
+  const golfPlayerIds = new Set((golfHighlights?.players ?? []).map(p => p.profileId).filter(Boolean));
+  const withLineInPanel = !!golfHighlights && (post.tagged_profiles ?? []).every(t => golfPlayerIds.has(t.id));
   // A shared workout: its media leads the card at 16 by 9 with a counter (the workout card's change note, Dec 9 2026).
   const isWorkoutPost = post.stats_data?.type === 'workout_session';
   const commentSectionRef = useRef<HTMLDivElement>(null);
@@ -687,7 +710,8 @@ function PostCard({
     <div
       ref={cardRef}
       data-testid="post-card"
-      className={`bg-surface rounded-lg shadow-md border-2 border-border-strong overflow-hidden mb-6${roundGone ? ' hidden' : ''}`}
+      className={`bg-surface rounded-lg shadow-md border-2 border-border-strong overflow-hidden mb-6${isGolfPost ? ' ea-mech ea-post-golf' : ''}${roundGone ? ' hidden' : ''}`}
+      data-post-dialect={isGolfPost ? 'mech' : undefined}
     >
       {/* Drafts (253): recorded, not posted. The owner reviews and posts it
           from Drafts; a playing partner sees it on the live page. A round
@@ -891,7 +915,13 @@ function PostCard({
                     <span className="text-sm text-secondary font-medium truncate min-w-0 shrink-[4]" data-post-location="">{post.location}</span>
                   </>
                 )}
-                {chipKey && (
+                {chipKey && isGolfPost ? (
+                  /* A golf post: a green lamp and the sport, in the label style. */
+                  <span className="inline-flex shrink-0 items-center gap-1.5" data-post-sport-lamp="">
+                    <span aria-hidden="true" className="inline-block h-[7px] w-[7px] rounded-full" style={{ backgroundColor: 'var(--mech-good)', boxShadow: '0 0 8px var(--mech-good-glow)' }} />
+                    <span className="ea-mech-micro">{getSportName(chipKey)}</span>
+                  </span>
+                ) : chipKey && (
                   <>
                     <span className="text-sm text-secondary font-medium">•</span>
                     <div className="flex items-center gap-1 min-w-0">
@@ -1011,7 +1041,7 @@ function PostCard({
               photos could read as "stats only, no media".
 
               The frame also gives the stat strip something stable to sit on. */}
-          <div className={`relative w-full bg-gray-900 ${isWorkoutPost ? 'aspect-video' : 'aspect-[4/5] sm:aspect-square'}`}>
+          <div className={`relative w-full bg-gray-900 ${isWorkoutPost ? 'aspect-video' : golfHighlights ? 'h-[250px] sm:h-[380px]' : 'aspect-[4/5] sm:aspect-square'}`}>
             {shownMedia[currentMediaIndex].media_type === 'image' ? (
               <MediaTile
                 src={shownMedia[currentMediaIndex].media_url}
@@ -1052,9 +1082,11 @@ function PostCard({
             {/* Broadcast-style lower third. Only on the FIRST item — it labels
                 the post, not each photo — and only when there is a number worth
                 showing. */}
-            {postHeadline && currentMediaIndex === 0 && (
-              <MediaStatStrip headline={postHeadline} />
-            )}
+            {golfHighlights
+              ? currentMediaIndex === 0 && <GolfMediaPlate highlights={golfHighlights} ownerId={post.profile.id} />
+              : postHeadline && currentMediaIndex === 0 && (
+                <MediaStatStrip headline={postHeadline} />
+              )}
           </div>
 
           {/* Media Navigation */}
@@ -1187,8 +1219,8 @@ function PostCard({
         )}
 
         {/* Tags - Display tagged users/organizations */}
-        {post.tagged_profiles && post.tagged_profiles.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-3 items-center">
+        {post.tagged_profiles && post.tagged_profiles.length > 0 && !withLineInPanel && (
+          <div className="flex flex-wrap gap-2 mb-3 items-center" data-post-with="">
             <span className="text-sm text-tertiary">with</span>
             {post.tagged_profiles.map((taggedProfile) => {
               const taggedDisplayName = formatDisplayName(
@@ -1315,7 +1347,7 @@ function PostCard({
         // and Tailwind never generates their variants, so the row had NO gap
         // from sm up and the like count touched the comment icon (Tom, Oct 4
         // 2026). `gap-3` is the phone's floor between neighbours.
-        <div className="px-3 sm:px-6 py-micro border-t border-border-subtle">
+        <div className="ea-post-actions px-3 sm:px-6 py-micro border-t border-border-subtle">
           <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start sm:gap-6">
             <button
               onClick={handleLike}

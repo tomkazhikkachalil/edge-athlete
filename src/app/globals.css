@@ -1294,6 +1294,8 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-live-glow: rgb(229 53 74 / 0.45);
   --mech-go-live: #d63f45;
   --mech-go-live-trail: rgb(214 63 69 / 0.22);
+  --mech-finish-key: #ffffff;    /* slide to finish: the white key and its icon */
+  --mech-finish-ink: #17151c;
   /* The General post composer (Nov 26 2026): the capture keys' tints, the
    * post slide, the thumbnail veils, the suggestion chips. */
   --mech-video: #be185d;
@@ -1441,6 +1443,8 @@ html:has(.org-scope[data-theme="dark"]) body {
   --mech-dial-hand: #ffffff;
   --mech-live-glow: rgb(255 77 94 / 0.7);
   --mech-go-live-trail: rgb(214 63 69 / 0.3);
+  --mech-finish-key: #f4f3f7;
+  --mech-finish-ink: #141318;
   --mech-video: #f472b6;
   --mech-video-fill: rgb(244 114 182 / 0.15);
   --mech-video-ring: rgb(244 114 182 / 0.28);
@@ -1715,6 +1719,16 @@ html:has(.org-scope[data-theme="dark"]) body {
 /* Slide to post: the accent key; green once the post is up. */
 .ea-mech-slide-key[data-tone="post"] { background-color: var(--mech-accent); }
 .ea-mech-slide-key[data-tone="post"][data-done] { background-color: var(--mech-posted); }
+/* A golf post's lead media (Dec 10 2026): the fade, the context line and the
+ * score plate over the photo. A picture is the same in both themes. */
+.ea-golf-media-fade { background: linear-gradient(to top, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.45) 55%, rgb(0 0 0 / 0)); }
+.ea-golf-media-line { color: rgb(255 255 255 / 0.78); }
+.ea-golf-media-score { background-color: rgb(16 15 20 / 0.82); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); color: #f4f3f7; }
+.ea-golf-media-score .ea-mech-readout { color: inherit; }
+/* A golf post's counts are numbers: mono, like every number in the dialect. */
+.ea-post-golf .ea-post-actions button > span { font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+/* Slide to finish (Dec 10 2026): the white key, its icon in the page's dark. */
+.ea-mech-slide-key[data-tone="finish"] { background-color: var(--mech-finish-key); color: var(--mech-finish-ink); }
 
 /* ── THE GYM WORKOUT (".ea-mech.ea-gym") — Tom's redesign spec, Dec 8 2026 ────
  * The gym workout's screens and its post card wear the mechanical dialect in
@@ -2170,6 +2184,9 @@ html:has(.org-scope[data-theme="dark"]) body {
 .live-stage-title { top: calc(66px + env(safe-area-inset-top, 0px)); }
 .live-stage-title-label { color: rgb(255 255 255 / 0.7); }
 .live-stage-number { font-size: 54px; line-height: 56px; color: #ffffff; text-shadow: 0 2px 10px rgb(0 0 0 / 0.6); }
+/* A final round (Dec 10 2026): the course in place of the hole, the rail dimmed. */
+.live-stage-course { font-size: 24px; line-height: 28px; font-weight: 700; color: #ffffff; text-shadow: 0 2px 10px rgb(0 0 0 / 0.6); }
+[data-live-final-state] .live-stage-rail { opacity: 0.55; }
 .live-stage-rail { top: calc(62px + env(safe-area-inset-top, 0px)); display: grid; grid-auto-flow: column; grid-template-rows: repeat(6, 44px); }
 .live-stage-cheer { background-color: rgb(16 15 20 / 0.78); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); transition: transform 200ms var(--mech-spring), background-color 160ms var(--ea-ease); }
 .live-stage-cheer[data-cheer-pop] { transform: scale(1.18); }

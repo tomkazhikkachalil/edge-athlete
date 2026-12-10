@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { finalPreviewModel, type FinalPreviewInput, type PreviewHole } from '../final-preview';
-import { followedPlayerId, holeTitleLine, liveStageModel, playerCurrentHole, stepFollowed } from '../live-stage';
+import { finalTitleLine, followedPlayerId, holeTitleLine, liveStageModel, playerCurrentHole, stepFollowed } from '../live-stage';
 import { projectHoleStage } from '../hole-stage-svg';
 import { buildLiveFeed, feedWords, mergeCheers, sinceLabel, type FeedCheer } from '../live-feed';
 import { WATCH_ID_KEY, countWatchers, newWatcherId, watchChannel, watcherId, watchersLabel } from '../../play/watchers';
@@ -84,6 +84,13 @@ describe('the stage model', () => {
     expect(holeTitleLine(5, 538)).toBe('PAR 5 · 538 YDS');
     expect(holeTitleLine(4, null)).toBe('PAR 4');
     expect(holeTitleLine(null, 0)).toBe('');
+  });
+  it('a final round reads the course: par, yards and tee, each only when known', () => {
+    const tee = { name: 'White', colour: null, yards: '6,711', rtgSlp: '71.2 / 128' };
+    expect(finalTitleLine({ par: 'Par 72', tee })).toBe('PAR 72 · 6,711 YDS · WHITE');
+    expect(finalTitleLine({ par: 'Par 72', tee: { ...tee, yards: '–' } })).toBe('PAR 72 · WHITE');
+    expect(finalTitleLine({ par: null, tee: null })).toBe('');
+    expect(finalTitleLine({ par: 'Par 36', tee: null })).toBe('PAR 36');
   });
 });
 

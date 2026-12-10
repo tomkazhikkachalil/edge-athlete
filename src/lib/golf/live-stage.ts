@@ -100,6 +100,19 @@ export function liveStageModel(model: Pick<FinalPreviewModel, 'players'>, picked
   };
 }
 
+/** "PAR 72 · 6,711 YDS · WHITE": a FINAL round's line under the course name
+ *  (Dec 10 2026); a part the round does not know is left out. The preview
+ *  model's own words, upper-cased. */
+export function finalTitleLine(model: Pick<FinalPreviewModel, 'par' | 'tee'>): string {
+  const parts: string[] = [];
+  if (model.par) parts.push(model.par.toUpperCase());
+  if (model.tee) {
+    if (/\d/.test(model.tee.yards)) parts.push(`${model.tee.yards} YDS`);
+    if (model.tee.name) parts.push(model.tee.name.toUpperCase());
+  }
+  return parts.join(' · ');
+}
+
 /** "PAR 5 · 538 YDS": the stage's line under the hole number; a part the hole does not know is left out. */
 export function holeTitleLine(par: number | null | undefined, yards: number | null | undefined): string {
   const parts: string[] = [];

@@ -45,10 +45,23 @@ describe('every function has its new place (the spec\'s A3)', () => {
     expect(stage).toContain('const showOptions = !final && (owner || partner);');
     expect(options).toContain("const canFinish = owner && group_post.status === 'active';");
     expect(options).toContain("const canDelete = owner && group_post.status !== 'completed';");
-    for (const copy of ['FINISH_ROUND_TITLE', 'FINISH_ROUND_CONFIRM', 'DELETE_ROUND_TITLE', 'DELETE_ROUND_CONFIRM', 'DISCARD_ROUND_CONFIRM_PARTNERS(partners)', 'DISCARD_ROUND_CONFIRM']) {
+    // Delete asks as the round card did. Finish is a slide since Dec 10 2026
+    // (the after-the-round spec's A12 and R1): the slide is the confirmation,
+    // the confirm's words sit behind the info icon, and the round card keeps
+    // its own dialog.
+    for (const copy of ['DELETE_ROUND_TITLE', 'DELETE_ROUND_CONFIRM', 'DISCARD_ROUND_CONFIRM_PARTNERS(partners)', 'DISCARD_ROUND_CONFIRM']) {
       expect(options).toContain(`COPY.FORMS.${copy}`);
       expect(code('src/components/golf/SharedRoundQuickView.tsx')).toContain(`COPY.FORMS.${copy.replace('(partners)', '')}`);
     }
+    for (const copy of ['FINISH_ROUND_TITLE', 'FINISH_ROUND_CONFIRM']) {
+      expect(options).not.toContain(`COPY.FORMS.${copy}`);
+      expect(code('src/components/golf/SharedRoundQuickView.tsx')).toContain(`COPY.FORMS.${copy}`);
+    }
+    expect(options).toContain('tone="finish"');
+    expect(options).toContain('ariaLabel="Slide to finish"');
+    expect(options).toContain("keyProps={{ 'data-round-finish': '' }}");
+    expect(options).toContain('onConfirm={() => { void endRound(); }}');
+    expect(options).toContain('{COPY.FORMS.FINISH_ROUND_INFO}');
     expect(options).toContain('useEndRound(group_post.id, onFinished)');
     expect(options).toContain('useDeleteRound(group_post.id, onDeleted)');
     expect(page).toContain('onFinished={() => router.replace(viewPostHref)}');
@@ -59,8 +72,13 @@ describe('every function has its new place (the spec\'s A3)', () => {
     expect(options).toContain('data-round-full-card=""');
     expect(page).toContain('onFullCard={() => setShowFullCard(true)}');
   });
-  it('a final round: the same words and the way to the post', () => {
-    expect(stage).toContain('This round is final');
+  it('a final round: the course for a headline, and its two actions pinned at the foot', () => {
+    // Dec 10 2026 (the after-the-round spec's R3, H1, H2): the panel's sentence is gone.
+    expect(stage).not.toContain('This round is final');
+    expect(stage).toContain('data-live-final-headline=""');
+    expect(stage).toContain('{finalTitleLine(model)}');
+    expect(stage).toContain('<div className="live-stage-foot flex shrink-0 gap-2 px-4 pt-2.5" data-live-foot="" data-live-final="">');
+    expect(stage).toContain("data-live-fix-card={canFixScores ? '' : undefined}");
     expect(stage).toContain('data-live-finished-elsewhere=""');
     expect(stage).toContain('View the post');
     expect(stage).toContain('Your card is complete — waiting on the rest of the group.');
@@ -99,7 +117,7 @@ describe('the stage\'s drawing', () => {
 
 describe('the look', () => {
   it('every new token has a light and a dark value', () => {
-    for (const token of ['--mech-stage-top', '--mech-stage-bottom', '--mech-map-mint', '--mech-strip-cell', '--mech-sheet']) {
+    for (const token of ['--mech-stage-top', '--mech-stage-bottom', '--mech-map-mint', '--mech-strip-cell', '--mech-sheet', '--mech-finish-key', '--mech-finish-ink']) {
       expect(css.split(`${token}:`).length - 1, token).toBe(2);
     }
   });
