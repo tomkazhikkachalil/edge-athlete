@@ -139,6 +139,10 @@ describe('counting (E2)', () => {
     expect(css).toMatch(/\.ea-gym-muscle\[data-state="assisted"\] \{ fill: transparent; stroke-width: 1\.5px; vector-effect: non-scaling-stroke; filter: none; \}/);
     expect(css).toMatch(/--gym-muscle-0: rgb\(163 159 180 \/ 0\.12\);/);
     expect(css).toMatch(/--gym-muscle-0: rgb\(76 29 149 \/ 0\.07\);/);
+    // Level 1 as a line has its own, stronger colour in each theme: the pale level 1 fill colour nearly vanished as a 1.5 px line.
+    expect(css).toMatch(/\.ea-gym-muscle\[data-state="assisted"\]\[data-level="1"\] \{ fill: transparent; stroke: var\(--gym-muscle-1-line\); \}/);
+    expect(css).toMatch(/--gym-muscle-1: #c9b8fb;\n  --gym-muscle-1-line: #9673f5;/);
+    expect(css).toMatch(/--gym-muscle-1: #4c3a8a;\n  --gym-muscle-1-line: #6650b8;/);
   });
 
   it('the post carries them only when there are any: an untagged workout keeps the keys it always had', () => {
