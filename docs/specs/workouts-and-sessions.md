@@ -377,3 +377,11 @@ Three parts, no migration. The tagging model, the counting rule, "Set muscles", 
   - `/u/[username]` sends the athlete to `/athlete` with the address kept, so `/u/<handle>?tab=training&view=muscles` lands on their Muscles (pinned in `e2e/workout-muscles-view.spec.ts`). Anyone else on `/u/` gets four tabs. (An earlier line here said the owner had no tab on `/u/`: wrong, the owner never stays on that page.)
   - A level 1 OUTLINE uses `--gym-muscle-1-line` (light `#9673f5`, dark `#6650b8`), not the level 1 fill colour, which is too pale for a 1.5 px line. Levels 2 and 3 outline in their fill colour.
   - Pinned by `workout-muscles.test.ts`, `workout-muscle-history.test.ts`, `training-views.test.ts`, `workout-post-stats.test.ts`, `workout-collage.test.ts`, `e2e/workout-card.spec.ts`, `e2e/workout-muscles-view.spec.ts`, `e2e/workout-muscles.spec.ts`.
+
+## Dec 10 2026 — four numbers the Training tab got wrong (the report)
+
+- **A week is a calendar week.** Every step from one Monday to another in `training/session-math.ts` goes through `shiftWeeks` (calendar dates), never a fixed 168 hours: the week the clocks change is 167 or 169 hours long, and a fixed step stopped every streak there and cut an hour off "last week".
+- **A displayed time or height is rounded whole, then split.** `formatDuration` rounds to minutes first (59:59 is "1 h", never "60 min"); `formatHeight` rounds to inches first (182 cm is 6'0", never 5'12"); a mile time's change rounds to seconds first.
+- **A test's change is at most two decimals**, trailing zeros dropped ("+1.3 in since first recorded").
+- **The Training tab reads the names `/api/vitals` sends** (`currentBodyMetrics`, `trainingPrivacy`). From Oct 14 to Dec 10 2026 it read the names from before the rename, so height, weight, age and the saved privacy switches never arrived. The "Body metrics" card: the owner sees height, weight and age; a visitor sees height and weight only, and no card when the server sends neither (Body private). The age stays the owner's until Tom decides otherwise.
+- Pinned by `training-tab-numbers.test.ts` (it sets its own time zone: in UTC a week is always 168 hours) and `e2e/training-tab-numbers.spec.ts` (the browser is put in Toronto).
