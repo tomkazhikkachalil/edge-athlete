@@ -10,9 +10,11 @@ import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, m
 const set = (n: number, weight: number) => ({ setNumber: n, reps: 5, weight, weightUnit: 'lbs', durationSeconds: null, distance: null, distanceUnit: null, completedAt: null, media: [] });
 const sets = (count: number, weight: number) => Array.from({ length: count }, (_, i) => set(i + 1, weight));
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+/** EA_THEME=dark runs the same test on a dark account (for the pictures, and the legend's other sentence). */
+const DARK = process.env.EA_THEME === 'dark';
 
 async function musclesView(browser: Browser, viewport: { width: number; height: number }, shot: string) {
-  const owner = await createQaUser({ displayName: 'Muscle Mia', firstName: 'Muscle', lastName: 'Mia' });
+  const owner = await createQaUser({ displayName: 'Muscle Mia', firstName: 'Muscle', lastName: 'Mia', themePrefs: { mode: DARK ? 'on' : 'off' } });
   const visitor = await createQaUser({ displayName: 'Visitor Vic', firstName: 'Visitor', lastName: 'Vic' });
   const ownerState = await mintStorageState(owner);
   const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState: ownerState, extraHTTPHeaders: bypassHeaders() });
@@ -76,7 +78,8 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     await expect(screen.locator('rect[data-muscle="calves"]').first()).toHaveAttribute('data-state', 'untrained');
     await expect(screen.locator('[data-muscles-legend]')).toContainText('Targeted');
     await expect(screen.locator('[data-muscles-legend]')).toContainText('Assisted only');
-    await expect(screen.locator('[data-muscles-legend]')).toContainText('Darker = more sets');
+    // Which way the colour runs is said in words, per theme.
+    await expect(screen.locator('[data-muscles-legend]')).toContainText(DARK ? 'Brighter = more sets' : 'Darker = more sets');
 
     // ── The first region is open: its muscles with their split, six weeks, the top lifts. One region at a time. ──
     await expect(screen.locator('[data-muscles-detail]')).toHaveCount(1);
@@ -90,7 +93,7 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     const shoulders = screen.locator('[data-muscles-detail="Shoulders"]');
     await expect(shoulders.locator('[data-muscles-muscle="front_delts"]')).toHaveText('Front delts5 assist2.5');
     await expect(shoulders.locator('[data-muscles-muscle="side_delts"]')).toHaveText('Side deltsNot trained');
-    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/p3-muscles-${shot}.png`, fullPage: true });
+    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/p3-muscles-${shot}-${DARK ? 'dark' : 'light'}.png`, fullPage: true });
     await region('Shoulders').locator('[data-muscles-region-toggle]').click();
     await expect(screen.locator('[data-muscles-detail]')).toHaveCount(0);
 
