@@ -344,3 +344,14 @@ One migration for the three tasks. Every new field is OPTIONAL and omitted at it
 - **E2, counting.** Each work set (not a warm up, with something in it — the sets the "Sets" readout counts) adds 1 to each primary muscle and 0.5 to each secondary. Level = ceiling of 3 × the share of the highest muscle in view. `stats_data.muscles` (`[{ group, sets }]`, highest first) is written ONLY when there is one, and is rebuilt with the rest of the post's numbers after an edit.
 - **E3, the map** (`ui/MuscleMap.tsx`). In the readout well under the readouts: "Front" and "Back" figures (70 × 148, one plate per muscle and side, tokens `--gym-muscle-0…3`; on a light card more work is darker) and the list of up to four muscles — name, "9 sets", a bar — over "Hard sets per muscle". The list is always there. No fetch: it is drawn from the post's numbers. The card makes no claim about too much or too little work.
   - Pinned by `workout-set-rules.test.ts`, `workout-live-rules.test.ts`, `workout-muscles.test.ts`, `e2e/workout-set-rows.spec.ts` and `e2e/workout-muscles.spec.ts`.
+
+### Dec 9 2026 — individual muscles (migration 337)
+
+Tom's call after seeing the 13-group map: count individual muscles. This replaces the "thirteen groups" of E1 and the figure size of E3 above; the counting rule (1 per main, 0.5 per assist) and "Set muscles" are unchanged.
+
+- **Twenty muscles** (`MUSCLE_GROUPS`, `set-fields.ts`), under six regions (`MUSCLE_REGIONS`): Chest (upper chest, lower chest) · Shoulders (front, side, rear delts) · Arms (triceps, biceps, forearms) · Core (abs, obliques) · Back (lats, upper traps, mid back, lower back) · Hips and legs (glutes, hip abductors, adductors, quads, hamstrings, calves). The heads of the biceps, triceps and quads are not split: no catalog exercise separates them reliably.
+- **Retired names are still read** (`LEGACY_MUSCLES`): `chest` → upper + lower chest, `shoulders` → front + side delts, `core` → abs, `traps` → upper traps + mid back. An athlete's stored choice is expanded when read (`cleanMuscles`). A post made before the split keeps its stored rows and their old labels and paints every plate the name covers; nothing is backfilled, and a post picks up the fine muscles when its workout is edited.
+- **The tags** (`MUSCLE_TAGS`) were reviewed by Tom row by row (Dec 9): flat bench and push-ups count both chest halves as main; squat and leg press have no hamstrings; dumbbell row matches barbell row (lats and mid back main); snatch matches clean (upper traps main, front delts assist); lunge has no calves.
+- **The figure** is 84 × 178 with one plate per muscle and side. Under 420 px the list sits under the figures in two columns; "+N more" opens every muscle the workout touched, in place.
+- **"Set muscles"** shows the 20 chips under the six region headings.
+  - Pinned by `workout-muscles.test.ts`, `workout-set-rules.test.ts`, `workout-summary.test.ts` and `e2e/workout-muscles.spec.ts`.

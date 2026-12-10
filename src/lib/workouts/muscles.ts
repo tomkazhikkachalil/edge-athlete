@@ -2,6 +2,12 @@
  * Muscle tags and the hard-set count per muscle (Tom's gym redesign, Task E,
  * Dec 9 2026) — pure.
  *
+ * Individual muscles since Dec 9 2026 (Tom): 20 of them, not 13 groups. The
+ * four group names that were split ('chest', 'shoulders', 'core', 'traps')
+ * are still read: a stored choice becomes the muscles it was split into
+ * (set-fields.ts cleanMuscles), and an older post's stored count keeps its
+ * name and paints every plate it became (platesOf).
+ *
  * Every catalog LIFT carries primary and secondary muscles (MUSCLE_TAGS).
  * Cardio and mobility carry none: a run is not "sets" for the legs. A custom
  * exercise copies the tags of the closest catalog exercise (matchMuscles), or
@@ -19,62 +25,81 @@
 
 import { EXERCISE_CATALOG, EXERCISE_MAP, exerciseRefOf, type CatalogExercise } from '@/lib/workout-config';
 import type { EntryExercise } from './entries';
-import { MUSCLE_GROUPS, workSets, type MuscleGroup } from './set-fields';
+import { LEGACY_MUSCLES, MUSCLE_GROUPS, isLegacyMuscle, workSets, type LegacyMuscle, type MuscleGroup } from './set-fields';
 
 export interface MuscleTags {
   primary: readonly MuscleGroup[];
   secondary: readonly MuscleGroup[];
 }
 
-export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
-  chest: 'Chest',
-  shoulders: 'Shoulders',
+/** A name a count can carry: one of the 20 muscles, or a retired group name on a post made before the split. */
+export type MuscleKey = MuscleGroup | LegacyMuscle;
+
+/** The 20 muscles' names, in the body's order, then the four retired group names (still on older posts). */
+export const MUSCLE_LABELS: Record<MuscleKey, string> = {
+  upper_chest: 'Upper chest',
+  lower_chest: 'Lower chest',
+  front_delts: 'Front delts',
+  side_delts: 'Side delts',
+  rear_delts: 'Rear delts',
   triceps: 'Triceps',
   biceps: 'Biceps',
   forearms: 'Forearms',
-  core: 'Core',
+  abs: 'Abs',
+  obliques: 'Obliques',
   lats: 'Lats',
-  traps: 'Traps',
+  upper_traps: 'Upper traps',
+  mid_back: 'Mid back',
   lower_back: 'Lower back',
   glutes: 'Glutes',
+  abductors: 'Hip abductors',
+  adductors: 'Adductors',
   quads: 'Quads',
   hamstrings: 'Hamstrings',
   calves: 'Calves',
+  chest: 'Chest',
+  shoulders: 'Shoulders',
+  core: 'Core',
+  traps: 'Traps',
 };
 
 const t = (primary: MuscleGroup[], secondary: MuscleGroup[] = []): MuscleTags => ({ primary, secondary });
 
-/** The catalog's tags, by exercise key. An exercise that is not here has none. */
+/**
+ * The catalog's tags, by exercise key. An exercise that is not here has none.
+ * Not split on purpose: the heads of the biceps, triceps and quads — no
+ * catalog exercise separates them reliably.
+ */
 export const MUSCLE_TAGS: Readonly<Record<string, MuscleTags>> = {
-  bench_press: t(['chest'], ['triceps', 'shoulders']),
-  incline_bench_press: t(['chest'], ['shoulders', 'triceps']),
-  squat: t(['quads', 'glutes'], ['hamstrings', 'lower_back', 'core']),
-  front_squat: t(['quads'], ['glutes', 'core', 'lower_back']),
-  deadlift: t(['hamstrings', 'glutes', 'lower_back'], ['traps', 'lats', 'forearms', 'quads']),
+  bench_press: t(['upper_chest', 'lower_chest'], ['front_delts', 'triceps']),
+  incline_bench_press: t(['upper_chest'], ['lower_chest', 'front_delts', 'triceps']),
+  squat: t(['quads', 'glutes'], ['adductors', 'lower_back', 'abs']),
+  front_squat: t(['quads'], ['glutes', 'adductors', 'abs', 'lower_back']),
+  deadlift: t(['hamstrings', 'glutes', 'lower_back'], ['upper_traps', 'mid_back', 'lats', 'forearms', 'quads']),
   romanian_deadlift: t(['hamstrings', 'glutes'], ['lower_back', 'forearms']),
-  overhead_press: t(['shoulders'], ['triceps', 'traps', 'core']),
-  pull_ups: t(['lats'], ['biceps', 'forearms', 'traps']),
-  chin_ups: t(['lats', 'biceps'], ['forearms']),
-  push_ups: t(['chest'], ['triceps', 'shoulders', 'core']),
-  dips: t(['triceps', 'chest'], ['shoulders']),
-  barbell_row: t(['lats', 'traps'], ['biceps', 'lower_back', 'forearms']),
-  dumbbell_row: t(['lats'], ['traps', 'biceps', 'forearms']),
-  lat_pulldown: t(['lats'], ['biceps', 'forearms']),
+  overhead_press: t(['front_delts'], ['side_delts', 'triceps', 'upper_traps', 'abs']),
+  pull_ups: t(['lats'], ['biceps', 'forearms', 'mid_back', 'rear_delts']),
+  chin_ups: t(['lats', 'biceps'], ['forearms', 'mid_back']),
+  push_ups: t(['upper_chest', 'lower_chest'], ['front_delts', 'triceps', 'abs']),
+  dips: t(['triceps', 'lower_chest'], ['front_delts']),
+  barbell_row: t(['lats', 'mid_back'], ['rear_delts', 'biceps', 'lower_back', 'forearms']),
+  dumbbell_row: t(['lats', 'mid_back'], ['rear_delts', 'biceps', 'forearms']),
+  lat_pulldown: t(['lats'], ['biceps', 'forearms', 'mid_back']),
   bicep_curl: t(['biceps'], ['forearms']),
   tricep_extension: t(['triceps']),
-  lateral_raise: t(['shoulders'], ['traps']),
-  lunge: t(['quads', 'glutes'], ['hamstrings', 'calves']),
-  leg_press: t(['quads'], ['glutes', 'hamstrings']),
+  lateral_raise: t(['side_delts'], ['upper_traps']),
+  lunge: t(['quads', 'glutes'], ['hamstrings', 'adductors', 'abductors']),
+  leg_press: t(['quads'], ['glutes', 'adductors']),
   leg_curl: t(['hamstrings'], ['calves']),
   calf_raise: t(['calves']),
   hip_thrust: t(['glutes'], ['hamstrings']),
-  kettlebell_swing: t(['glutes', 'hamstrings'], ['lower_back', 'core', 'shoulders']),
-  clean: t(['glutes', 'quads', 'traps'], ['hamstrings', 'lower_back', 'shoulders']),
-  snatch: t(['glutes', 'quads', 'shoulders'], ['traps', 'hamstrings', 'lower_back']),
-  med_ball_slam: t(['core', 'lats'], ['shoulders']),
-  sit_ups: t(['core']),
+  kettlebell_swing: t(['glutes', 'hamstrings'], ['lower_back', 'abs', 'front_delts']),
+  clean: t(['glutes', 'quads', 'upper_traps'], ['hamstrings', 'lower_back', 'front_delts']),
+  snatch: t(['glutes', 'quads', 'upper_traps'], ['front_delts', 'hamstrings', 'lower_back']),
+  med_ball_slam: t(['abs', 'lats'], ['obliques', 'front_delts']),
+  sit_ups: t(['abs'], ['obliques']),
   // The one hold that is tagged: a plank is core work. Stretching, yoga and foam rolling are not counted.
-  plank: t(['core']),
+  plank: t(['abs'], ['obliques']),
 };
 
 const NONE: MuscleTags = { primary: [], secondary: [] };
@@ -152,9 +177,13 @@ export function musclesOf(e: Tagged): MuscleTags {
 }
 
 export interface MuscleCount {
-  group: MuscleGroup;
+  /** One of the 20 muscles; on a post made before the split, maybe a retired group name. */
+  group: MuscleKey;
   sets: number;
 }
+
+/** The plates a count paints: its own, or — for a retired group name — every muscle it was split into. */
+export const platesOf = (group: MuscleKey): readonly MuscleGroup[] => (isLegacyMuscle(group) ? LEGACY_MUSCLES[group] : [group]);
 
 const hasData = (s: EntryExercise['sets'][number]) => (s.reps ?? 0) > 0 || (s.weight ?? 0) > 0 || (s.durationSeconds ?? 0) > 0 || (s.distance ?? 0) > 0;
 
@@ -181,11 +210,14 @@ export function muscleLevel(sets: number, highest: number): MuscleLevel {
   return Math.min(3, Math.ceil((3 * sets) / highest)) as MuscleLevel;
 }
 
-/** Every group's level for a figure. */
+/** Every muscle's level for a figure. A retired group name paints each muscle it became (the higher level wins). */
 export function muscleLevels(counts: ReadonlyArray<MuscleCount>): Record<MuscleGroup, MuscleLevel> {
   const highest = Math.max(0, ...counts.map(c => c.sets));
   const out = Object.fromEntries(MUSCLE_GROUPS.map(g => [g, 0])) as Record<MuscleGroup, MuscleLevel>;
-  for (const c of counts) out[c.group] = muscleLevel(c.sets, highest);
+  for (const c of counts) {
+    const level = muscleLevel(c.sets, highest);
+    for (const m of platesOf(c.group)) if (level > out[m]) out[m] = level;
+  }
   return out;
 }
 
@@ -198,14 +230,20 @@ export function muscleSetsLabel(sets: number): string {
 /** How many muscles the card lists beside the figures. */
 export const MUSCLE_LIST_MAX = 4;
 
-/** What a post stored (`stats_data.muscles`) back as counts: unknown groups and bad numbers are dropped. */
+/**
+ * What a post stored (`stats_data.muscles`) back as counts: unknown names and
+ * bad numbers are dropped. A post made before the split holds the retired
+ * group names ('chest', 'shoulders', 'core', 'traps'): they are kept as they
+ * are, so that post's list reads as it did the day it was made.
+ */
 export function muscleCountsOf(raw: unknown): MuscleCount[] {
   if (!Array.isArray(raw)) return [];
   const out: MuscleCount[] = [];
   for (const r of raw) {
     const group = (r as { group?: unknown } | null)?.group;
     const sets = Number((r as { sets?: unknown } | null)?.sets);
-    if (typeof group === 'string' && MUSCLE_GROUPS.includes(group as MuscleGroup) && Number.isFinite(sets) && sets > 0 && !out.some(o => o.group === group)) out.push({ group: group as MuscleGroup, sets });
+    const known = typeof group === 'string' && (MUSCLE_GROUPS.includes(group as MuscleGroup) || isLegacyMuscle(group));
+    if (known && Number.isFinite(sets) && sets > 0 && !out.some(o => o.group === group)) out.push({ group: group as MuscleKey, sets });
   }
   return out.sort((a, b) => b.sets - a.sets);
 }

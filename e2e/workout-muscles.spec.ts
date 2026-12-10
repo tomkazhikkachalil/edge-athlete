@@ -35,6 +35,10 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
     const picker = sled.locator('[data-muscle-picker]');
     await expect(picker).toHaveAttribute('data-muscle-picker', 'default');
     await expect(picker.locator('[data-muscle-state="main"], [data-muscle-state="assist"]')).toHaveCount(0);
+    // Individual muscles (Dec 9 2026): 20 chips under six regions.
+    await expect(picker.locator('[data-muscle-chip]')).toHaveCount(20);
+    await expect(picker.locator('[data-muscle-region]')).toHaveCount(6);
+    await expect(picker.locator('[data-muscle-region="Shoulders"] [data-muscle-chip]')).toHaveText(['Front delts', 'Side delts', 'Rear delts']);
     // Quads: main. Glutes: main, then assist.
     await picker.locator('[data-muscle-chip="quads"]').click();
     await picker.locator('[data-muscle-chip="glutes"]').click();
@@ -56,35 +60,49 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
       return JSON.stringify([e?.primary_muscles ?? null, e?.secondary_muscles ?? null]);
     }, { timeout: 30_000 }).toBe(JSON.stringify([['quads'], ['glutes']]));
 
-    // Finish, then the preview: quads 2 + 2 = 4, glutes 2 + 1 = 3, chest 2 (the warm up is not counted), then the 1s.
+    // Finish, then the preview: quads 2 + 2 = 4, glutes 2 + 1 = 3, upper and lower chest 2 each (the warm up is not counted), then five muscles at 1.
     await page.getByRole('button', { name: 'Finish' }).click();
     await expect(page.locator('[data-finish-routine]')).toBeVisible({ timeout: 20_000 });
     await page.goto(`/app/workout/${sessionId}?step=preview`);
     const card = page.locator('[data-post-workout-card]').first();
     const map = card.locator('[data-post-muscles]');
     await expect(map).toBeVisible({ timeout: 20_000 });
-    await expect(map).toHaveAttribute('data-post-muscles', '8');
+    await expect(map).toHaveAttribute('data-post-muscles', '9');
     await expect(map.locator('[data-post-muscle]')).toHaveCount(4);
     await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('Quads');
     await expect(map.locator('[data-post-muscle]').nth(0)).toContainText('4 sets');
     await expect(map.locator('[data-post-muscle]').nth(1)).toContainText('Glutes');
     await expect(map.locator('[data-post-muscle]').nth(1)).toContainText('3 sets');
-    await expect(map.locator('[data-post-muscle]').nth(2)).toContainText('Chest');
+    await expect(map.locator('[data-post-muscle]').nth(2)).toContainText('Upper chest');
     await expect(map.locator('[data-post-muscle]').nth(2)).toContainText('2 sets');
+    await expect(map.locator('[data-post-muscle]').nth(3)).toContainText('Lower chest');
+    // No name is cut at this width.
+    for (const label of await map.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(map).toContainText('Hard sets per muscle');
     await expect(map).toContainText('Front');
     await expect(map).toContainText('Back');
     // The figures: quads at the top level, glutes one below the top or at it, an untrained muscle at 0.
     await expect(map.locator('rect[data-muscle="quads"]').first()).toHaveAttribute('data-level', '3');
     await expect(map.locator('rect[data-muscle="glutes"]').first()).toHaveAttribute('data-level', '3');
-    await expect(map.locator('rect[data-muscle="chest"]').first()).toHaveAttribute('data-level', '2');
+    await expect(map.locator('rect[data-muscle="upper_chest"]').first()).toHaveAttribute('data-level', '2');
+    await expect(map.locator('rect[data-muscle="adductors"]').first()).toHaveAttribute('data-level', '1');
+    await expect(map.locator('rect[data-muscle="rear_delts"]').first()).toHaveAttribute('data-level', '0');
     await expect(map.locator('rect[data-muscle="calves"]').first()).toHaveAttribute('data-level', '0');
-    // Nothing pushes the card wider than the phone.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) {
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-${test.info().project.name}.png`, fullPage: true });
     }
+    // "+5 more" opens the whole list in place, and closes it again.
+    const more = map.locator('[data-post-muscles-more]');
+    await expect(more).toHaveText('+5 more');
+    await more.click();
+    await expect(map.locator('[data-post-muscle]')).toHaveCount(9);
+    for (const label of await map.locator('[data-post-muscle] span.truncate').all()) expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-open-${test.info().project.name}.png`, fullPage: true });
+    await more.click();
+    await expect(map.locator('[data-post-muscle]')).toHaveCount(4);
+    // Nothing pushes the card wider than the phone.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
     if (sessionId) await api.delete(`/api/workouts/${sessionId}`).catch(() => undefined);
     await api.dispose();

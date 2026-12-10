@@ -220,7 +220,7 @@ describe('the richer summary (PR 5)', () => {
     const old = buildWorkoutStatsData({ sessionId: 'w2', title: 'Push Day', durationSeconds: 2832, summary: computeSummary([exercise('Bench Press', [set({ reps: 5, weight: 185, weightUnit: 'lbs' })])]) });
     // Task E (Dec 9 2026): a NEW post of a tagged lift also carries `muscles`; nothing else is added.
     expect(Object.keys(old).sort()).toEqual(['duration_seconds', 'exercise_count', 'muscles', 'title', 'top_line', 'total_sets', 'total_volume_lbs', 'type', 'workout_session_id']);
-    expect(old.muscles).toEqual([{ group: 'chest', sets: 1 }, { group: 'shoulders', sets: 0.5 }, { group: 'triceps', sets: 0.5 }]);
+    expect(old.muscles).toEqual([{ group: 'upper_chest', sets: 1 }, { group: 'lower_chest', sets: 1 }, { group: 'front_delts', sets: 0.5 }, { group: 'triceps', sets: 0.5 }]);
     // An exercise with no muscle tags: the OLD shape exactly.
     const untagged = buildWorkoutStatsData({ sessionId: 'w3', title: 'Sled', durationSeconds: 600, summary: computeSummary([exercise('Sled Push', [set({ reps: 5, weight: 185, weightUnit: 'lbs' })])]) });
     expect(Object.keys(untagged).sort()).toEqual(['duration_seconds', 'exercise_count', 'title', 'top_line', 'total_sets', 'total_volume_lbs', 'type', 'workout_session_id']);
