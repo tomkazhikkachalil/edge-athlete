@@ -14,9 +14,11 @@
 
 **Differs from the spec.** R5 (no "No filters applied" line) is on the Sports tab only. Round tiles stay square, not 150 px tall. The course page has no Official mark. A visitor's history key reads "History at this course".
 
-**Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px in both themes and at 1280 px in light.
+**Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px and 1280 px in both themes. After merging `main` (the Training numbers, #1740 and #1741): `npm run verify` exit 0 (7,648 tests), `check:schema` and `check:schema:prod` 0, and `golf-profile`, `live-stage`, `profile-sports`, `sport-profile`, `training-tab-numbers` pass again at phone width.
 
-**Not proven.** A real phone; 1280 px in dark; WebKit, Android and Firefox projects. The schema checks, the merge and the prod probe are still to do.
+**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen. The merge and the prod probe are still to do.
+
+**Seen, not fixed.** On Golf Trends the small "Score to par" chart's lowest scale number sits on the first date label at 1280 px.
 
 ## December 10, 2026 (04:41) — The Training tab report, and four numbers it found wrong: live on production (`7c43744d`, #1740)
 
