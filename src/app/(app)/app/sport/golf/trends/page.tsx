@@ -1,17 +1,16 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import SectionInfo from '@/components/SectionInfo';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
-import { useTheme } from '@/lib/use-theme';
 import AppHeader from '@/components/AppHeader';
 import TrendLineChart from '@/components/charts/TrendLineChart';
-import { toParLabel, toParColorClass } from '@/lib/golf/scoring';
+import ExpandableSection from '@/components/mech/ExpandableSection';
+import InfoToggle from '@/components/mech/InfoToggle';
+import Readout from '@/components/mech/Readout';
+import { toParLabel } from '@/lib/golf/scoring';
 import { formatHandicapIndex } from '@/lib/golf/handicap';
-import FaIcon from '@/components/FaIcon';
-import { faChartLine } from '@/lib/icons/fa/chart-line';
 
 interface TrendPoint {
   round_id: string;
@@ -50,10 +49,21 @@ type RangeFilter = 10 | 25 | 200;
 const shortDate = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
+// The dialect's line colour: one token, both themes (the after-the-round spec, Dec 10 2026 — D12).
+const LINE = 'var(--mech-accent-light)';
+const switchKey = 'ea-mech-key inline-flex h-11 items-center justify-center rounded-[10px] px-1 text-[13px] font-semibold';
+
+/** "avg 1.9 · latest 2" — a section's one-line summary; empty with no points. */
+function summaryOf(points: Array<{ value: number }>, format: (v: number) => string, places = 1): string | undefined {
+  if (points.length === 0) return undefined;
+  const avg = points.reduce((n, p) => n + p.value, 0) / points.length;
+  const to = (v: number) => Math.round(v * 10 ** places) / 10 ** places;
+  return `Avg ${format(to(avg))} · Latest ${format(to(points[points.length - 1].value))}`;
+}
+
 export default function GolfTrendsPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { theme } = useTheme();
 
   const [series, setSeries] = useState<TrendPoint[]>([]);
   const [summary, setSummary] = useState<TrendSummary | null>(null);
@@ -63,6 +73,8 @@ export default function GolfTrendsPage() {
 
   const [holesFilter, setHolesFilter] = useState<HolesFilter>('all');
   const [range, setRange] = useState<RangeFilter>(25);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [noHandicapOpen, setNoHandicapOpen] = useState(false);
   const requestSeqRef = useRef(0);
 
   useEffect(() => {
@@ -135,63 +147,49 @@ export default function GolfTrendsPage() {
   const girPoints = series
     .filter(p => p.gir_pct !== null)
     .map(p => ({ label: shortDate(p.date), value: p.gir_pct as number, meta: p.course }));
+  const pct = (v: number) => `${v}%`;
 
   return (
     <div className="min-h-screen bg-canvas">
       <AppHeader showSearch={false} />
 
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
-          <div>
-            <SectionInfo
-              as="h1"
-              heading={<><FaIcon icon={faChartLine} className="mr-2 text-green-600 dark:text-green-400" />Golf Trends</>}
-              label="how the trends are computed"
-              headingClassName="text-2xl sm:text-3xl font-bold text-primary"
-            >
-              <p>
-                9- and 18-hole rounds are compared by to-par and per-hole stats. Use the filters to
-                isolate one format. Rounds without putts/FIR/GIR data are omitted from those charts. The handicap follows the full World Handicap System method from your rated rounds: net double bogey hole caps where course data allows, the 9-hole expected-score conversion, exceptional-score reductions, and the Low-Index soft/hard caps. Below three rated rounds it&apos;s a conservative provisional figure. It excludes only the daily playing-conditions adjustment (PCC — association-only data), and is not an official index.
-              </p>
-            </SectionInfo>
+      <div className="ea-mech bg-transparent mx-auto max-w-[880px] space-y-4 px-4 py-6" data-golf-trends-page="">
+        {/* Title, the count under it, the Rounds key. */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1">
+              <h1 className="text-2xl font-bold" style={{ color: 'var(--mech-text)' }}>Golf Trends</h1>
+              <InfoToggle open={infoOpen} onToggle={() => setInfoOpen(o => !o)} label="About how the trends are computed" controls="golf-trends-info" />
+            </div>
             {summary && !loading && (
-              <p className="text-sm text-muted mt-1">
-                Based on your last {summary.rounds} round{summary.rounds !== 1 ? 's' : ''}
+              <p className="ea-mech-micro" data-golf-trends-count="">
+                Last {summary.rounds} round{summary.rounds !== 1 ? 's' : ''}
               </p>
             )}
           </div>
-          <Link
-            href="/app/sport/golf/rounds"
-            className="ea-btn-secondary inline-flex items-center text-sm font-medium"
-          >
-            View rounds list
+          <Link href="/app/sport/golf/rounds" className="ea-mech-panel ea-mech-btn inline-flex h-11 shrink-0 items-center rounded-xl px-4 text-[13px] font-semibold" style={{ color: 'var(--mech-text)' }} aria-label="View rounds list">
+            Rounds
           </Link>
         </div>
+        {infoOpen && (
+          <p id="golf-trends-info" className="ea-mech-recess rounded-xl p-3 text-xs leading-relaxed" style={{ color: 'var(--mech-text-soft)' }}>
+            9- and 18-hole rounds are compared by to-par and per-hole stats. Use the filters to
+            isolate one format. Rounds without putts/FIR/GIR data are omitted from those charts. The handicap follows the full World Handicap System method from your rated rounds: net double bogey hole caps where course data allows, the 9-hole expected-score conversion, exceptional-score reductions, and the Low-Index soft/hard caps. Below three rated rounds it&apos;s a conservative provisional figure. It excludes only the daily playing-conditions adjustment (PCC — association-only data), and is not an official index.
+          </p>
+        )}
 
-        {/* Filter row */}
-        <div className="bg-surface rounded-lg shadow-sm border border-border p-3 mb-6">
-          <div className="flex flex-wrap gap-2">
+        {/* The two switches: which rounds, how far back. */}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div role="group" aria-label="Round length" className="ea-mech-recess grid grid-cols-3 rounded-[13px] p-[3px]">
             {(['all', '18', '9'] as HolesFilter[]).map(f => (
-              <button
-                key={f}
-                onClick={() => setHolesFilter(f)}
-                className={`px-4 py-2 min-h-[44px] rounded-md text-sm font-medium transition-colors ${
-                  holesFilter === f ? 'bg-green-600 text-white' : 'bg-surface-sunken text-secondary hover:bg-gray-200 dark:hover:bg-stone-800'
-                }`}
-              >
+              <button key={f} type="button" onClick={() => setHolesFilter(f)} aria-pressed={holesFilter === f} className={switchKey} data-golf-trends-holes={f}>
                 {f === 'all' ? 'All rounds' : `${f}-hole`}
               </button>
             ))}
-            <div className="w-px bg-gray-200 dark:bg-stone-800 mx-1 hidden sm:block" />
+          </div>
+          <div role="group" aria-label="Range" className="ea-mech-recess grid grid-cols-3 rounded-[13px] p-[3px]">
             {([10, 25, 200] as RangeFilter[]).map(r => (
-              <button
-                key={r}
-                onClick={() => setRange(r)}
-                className={`px-4 py-2 min-h-[44px] rounded-md text-sm font-medium transition-colors ${
-                  range === r ? 'bg-brand text-white' : 'bg-surface-sunken text-secondary hover:bg-gray-200 dark:hover:bg-stone-800'
-                }`}
-              >
+              <button key={r} type="button" onClick={() => setRange(r)} aria-pressed={range === r} className={switchKey} data-golf-trends-range={r}>
                 {r === 200 ? 'All time' : `Last ${r}`}
               </button>
             ))}
@@ -199,113 +197,98 @@ export default function GolfTrendsPage() {
         </div>
 
         {loading ? (
-          <div className="text-center py-16">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand mx-auto"></div>
-            <p className="mt-3 text-tertiary">Crunching your rounds…</p>
+          <div className="py-16 text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-b-2 border-brand"></div>
+            <p className="mt-3" style={{ color: 'var(--mech-text-soft)' }}>Crunching your rounds…</p>
           </div>
         ) : error ? (
-          <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 px-4 py-3 rounded-md text-sm">{error}</div>
+          <div role="alert" className="ea-mech-recess rounded-xl px-4 py-3 text-sm" style={{ color: 'var(--mech-danger-text)' }}>{error}</div>
         ) : series.length < 2 ? (
-          <div className="bg-surface rounded-lg shadow-sm border border-border p-10 text-center">
-            <FaIcon icon={faChartLine} className="text-4xl text-gray-300 dark:text-decor mb-4" />
-            <h2 className="text-lg font-semibold text-primary mb-2">Not enough rounds yet</h2>
-            <p className="text-sm text-muted">
+          <div className="ea-mech-panel rounded-[18px] p-10 text-center">
+            <h2 className="mb-2 text-lg font-semibold" style={{ color: 'var(--mech-text)' }}>Not enough rounds yet</h2>
+            <p className="text-sm" style={{ color: 'var(--mech-text-soft)' }}>
               Log at least two rounds{holesFilter !== 'all' ? ` (${holesFilter}-hole)` : ''} and your
               trends will appear here.
             </p>
           </div>
         ) : (
           <>
-            {/* Stat tiles */}
+            {/* Five readouts. */}
             {summary && (
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-                <div className="bg-surface rounded-lg shadow-sm border border-border p-4 text-center">
-                  <div className="text-2xl font-bold text-green-700 dark:text-green-300">
-                    {summary.handicapIndex !== null ? formatHandicapIndex(summary.handicapIndex) : '—'}
-                  </div>
-                  <div className="text-xs text-muted uppercase mt-1">
-                    Handicap est.{summary.handicapIndex !== null ? ` · ${summary.handicapRounds} rd${summary.handicapRounds === 1 ? '' : 's'}${summary.handicapProvisional ? ' · provisional' : ''}` : ''}
-                  </div>
-                </div>
-                <div className="bg-surface rounded-lg shadow-sm border border-border p-4 text-center">
-                  <div className={`text-2xl font-bold ${toParColorClass(summary.avgToParLast5)}`}>
-                    {summary.avgToParLast5 !== null
-                      ? (summary.avgToParLast5 > 0 ? `+${summary.avgToParLast5}` : summary.avgToParLast5)
-                      : '—'}
-                  </div>
-                  <div className="text-xs text-muted uppercase mt-1">Avg to par · last 5</div>
-                </div>
-                <div className="bg-surface rounded-lg shadow-sm border border-border p-4 text-center">
-                  <div className={`text-2xl font-bold ${toParColorClass(summary.bestToPar)}`}>
-                    {summary.bestToPar !== null ? toParLabel(summary.bestToPar) : '—'}
-                  </div>
-                  <div className="text-xs text-muted uppercase mt-1">Best round</div>
-                </div>
-                <div className="bg-surface rounded-lg shadow-sm border border-border p-4 text-center">
-                  <div className="text-2xl font-bold text-primary">
-                    {summary.avgPuttsPerHole ?? '—'}
-                  </div>
-                  <div className="text-xs text-muted uppercase mt-1">Putts per hole</div>
-                </div>
-                <div className="bg-surface rounded-lg shadow-sm border border-border p-4 text-center">
-                  <div className="text-2xl font-bold text-primary">
-                    {summary.avgGirPct !== null ? `${summary.avgGirPct}%` : '—'}
-                  </div>
-                  <div className="text-xs text-muted uppercase mt-1">Avg GIR</div>
-                </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-golf-trends-readouts="">
+                <Readout
+                  className="col-span-2 sm:col-span-1"
+                  label={`Handicap est.${summary.handicapIndex !== null ? ` · ${summary.handicapRounds} rd${summary.handicapRounds === 1 ? '' : 's'}${summary.handicapProvisional ? ' · provisional' : ''}` : ''}`}
+                  value={summary.handicapIndex !== null ? formatHandicapIndex(summary.handicapIndex) : '—'}
+                  tone="good"
+                />
+                <Readout
+                  label="Avg to par · last 5"
+                  value={summary.avgToParLast5 !== null ? (summary.avgToParLast5 > 0 ? `+${summary.avgToParLast5}` : summary.avgToParLast5) : '—'}
+                  tone={summary.avgToParLast5 !== null && summary.avgToParLast5 <= 0 ? 'good' : undefined}
+                />
+                <Readout
+                  label="Best round"
+                  value={summary.bestToPar !== null ? toParLabel(summary.bestToPar) : '—'}
+                  tone={summary.bestToPar !== null && summary.bestToPar <= 0 ? 'good' : undefined}
+                />
+                <Readout label="Putts per hole" value={summary.avgPuttsPerHole ?? '—'} />
+                <Readout label="Avg GIR" value={summary.avgGirPct !== null ? `${summary.avgGirPct}%` : '—'} tone="teal" meter={summary.avgGirPct} />
               </div>
             )}
 
-            {/* Handicap trend (full width) */}
+            {/* The handicap chart, always shown. */}
             {handicapSeries.length >= 2 ? (
-              <div className="mb-4">
+              <div className="ea-mech-panel rounded-[18px] p-4" data-golf-trends-handicap="">
                 <TrendLineChart
+                  bare
                   title="Handicap index (estimated)"
                   points={handicapSeries.map(p => ({ label: shortDate(p.date), value: p.index }))}
-                  color={theme === 'dark' ? '#4ade80' : '#16a34a'}
+                  color={LINE}
                   rollingWindow={0}
                   formatValue={v => formatHandicapIndex(Math.round(v * 10) / 10)}
                 />
               </div>
             ) : summary?.handicapIndex === null ? (
-              <SectionInfo as="p" heading="No estimated handicap yet" label="the estimated handicap" headingClassName="text-sm font-semibold text-primary" dense className="mb-4">
-                <p>
-                  Your estimated handicap starts from your very first round logged with a
-                  course rating and slope (find them on the course&apos;s scorecard, or pick
-                  the course from search — ratings fill in automatically). It&apos;s marked
-                  provisional until three rated rounds are in; 18-hole rounds count
-                  first, and 9-hole rounds join once an estimate exists.
-                </p>
-              </SectionInfo>
+              <div className="ea-mech-panel rounded-[18px] px-4 py-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold" style={{ color: 'var(--mech-text)' }}>No estimated handicap yet</p>
+                  <InfoToggle open={noHandicapOpen} onToggle={() => setNoHandicapOpen(o => !o)} label="About the estimated handicap" controls="golf-trends-no-handicap" />
+                </div>
+                {noHandicapOpen && (
+                  <p id="golf-trends-no-handicap" className="pb-3 text-xs leading-relaxed" style={{ color: 'var(--mech-text-soft)' }}>
+                    Your estimated handicap starts from your very first round logged with a
+                    course rating and slope (find them on the course&apos;s scorecard, or pick
+                    the course from search — ratings fill in automatically). It&apos;s marked
+                    provisional until three rated rounds are in; 18-hole rounds count
+                    first, and 9-hole rounds join once an estimate exists.
+                  </p>
+                )}
+              </div>
             ) : null}
 
-            {/* Charts */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <TrendLineChart
-                title="Score to par"
-                points={toParPoints}
-                color={theme === 'dark' ? '#4ade80' : '#16a34a'}
-                formatValue={v => toParLabel(Math.round(v * 10) / 10)}
-              />
-              <TrendLineChart
-                title="Putts per hole"
-                points={puttsPoints}
-                color={theme === 'dark' ? '#4ade80' : '#16a34a'}
-              />
-              <TrendLineChart
-                title="Fairways in regulation"
-                points={firPoints}
-                color={theme === 'dark' ? '#4ade80' : '#16a34a'}
-                unit="%"
-                yDomain={[0, 100]}
-              />
-              <TrendLineChart
-                title="Greens in regulation"
-                points={girPoints}
-                color={theme === 'dark' ? '#4ade80' : '#16a34a'}
-                unit="%"
-                yDomain={[0, 100]}
-              />
+            {/* Four sections, each one chart. */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+              <ExpandableSection label="Score to par" name="to-par" defaultOpen summary={summaryOf(toParPoints, v => toParLabel(v))}>
+                <div className="p-4">
+                  <TrendLineChart bare title="Score to par" points={toParPoints} color={LINE} formatValue={v => toParLabel(Math.round(v * 10) / 10)} />
+                </div>
+              </ExpandableSection>
+              <ExpandableSection label="Putts per hole" name="putts" summary={summaryOf(puttsPoints, v => v.toFixed(2), 2)}>
+                <div className="p-4">
+                  <TrendLineChart bare title="Putts per hole" points={puttsPoints} color={LINE} />
+                </div>
+              </ExpandableSection>
+              <ExpandableSection label="Fairways hit" name="fairways" summary={summaryOf(firPoints, pct)}>
+                <div className="p-4">
+                  <TrendLineChart bare title="Fairways in regulation" points={firPoints} color="var(--mech-media)" unit="%" yDomain={[0, 100]} />
+                </div>
+              </ExpandableSection>
+              <ExpandableSection label="Greens in regulation" name="greens" summary={summaryOf(girPoints, pct)}>
+                <div className="p-4">
+                  <TrendLineChart bare title="Greens in regulation" points={girPoints} color="var(--mech-gir-text)" unit="%" yDomain={[0, 100]} />
+                </div>
+              </ExpandableSection>
             </div>
           </>
         )}

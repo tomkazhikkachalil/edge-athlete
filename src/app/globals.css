@@ -1591,6 +1591,12 @@ html:has(.org-scope[data-theme="dark"]) body {
   color: var(--mech-text);
   box-shadow: var(--mech-key-depth);
 }
+/* A switch whose keys are links (the golf profile's Overview | Details): the page it is on. */
+.ea-mech-key[aria-current="page"] {
+  background-color: var(--mech-key);
+  color: var(--mech-text);
+  box-shadow: var(--mech-key-depth);
+}
 /* The round-type keys also wear the selected border. */
 .ea-mech-key[data-ring][aria-pressed="true"] {
   box-shadow: inset 0 0 0 1.5px var(--mech-selected-border), var(--mech-key-depth);

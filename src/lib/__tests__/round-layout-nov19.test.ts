@@ -82,8 +82,13 @@ describe('leftovers, Nov 19: the scorer badge and the round detail page', () => 
   it('the round detail page draws a yardage column only when the round kept one', () => {
     const src = read('app/(app)/app/sport/golf/rounds/[roundId]/page.tsx');
     expect(src).toContain("const hasYardage = holes.some(h => typeof h.distance_yards === 'number' && h.distance_yards > 0);");
-    expect(src.match(/\{hasYardage && </g)).toHaveLength(3);
-    expect(src.indexOf('data-round-detail-yds-head')).toBeLessThan(src.indexOf('uppercase">Par</th>'));
+    // The edit form keeps its own column (head + row). Reading the round is the shared layout since Dec 10 2026:
+    // the same rule there, three places (head, row, total), before Par.
+    expect(src.match(/\{hasYardage && </g)).toHaveLength(2);
+    const body = read('components/sport-profile/golf/RoundBody.tsx');
+    expect(body).toContain('const hasYards = (card ?? []).some(h => h.yards);');
+    expect(body.match(/\{full && hasYards && </g)).toHaveLength(3);
+    expect(body.indexOf('data-round-detail-yds-head')).toBeLessThan(body.indexOf('>Par</th>'));
   });
 });
 
@@ -94,10 +99,16 @@ describe('migration 316: the profile copy of a round keeps the estimated-par mar
     expect(read('lib/sport-profile/golf-profile-server.ts')).toContain("select('round_id, hole_number, par, par_estimated, strokes,");
   });
   it('the round detail page, the round card and the golf profile show it', () => {
-    expect(read('app/(app)/app/sport/golf/rounds/[roundId]/page.tsx')).toContain("{h.par != null && h.par_estimated ? ' (est.)' : ''}");
+    // Dec 10 2026 (the after-the-round spec, H4): the round detail page and the golf profile's round page draw ONE
+    // layout, `golf/RoundBody.tsx`; the page hands it the mark and the layout writes it, hook and all.
+    expect(read('app/(app)/app/sport/golf/rounds/[roundId]/page.tsx')).toContain('...(h.par_estimated ? { parEst: true as const } : {})');
+    const body = read('components/sport-profile/golf/RoundBody.tsx');
+    expect(body).toContain('data-round-detail-par-estimated={h.par != null && h.parEst ? h.n : undefined}');
+    expect(body).toContain("{' (est.)'}");
+    expect(body).toContain('data-golf-par-estimated={h.n}');
     expect(read('components/golf/GolfRoundCard.tsx').match(/data-round-card-par-estimated=""/g)).toHaveLength(2);
-    const profile = read('components/sport-profile/GolfProfile.tsx');
+    // Dec 10 2026: the golf profile's Round and Hole pages are their own file (the after-the-round spec); the mark is on both.
+    const profile = read('components/sport-profile/golf/RoundLevel.tsx');
     expect(profile).toContain("${h.parEst ? ' (est.)' : ''}");
-    expect(profile).toContain('data-golf-par-estimated={h.n}');
   });
 });

@@ -56,7 +56,9 @@ test('@mobile anonymous /u/: the old golf deep link opens the sport cards; golf\
   await expect(page.locator('[data-sports-all]')).toHaveCount(0);
   await cards.locator('[data-sport-profile-door="golf"]').click();
   await expect(page.locator('[data-sport-level="career"]')).toBeVisible({ timeout: 30_000 });
-  // The trends open for an anonymous viewer too (the trends endpoint's anonymous-public gate).
+  // The trends open for an anonymous viewer too (the trends endpoint's anonymous-public gate). Since Dec 10 2026
+  // they are a section of the career's Details page, opened from the Overview.
+  await page.locator('[data-golf-dig-row="trends"]').click();
   await expect(page.locator('[data-golf-trends]').getByText('Avg to par · last 5')).toBeVisible({ timeout: 15_000 });
   await context.close();
 });

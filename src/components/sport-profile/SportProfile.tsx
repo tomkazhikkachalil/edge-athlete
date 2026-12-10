@@ -17,7 +17,7 @@ import { getSportDefinition, type SportKey } from '@/lib/sports/SportRegistry';
 import { sportIcon } from '@/lib/sports/sport-icons';
 import { gameSheetFor, sheetEvent } from '@/lib/videos/game-sheets';
 import type { SportSkillCard } from '@/lib/sports/server/types';
-import { parseSportView, sportViewLevel, switcherSports } from '@/lib/sport-profile/view';
+import { parseSportView, profileDialect, sportViewLevel, switcherSports } from '@/lib/sport-profile/view';
 import type { GolfProfileData, SportProfileAnswer, SportProfileData } from './types';
 
 function LevelLoading() {
@@ -88,14 +88,17 @@ export default function SportProfile({ profileId, name, avatarUrl, cards, sport,
   const data: SportProfileData | null = load.state === 'ready' && load.answer.supported && !('kind' in load.answer) ? load.answer : null;
 
   const bestColumn = !!data && !!view.stat && data.columns.some(c => c.key === view.stat && (c.rule === 'low' || c.rule === 'high'));
+  // A sport whose profile wears the mechanical dialect (golf): the page is one `.ea-mech` scope — every house token
+  // inside it is the dialect's — the name line is a label and Stats | Clips is a switch. Same links, same hooks.
+  const mech = profileDialect(sport) === 'mech';
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6" data-sport-profile={sport}>
-      <header className="mb-6 space-y-4">
-        <Link href={profilePath} className="ea-interactive inline-flex items-center gap-3 rounded-lg" data-sport-profile-owner="">
+    <div className={`mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 ${mech ? 'ea-mech bg-transparent' : ''}`} data-sport-profile={sport} data-sport-profile-dialect={mech ? 'mech' : 'house'}>
+      <header className={mech ? 'mb-4 space-y-3' : 'mb-6 space-y-4'}>
+        <Link href={profilePath} className={`${mech ? 'ea-mech-btn' : 'ea-interactive'} inline-flex items-center gap-3 rounded-lg`} data-sport-profile-owner="">
           <AvatarImage src={avatarUrl} alt="" size={44} fallbackInitials={name.slice(0, 1).toUpperCase()} />
           <span>
             <span className="block text-lg font-bold text-primary">{name}</span>
-            <span className="block text-sm text-secondary">{label} profile</span>
+            <span className={mech ? 'ea-mech-micro block' : 'block text-sm text-secondary'}>{label} profile</span>
           </span>
         </Link>
 
@@ -137,14 +140,16 @@ export default function SportProfile({ profileId, name, avatarUrl, cards, sport,
           </dl>
         )}
         {/* Stats and media are one thing seen two ways: the numbers (each a door to its clips), or the clips on their own. */}
-        <nav aria-label="View" className="flex gap-2 border-b border-border-subtle" data-sport-tabs="">
+        <nav aria-label="View" className={mech ? 'ea-mech-recess grid grid-cols-2 rounded-[13px] p-[3px]' : 'flex gap-2 border-b border-border-subtle'} data-sport-tabs="">
           {([['stats', 'Stats', basePath], ['clips', 'Clips', `${basePath}?view=clips`]] as const).map(([key, text, href]) => (
             <Link
               key={key}
               href={href}
               aria-current={view.tab === key ? 'page' : undefined}
               data-sport-tab={key}
-              className={`ea-interactive -mb-px inline-flex min-h-[44px] items-center border-b-2 px-4 text-sm font-medium ${view.tab === key ? 'border-brand text-primary' : 'border-transparent text-secondary'}`}
+              className={mech
+                ? 'ea-mech-key inline-flex h-11 items-center justify-center rounded-[10px] text-[13px] font-semibold'
+                : `ea-interactive -mb-px inline-flex min-h-[44px] items-center border-b-2 px-4 text-sm font-medium ${view.tab === key ? 'border-brand text-primary' : 'border-transparent text-secondary'}`}
             >
               {text}
             </Link>
@@ -152,7 +157,7 @@ export default function SportProfile({ profileId, name, avatarUrl, cards, sport,
         </nav>
       </header>
 
-      <main className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6">
+      <main className={mech ? '' : 'rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-6'}>
         {load.state === 'loading' && <LevelLoading />}
         {load.state === 'error' && (
           <p className="text-secondary" role="alert">This sport profile could not be loaded. <Link href={profilePath} className="underline decoration-border underline-offset-4">Back to the profile</Link></p>

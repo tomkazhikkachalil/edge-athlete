@@ -60,7 +60,8 @@ export default function Readout({ label, value, tone, meter, href, size = 22, cl
           <span className="block h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: tone ? TONE_VAR[tone] : 'var(--mech-accent-light)' }} />
         </span>
       )}
-      <span className="ea-mech-micro block truncate">{label}</span>
+      {/* Tighter letter spacing than the micro label's own: "Scoring avg" must fit a third of a phone's width. */}
+      <span className="ea-mech-micro block truncate !tracking-[0.04em]">{label}</span>
     </>
   );
   const classes = `ea-mech-recess rounded-xl px-3 py-2.5 min-w-0 flex flex-col gap-1.5 ${className}`;

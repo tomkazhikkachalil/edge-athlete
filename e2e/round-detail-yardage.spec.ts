@@ -45,7 +45,9 @@ async function run(page: Page, label: string) {
   const without = await seedRound(false);
   try {
     await page.goto(`/app/sport/golf/rounds/${withYards.roundId}`);
-    await expect(page.locator('[data-round-detail-yds-head]')).toBeVisible({ timeout: 30_000 });
+    // Dec 10 2026 (the after-the-round spec, A13): the scorecard opens with hole, par and score; one control shows the yards.
+    await page.locator('[data-golf-card-detail]').click({ timeout: 30_000 });
+    await expect(page.locator('[data-round-detail-yds-head]').first()).toBeVisible({ timeout: 30_000 });
     for (const [i, y] of YARDS.entries()) {
       await expect(page.locator(`[data-round-detail-yds="${i + 1}"]`)).toHaveText(String(y));
     }
@@ -59,7 +61,9 @@ async function run(page: Page, label: string) {
 
     // A round with no stored yardage draws no empty column.
     await page.goto(`/app/sport/golf/rounds/${without.roundId}`);
-    await expect(page.getByRole('columnheader', { name: 'Par' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('columnheader', { name: 'Par' }).first()).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-golf-card-detail]').click();
+    await expect(page.locator('[data-golf-scorecard]')).toHaveAttribute('data-golf-scorecard', 'full');
     await expect(page.locator('[data-round-detail-yds-head]')).toHaveCount(0);
     await expect(page.locator('[data-round-detail-par-estimated]')).toHaveCount(0);
   } finally {
