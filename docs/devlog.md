@@ -10,7 +10,9 @@
 
 **Proof.** `npm run verify` exit 0 (7,611 tests); `npm audit --omit=dev` 0; hardening guardrails and blocklists pass; `check:schema` and `check:schema:prod` exit 0. Staging, own port, production build: `workout-card` and `workout-muscles-view` at 375 px and 1280 px in light and dark; `training-mobile`, `training`, `training-pins` and the seven specs that touch the card. Production: `/api/health` shows `8f73857f`; `workout-card`, `workout-muscles`, `workout-muscles-view` and `training-mobile` pass at phone width; smoke `desktop` 15 pass, 2 fail by design behind the launch gate (`landing`, `org-site`); `mobile` 3 pass, 1 fail by design (`tab-bar`, signed out).
 
-**Not proven.** No real phone; not run in the WebKit, Android or Firefox projects. Retired muscle names on old posts are unit-tested only. In the light theme a level 1 outline is faint on the 58 px figure. Spec: `docs/specs/workouts-and-sessions.md`, the two sections dated Dec 9 2026.
+**Other browsers (added 23:05).** On staging, `webkit-mobile`, `android`, `brave-android` and `firefox-mobile` each pass the card (`workout-card`, `workout-muscles`, `workout-set-rows`, `workout-posted-edit`, `workout-post-media`), the Muscles view (`workout-muscles-view`, `training-mobile`) and the flow (`workout-rounds-swipe`, `workout-drafts`, `workout-routine-preview`): 10 tests per project, 40 of 40, and the pictures match. No app change was needed. One test gap closed first: a test that opens its own context dropped the project's phone profile (and WebKit's service-worker block); `ownContextOptions` (`e2e/helpers/workouts.ts`) carries it over. `phone-320` only matches the family specs and was not run.
+
+**Not proven.** No real phone. Retired muscle names on old posts are unit-tested only. In the light theme a level 1 outline is faint on the 58 px figure. Spec: `docs/specs/workouts-and-sessions.md`, the two sections dated Dec 9 2026.
 
 ## December 9, 2026 (09:50) — Gym workout redesign, Tasks B to E: live on production (`0361a1ab`, migrations 335 and 336)
 

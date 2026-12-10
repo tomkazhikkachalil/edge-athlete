@@ -72,3 +72,20 @@ export async function tallShot(page: Page, path: string): Promise<void> {
   await page.screenshot({ path });
   await page.setViewportSize(size);
 }
+
+/**
+ * The options for a context a test opens itself (its own account), so that it
+ * is still the PROJECT's browser: `browser.newContext()` starts from nothing,
+ * which would drop the Pixel profile, touch, Brave's CSP bypass and — on
+ * WebKit — the service-worker block the harness needs (playwright.config.ts).
+ * A phone test keeps the project's own screen when the project is a device;
+ * otherwise it is the house floor, 375 px. A large-screen test is 1280 px.
+ */
+export function ownContextOptions(use: Record<string, unknown>, phone: boolean): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const key of ['userAgent', 'deviceScaleFactor', 'isMobile', 'hasTouch', 'serviceWorkers', 'bypassCSP', 'permissions']) {
+    if (use[key] !== undefined) kept[key] = use[key];
+  }
+  const device = use.isMobile === true && use.viewport ? use.viewport : null;
+  return { ...kept, viewport: phone ? device ?? { width: 375, height: 812 } : { width: 1280, height: 800 } };
+}

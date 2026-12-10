@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
-import { tallShot } from './helpers/workouts';
+import { ownContextOptions, tallShot } from './helpers/workouts';
 import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
 
 // Training → Muscles (the change note of Dec 9 2026, Part 3): a fifth view,
@@ -20,8 +20,9 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
   const ownerState = await mintStorageState(owner);
   const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState: ownerState, extraHTTPHeaders: bypassHeaders() });
   const anon = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState: { cookies: [], origins: [] }, extraHTTPHeaders: bypassHeaders() });
-  const ctx = await browser.newContext({ storageState: ownerState, viewport, extraHTTPHeaders: bypassHeaders() });
-  const ctxVisitor = await browser.newContext({ storageState: await mintStorageState(visitor), viewport, extraHTTPHeaders: bypassHeaders() });
+  const own = ownContextOptions(test.info().project.use as Record<string, unknown>, viewport.width < 1024);
+  const ctx = await browser.newContext({ ...own, storageState: ownerState, extraHTTPHeaders: bypassHeaders() });
+  const ctxVisitor = await browser.newContext({ ...own, storageState: await mintStorageState(visitor), extraHTTPHeaders: bypassHeaders() });
   const log = async (ago: number, exercises: unknown[]) => {
     const made = await api.post('/api/workouts', { data: { mode: 'manual', title: `QA muscles ${ago}`, startedAt: daysAgo(ago), durationSeconds: 1800, exercises } });
     expect(made.ok(), await readErrorBody(made)).toBe(true);
@@ -94,7 +95,7 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     const shoulders = screen.locator('[data-muscles-detail="Shoulders"]');
     await expect(shoulders.locator('[data-muscles-muscle="front_delts"]')).toHaveText('Front delts5 assist2.5');
     await expect(shoulders.locator('[data-muscles-muscle="side_delts"]')).toHaveText('Side deltsNot trained');
-    if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/p3-muscles-${shot}-${DARK ? 'dark' : 'light'}.png`);
+    if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/p3-muscles-${test.info().project.name}-${shot}-${DARK ? 'dark' : 'light'}.png`);
     await region('Shoulders').locator('[data-muscles-region-toggle]').click();
     await expect(screen.locator('[data-muscles-detail]')).toHaveCount(0);
 
