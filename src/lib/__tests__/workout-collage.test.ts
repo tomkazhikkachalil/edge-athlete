@@ -114,7 +114,8 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     const lines = read('src/components/workouts/WorkoutDetailItems.tsx');
     expect(lines).toMatch(/if \(!lines\) return body;/);
     expect(lines).toMatch(/aria-expanded=\{isOpen\}[^>]*data-post-set-line=\{key\}/);
-    expect(lines).toMatch(/exerciseSummaryLine\(item\.exercise\.sets\)/);
+    // 340 (Dec 10 2026): the line is written in the reader's lifting unit.
+    expect(lines).toMatch(/exerciseSummaryLine\(item\.exercise\.sets, liftUnit\)/);
     // The Training history card passes no `lines`: its details are as they were.
     expect(read('src/components/workouts/WorkoutCard.tsx')).not.toMatch(/<WorkoutDetailItems [^>]*lines/);
     const items = read('src/components/workouts/WorkoutDetailItems.tsx');

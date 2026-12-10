@@ -101,7 +101,7 @@ export function FinishSummary({
   // after the phase flips). Ref-guarded so a re-render can't re-fire; no
   // state involved, so no set-state-in-effect concern.
   // The volume readout: the number alone in the well, its unit in the label (a 105 px well cannot hold "12,450 lbs" at 24 px).
-  const volume = splitUnit(summary.totalVolumeLbs > 0 ? (prUnit === 'kg' ? formatPr('volume', summary.totalVolumeLbs, 'kg') : formatVolume(summary.totalVolumeLbs)) : '—');
+  const volume = splitUnit(summary.totalVolumeLbs > 0 ? formatVolume(summary.totalVolumeLbs, prUnit) : '—');
   const celebratedRef = useRef(false);
   useEffect(() => {
     if (celebratedRef.current || !anyPR) return;
@@ -163,7 +163,7 @@ export function FinishSummary({
               {summary.perExerciseVolume!.map(v => (
                 <li key={v.clientId} className="flex items-center justify-between gap-3 text-sm">
                   <ExerciseName name={v.name} className="flex-1" />
-                  <span className="ea-mech-readout text-sm">{formatVolume(v.volumeLbs)}</span>
+                  <span className="ea-mech-readout text-sm">{formatVolume(v.volumeLbs, prUnit)}</span>
                 </li>
               ))}
             </ul>

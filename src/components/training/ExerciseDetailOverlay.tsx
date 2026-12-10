@@ -21,6 +21,8 @@ import BodyMetricTrendChart from '@/components/charts/BodyMetricTrendChart';
 import { BODY_AREAS, type BodyArea } from '@/lib/workout-config';
 import { bestSessionOf, chartKindOf, type ExerciseTimelinePoint } from '@/lib/workouts/exercise-list';
 import { formatPr, PR_KIND_RANK, PR_LABELS, type ExerciseBests, type PrKind } from '@/lib/workouts/prs';
+import { reunitText } from '@/lib/workouts/weight-unit';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 
 interface Detail {
   exercise: { ref: string; name: string; area: BodyArea; bests: ExerciseBests };
@@ -77,7 +79,12 @@ export default function ExerciseDetailOverlay({ profileId, exerciseRef, fallback
     };
   }, [profileId, exerciseRef, reload]);
 
-  const detail = state.kind === 'ready' ? state.detail : null;
+  // The reader's lifting unit (340) for every weight on the page; not chosen = the unit the server found most of
+  // this athlete's sets logged in, as before. The session lines arrive written in the unit each set was logged in
+  // and are read through the choice.
+  const { unit: chosenUnit } = useLiftUnit();
+  const detail = state.kind === 'ready' ? { ...state.detail, unit: chosenUnit ?? state.detail.unit } : null;
+  const setsLine = (sets: readonly string[]) => sets.map(line => reunitText(line, chosenUnit)).join(' · ');
   const title = detail?.exercise.name ?? fallbackName ?? 'Exercise';
   const subtitle = detail ? BODY_AREAS.find(a => a.id === detail.exercise.area)?.label : undefined;
   const kinds = detail ? PR_KIND_RANK.filter(k => (detail.exercise.bests[k] ?? null) !== null) : [];
@@ -205,7 +212,7 @@ export default function ExerciseDetailOverlay({ profileId, exerciseRef, fallback
                         <p className="min-w-0 truncate text-sm font-semibold text-primary">{p.title}</p>
                         <p className="shrink-0 text-xs text-muted">{day(p.startedAt)}</p>
                       </div>
-                      <p className="mt-1 text-sm text-secondary tabular-nums">{p.sets.join(' · ')}</p>
+                      <p className="mt-1 text-sm text-secondary tabular-nums">{setsLine(p.sets)}</p>
                       {p.records.length > 0 && (
                         <p className="mt-2 flex flex-wrap gap-1.5">
                           {p.records.map(kind => (
@@ -226,7 +233,7 @@ export default function ExerciseDetailOverlay({ profileId, exerciseRef, fallback
                           {isSelf && (
                             <button
                               type="button"
-                              onClick={() => setRemoving({ id: p.sessionId.slice(TESTED_MAX_ID_PREFIX.length), line: `${p.sets.join(' · ')} on ${day(p.startedAt)}` })}
+                              onClick={() => setRemoving({ id: p.sessionId.slice(TESTED_MAX_ID_PREFIX.length), line: `${setsLine(p.sets)} on${day(p.startedAt)}` })}
                               aria-label={`Remove the tested max of ${day(p.startedAt)}`}
                               className="ea-icon-btn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted"
                               data-tested-max-remove=""

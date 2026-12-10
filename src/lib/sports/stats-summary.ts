@@ -15,6 +15,7 @@ import { getStatSchema, isStatLineData, formatResult } from '@/lib/sports/stat-s
 import { gameTitle } from '@/lib/sport-profile/view';
 import { gameHasSides } from '@/lib/videos/game-rules';
 import { formatDuration, formatVolume } from '@/lib/workouts/summary';
+import { reunitText, type LiftUnit } from '@/lib/workouts/weight-unit';
 
 /** The subset of a golf round row the summary needs. TaggedTile's rows carry
  *  only the first four fields — the quick-stat line degrades gracefully. */
@@ -40,12 +41,14 @@ export interface StatsSummary {
 export function buildStatsSummary(input: {
   golfRound?: GolfRoundSummaryInput | null;
   statsData?: Record<string, unknown> | null;
+  /** The reader's lifting unit (340) for a workout's line and volume; absent or null = as saved, volume in pounds. */
+  liftUnit?: LiftUnit | null;
 }): StatsSummary | null {
   if (input.golfRound) {
     const golf = golfStatsSummary(input.golfRound);
     if (golf) return golf;
   }
-  return genericStatsSummary(input.statsData ?? null);
+  return genericStatsSummary(input.statsData ?? null, input.liftUnit ?? null);
 }
 
 /** Score relative to par (e.g., "+2", "-1", "E"). */
@@ -100,7 +103,7 @@ function golfStatsSummary(golfRound: GolfRoundSummaryInput): StatsSummary | null
   };
 }
 
-function genericStatsSummary(statsData: Record<string, unknown> | null): StatsSummary | null {
+function genericStatsSummary(statsData: Record<string, unknown> | null, liftUnit: LiftUnit | null = null): StatsSummary | null {
   if (!statsData || Object.keys(statsData).length === 0) {
     return null;
   }
@@ -129,7 +132,7 @@ function genericStatsSummary(statsData: Record<string, unknown> | null): StatsSu
   // first two OBJECT KEYS and rendered "Type: workout_session • Title: Workout"
   // — the payload's plumbing instead of the workout.
   if (statsData.type === 'workout_session') {
-    const topLine = typeof statsData.top_line === 'string' ? statsData.top_line.trim() : '';
+    const topLine = typeof statsData.top_line === 'string' ? reunitText(statsData.top_line.trim(), liftUnit) : '';
     const title = typeof statsData.title === 'string' ? statsData.title.trim() : '';
     const exercises = num(statsData.exercise_count);
     const sets = num(statsData.total_sets);
@@ -141,7 +144,7 @@ function genericStatsSummary(statsData: Record<string, unknown> | null): StatsSu
       exercises ? `${exercises} exercise${exercises === 1 ? '' : 's'}` : null,
       sets ? `${sets} set${sets === 1 ? '' : 's'}` : null,
       seconds ? formatDuration(seconds) : null,
-      volume ? formatVolume(volume) : null,
+      volume ? formatVolume(volume, liftUnit ?? 'lb') : null,
     ].filter(Boolean);
 
     const primaryLine = topLine || title || (detail.length ? (detail.shift() as string) : '');

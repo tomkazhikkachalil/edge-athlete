@@ -15,6 +15,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { shownVolume, unitWord } from '@/lib/workouts/weight-unit';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronDown, ChevronRight, Pencil, Play } from 'lucide-react';
 import SlideToConfirm from '@/components/mech/SlideToConfirm';
@@ -97,7 +99,9 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
   const chosen: StartWith = startWith && options.includes(startWith) ? startWith : options[0] ?? 'saved';
   const bars = useMemo(() => volumeBars(sessions), [sessions]);
   const selected = bars.find(b => b.id === selectedBar) ?? bars[bars.length - 1] ?? null;
-  const rows = useMemo(() => (routine ? previewRows(routine, sessions, chosen, weightStep) : []), [routine, sessions, chosen, weightStep]);
+  // The athlete's lifting unit (340): every weight and the volume on this screen. Null = as logged, volume in pounds.
+  const { unit: liftUnit } = useLiftUnit();
+  const rows = useMemo(() => (routine ? previewRows(routine, sessions, chosen, weightStep, liftUnit) : []), [routine, sessions, chosen, weightStep, liftUnit]);
   const diff = useMemo(() => (routine ? routineDiff(routine, sessions[0]) : null), [routine, sessions]);
 
   const writeExercises = useCallback(async (exercises: RoutineExercise[]): Promise<boolean> => {
@@ -206,11 +210,11 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
                 <div className="flex items-end justify-between gap-3">
                   <div className="min-w-0">
                     <p className="ea-mech-micro">Volume · {selected.day}</p>
-                    <p className="ea-mech-readout text-[28px] leading-9" data-routine-volume-value="">{Math.round(selected.volumeLbs).toLocaleString('en-US')}</p>
+                    <p className="ea-mech-readout text-[28px] leading-9" data-routine-volume-value="">{shownVolume(selected.volumeLbs, liftUnit ?? 'lb')}</p>
                   </div>
                   {change && (
                     <p className="ea-mech-readout shrink-0 pb-1 text-xs" style={{ color: change.kind === 'up' ? 'var(--mech-good-text)' : 'var(--mech-label)' }} data-routine-volume-change={change.kind}>
-                      {volumeChangeText(change)}
+                      {volumeChangeText(change, liftUnit ?? 'lb')}
                     </p>
                   )}
                 </div>
@@ -222,7 +226,7 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
                         key={bar.id}
                         type="button"
                         aria-pressed={on}
-                        aria-label={`${bar.day}: ${Math.round(bar.volumeLbs).toLocaleString('en-US')} lbs`}
+                        aria-label={`${bar.day}: ${shownVolume(bar.volumeLbs, liftUnit ?? 'lb')} ${unitWord(liftUnit ?? 'lb')}`}
                         onClick={() => setSelectedBar(bar.id)}
                         className="flex h-full min-w-[44px] flex-1 flex-col items-center justify-end gap-1"
                         data-routine-bar={bar.id}

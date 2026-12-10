@@ -128,7 +128,7 @@ export function exerciseTimeline(sessions: readonly ExerciseSession[], ref: stri
       if (!first && !s.tested && p !== null && beats(kind, v, p)) records.push(kind);
       running[kind] = p === null ? v : Math.max(p, v);
     }
-    out.push({ sessionId: s.id, startedAt: s.startedAt, title: s.title, bests, sets: mine.flatMap(e => e.sets.map(formatSetLine)).filter(line => line.length > 0), records, ...(s.tested ? { tested: true } : {}) });
+    out.push({ sessionId: s.id, startedAt: s.startedAt, title: s.title, bests, sets: mine.flatMap(e => e.sets.map(set => formatSetLine(set))).filter(line => line.length > 0), records, ...(s.tested ? { tested: true } : {}) });
   }
   return out.reverse();
 }

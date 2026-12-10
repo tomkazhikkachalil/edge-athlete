@@ -6,6 +6,8 @@ import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/seria
 import type { EntryExercise } from '@/lib/workouts/entries';
 import WorkoutDetailItems from './WorkoutDetailItems';
 import { muscleCountsOf } from '@/lib/workouts/muscles';
+import { reunitText } from '@/lib/workouts/weight-unit';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import MuscleMap, { MuscleList } from './ui/MuscleMap';
 
 interface WorkoutPostCardProps {
@@ -37,13 +39,17 @@ type DetailState =
 export default function WorkoutPostCard({ statsData, hasMedia = false }: WorkoutPostCardProps) {
   const [detail, setDetail] = useState<DetailState>({ status: 'collapsed' });
   const [allMuscles, setAllMuscles] = useState(false);
+  // The reader's lifting unit (340). The post saved its lines and its volume when it was shared (the lines in the
+  // unit the sets were logged in, the volume in pounds): they are read through the unit here, never rewritten.
+  // Not chosen: the lines as saved and the volume in pounds, as before.
+  const { unit: liftUnit } = useLiftUnit();
 
   const title = (statsData.title as string) || 'Workout';
   // 260: an untimed workout's post carries no duration key — no readout for it (Oct 21 2026), never "1 min".
   const durationSeconds = typeof statsData.duration_seconds === 'number' && statsData.duration_seconds > 0 ? statsData.duration_seconds : null;
   const totalSets = (statsData.total_sets as number) || 0;
   const totalVolumeLbs = (statsData.total_volume_lbs as number) || 0;
-  const topLine = (statsData.top_line as string) || null;
+  const topLine = reunitText((statsData.top_line as string) || '', liftUnit) || null;
   const sessionId = statsData.workout_session_id as string | undefined;
   // PR 5 — present only on posts shared since: the groups. The rests and the
   // active time are in the stats too but are PERSONAL (Tom, Oct 22 2026): the
@@ -81,12 +87,12 @@ export default function WorkoutPostCard({ statsData, hasMedia = false }: Workout
   // Task C3 (Dec 9 2026): sets that were personal bests when ticked — present only on posts that have one.
   const pbCount = typeof statsData.pb_count === 'number' && statsData.pb_count > 0 ? Math.floor(statsData.pb_count) : 0;
   // The label's words. A post made before `pb_line` names the exercise it has; with nothing to name it falls back to the top set.
-  const pbLine = pbCount > 0
+  const pbLine = reunitText(pbCount > 0
     ? (typeof statsData.pb_line === 'string' && statsData.pb_line.trim()) || (Array.isArray(statsData.pb_exercises) && typeof statsData.pb_exercises[0] === 'string' ? statsData.pb_exercises[0] : '')
-    : '';
+    : '', liftUnit);
   const progress = routineProgressOf(statsData.routine_progress);
   const muscles = muscleCountsOf(statsData.muscles);
-  const volume = splitUnit(totalVolumeLbs > 0 ? formatVolume(totalVolumeLbs) : '—');
+  const volume = splitUnit(totalVolumeLbs > 0 ? formatVolume(totalVolumeLbs, liftUnit ?? 'lb') : '—');
   const time = durationSeconds === null ? null : splitUnit(formatDuration(durationSeconds));
   // One readout of the strip: the number in mono, its unit small and muted beside it. No label above or below — nothing wraps at phone width.
   const readout = (key: string, value: string | number, unit: string | null) => (
@@ -111,7 +117,7 @@ export default function WorkoutPostCard({ statsData, hasMedia = false }: Workout
         <p className="mt-1 break-words text-2xl font-bold leading-8" data-post-workout-title="">{title}</p>
         {progress && (
           <p className="ea-mech-readout mt-1 text-xs font-medium" style={{ color: progress.diffLbs > 0 ? 'var(--mech-good-text)' : 'var(--mech-label)' }} data-post-workout-progress={progress.diffLbs > 0 ? 'up' : 'down'}>
-            {routineProgressText(progress)}
+            {routineProgressText(progress, liftUnit ?? 'lb')}
           </p>
         )}
       </div>

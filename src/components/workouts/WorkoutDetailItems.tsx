@@ -13,6 +13,7 @@ import { SET_TYPE_NAME, setSlots } from '@/lib/workouts/set-types';
 import { renderItems } from '@/lib/workouts/groups';
 import { exerciseMedia, exerciseMediaIdAt, workoutCollageItems } from '@/lib/workouts/collage';
 import type { EntryExercise } from '@/lib/workouts/entries';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 
 // ── A finished workout's exercises, one renderer (Oct 17 2026) ──────────────
 // The feed post (WorkoutPostCard) and the Training history card (WorkoutCard)
@@ -45,6 +46,8 @@ interface Props {
 
 export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, lines = false }: Props) {
   const items = useMemo(() => workoutCollageItems(exercises), [exercises]);
+  // The reader's lifting unit (340); null = each set as it was logged.
+  const { unit: liftUnit } = useLiftUnit();
   const [viewing, setViewing] = useState<number | null>(null);
   const open = (id: string | null) => {
     if (!id) return;
@@ -95,7 +98,7 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
         `${item.group.rounds} ${item.group.rounds === 1 ? 'round' : 'rounds'}`,
         <GroupDetailCard key={item.group.groupId} kind={item.group.kind} rounds={item.group.rounds} members={item.group.members} tone={tone} onOpenMedia={open} />,
         hasPb(item.group.members)
-      ) : line(`e:${item.index}`, item.exercise.name, exerciseSummaryLine(item.exercise.sets),
+      ) : line(`e:${item.index}`, item.exercise.name, exerciseSummaryLine(item.exercise.sets, liftUnit),
         <div key={item.index} className={`rounded-lg border ${cardClass} p-2`} data-post-exercise-card="">
           {onOpenExercise ? (
             <div className="flex items-center justify-between gap-2">
@@ -127,7 +130,7 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
                     const working = setSlots(item.exercise.sets)[i];
                     return (
                       <p key={set.setNumber} className="truncate text-xs leading-5 text-tertiary" data-post-set-row={set.setNumber} data-post-set-type={set.setType ?? undefined}>
-                        <span className="text-faint">{set.setType === 'warmup' ? 'Warm up' : `Set ${working}`}</span> · {formatSetLine(set)}
+                        <span className="text-faint">{set.setType === 'warmup' ? 'Warm up' : `Set ${working}`}</span> · {formatSetLine(set, liftUnit)}
                         {set.setType && set.setType !== 'warmup' && <span className="text-faint"> · {SET_TYPE_NAME[set.setType]}</span>}
                         {set.isPb && <span className="font-bold" style={{ color: 'var(--mech-gold-text)' }} data-post-set-pb=""> · PB</span>}
                       </p>

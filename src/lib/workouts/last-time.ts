@@ -11,6 +11,7 @@ import { exerciseIdOf } from './prs';
 import { formatElapsed, setHasData } from './summary';
 import { setSlots } from './set-types';
 import type { EntryExercise, EntrySet } from './entries';
+import { shownUnit, shownWeight, type LiftUnit } from './weight-unit';
 
 export interface LastSet {
   slot: string;
@@ -67,10 +68,11 @@ export function lastForSets(last: LastTime | undefined, sets: ReadonlyArray<Pick
 }
 
 /** "Last 5 × 100", "Last 5 × 60 kg", "Last 12" (no weight), "Last 0:45" (a hold). Null when there is nothing to say. */
-export function lastLabel(last: LastSet | null | undefined): string | null {
+export function lastLabel(last: LastSet | null | undefined, unit?: LiftUnit | null): string | null {
   if (!last) return null;
   if (last.reps !== null && last.reps > 0) {
-    if (last.weight !== null && last.weight > 0) return `Last ${last.reps} × ${last.weight}${last.weightUnit === 'kg' ? ' kg' : ''}`;
+    // In the unit the well beside it is in when one is given, else as it was logged.
+    if (last.weight !== null && last.weight > 0) return `Last ${last.reps} × ${shownWeight(last.weight, last.weightUnit, unit)}${shownUnit(last.weightUnit, unit) === 'kg' ? ' kg' : ''}`;
     return `Last ${last.reps}`;
   }
   if (last.durationSeconds !== null && last.durationSeconds > 0) return `Last ${formatElapsed(last.durationSeconds)}`;

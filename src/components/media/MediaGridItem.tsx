@@ -20,6 +20,7 @@ import RoundTrace from '@/components/golf/RoundTrace';
 import { formatCardDate } from '@/components/StatHighlightCard';
 import { getInitials } from '@/lib/formatters';
 import { buildStatsSummary } from '@/lib/sports/stats-summary';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import RouteThumb from '@/components/activities/RouteThumb';
 import { isActivityPostStats } from '@/lib/activities/post-card';
 import { ACTIVITY_TYPE_DEFS } from '@/lib/activities/catalog';
@@ -125,6 +126,7 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
   const firstMedia = hasMedia ? item.media![0] : null;
   const isVideo = firstMedia?.media_type === 'video';
   const mediaCount = item.media_count;
+  const { unit: liftUnit } = useLiftUnit();
 
   // The SAME selector the expanded post card uses, so a tile and the card it
   // opens can never disagree about a round. Returns null when there is nothing
@@ -306,7 +308,7 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
 
     // Non-golf stat lines keep the schema-driven summary.
     if (hasStats && item.stats_data) {
-      const summary = buildStatsSummary({ statsData: item.stats_data });
+      const summary = buildStatsSummary({ statsData: item.stats_data, liftUnit });
       if (summary) {
         return (
           <div className="flex h-full flex-col items-center justify-center gap-1.5 p-3">

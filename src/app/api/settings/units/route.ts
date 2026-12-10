@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getSupabaseAdmin, requireAuth } from '@/lib/auth-server';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { parseBody } from '@/lib/validation';
-import { writeUnitSystem } from '@/lib/activities/unit-prefs-server';
+import { writeLiftUnit, writeUnitSystem } from '@/lib/activities/unit-prefs-server';
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
@@ -18,7 +18,13 @@ import { reportRouteError } from '@/lib/observability/report';
  * cache (useUnitSystem); no GET here.
  */
 const NO_STORE = { 'Cache-Control': 'private, no-store' } as const;
-const Body = z.object({ system: z.enum(['metric', 'imperial']) });
+// One of the two per call: the unit system, or (340) the lifting unit — lb or kg for every lifted weight shown in
+// Training, its own choice because many athletes run in km and lift in lb.
+//   { liftUnit: 'lb' | 'kg' } → { liftUnit }
+const Body = z.union([
+  z.object({ system: z.enum(['metric', 'imperial']) }).strict(),
+  z.object({ liftUnit: z.enum(['lb', 'kg']) }).strict(),
+]);
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -27,6 +33,11 @@ export async function PATCH(request: NextRequest) {
     if (limited) return limited;
     const parsed = await parseBody(request, Body);
     if (!parsed.success) return parsed.response;
+    if ('liftUnit' in parsed.data) {
+      const saved = await writeLiftUnit(getSupabaseAdmin(), user.id, parsed.data.liftUnit);
+      if (!saved.ok) return NextResponse.json({ error: 'Could not save your units' }, { status: 500, headers: NO_STORE });
+      return NextResponse.json({ liftUnit: parsed.data.liftUnit }, { headers: NO_STORE });
+    }
     const out = await writeUnitSystem(getSupabaseAdmin(), user.id, parsed.data.system);
     if (!out.ok) return NextResponse.json({ error: 'Could not save your units' }, { status: 500, headers: NO_STORE });
     return NextResponse.json({ system: parsed.data.system }, { headers: NO_STORE });

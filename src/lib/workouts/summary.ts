@@ -7,8 +7,9 @@ import type { EntryExercise, EntrySet, SetMedia } from './entries';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { workSets } from './set-fields';
 import { muscleSets, type MuscleCount } from './muscles';
+import { LBS_PER_KG, shownUnit, shownVolume, shownWeight, unitWord, type LiftUnit } from './weight-unit';
 
-const KG_TO_LBS = 2.20462;
+const KG_TO_LBS = LBS_PER_KG;
 
 /** Max media items attachable to a shared workout post. */
 export const MAX_POST_MEDIA = 10;
@@ -110,8 +111,8 @@ export function previousSessionVolume(
 }
 
 /** "▲ 495 lbs vs last Push day" / "▼ 120 lbs vs last Push day". The arrow says the direction, not the colour alone. */
-export function routineProgressText(p: RoutineProgress): string {
-  return `${p.diffLbs > 0 ? '▲' : '▼'} ${formatVolume(Math.abs(p.diffLbs))} vs last ${p.routine}`;
+export function routineProgressText(p: RoutineProgress, unit: LiftUnit = 'lb'): string {
+  return `${p.diffLbs > 0 ? '▲' : '▼'} ${formatVolume(Math.abs(p.diffLbs), unit)} vs last ${p.routine}`;
 }
 
 /** What a post stored (`stats_data.routine_progress`) back as the rule's shape; anything else is null. */
@@ -260,9 +261,9 @@ export function formatDuration(totalSeconds: number): string {
   return `${hours} h ${minutes} min`;
 }
 
-/** "12,450 lbs" */
-export function formatVolume(lbs: number): string {
-  return `${Math.round(lbs).toLocaleString('en-US')} lbs`;
+/** "12,450 lbs"; in the reader's lifting unit when one is given ("5,647 kg"). The total itself is always pounds. */
+export function formatVolume(lbs: number, unit: LiftUnit = 'lb'): string {
+  return `${shownVolume(lbs, unit)} ${unitWord(unit)}`;
 }
 
 /** "12,450 lbs" → the number and its unit apart, for a narrow readout whose label carries the unit; anything else is returned whole. */
@@ -271,11 +272,11 @@ export function splitUnit(text: string): { value: string; unit: string | null } 
   return m ? { value: m[1], unit: m[2] } : { value: text, unit: null };
 }
 
-/** "5 reps × 185 lbs", "3:00", "3 mi × 24:00" — one set's data as a line. */
-export function formatSetLine(set: EntrySet): string {
+/** "5 reps × 185 lbs", "3:00", "3 mi × 24:00" — one set's data as a line. The weight is in the reader's lifting unit when one is given, else as it was logged. */
+export function formatSetLine(set: EntrySet, unit?: LiftUnit | null): string {
   const parts: string[] = [];
   if (set.reps !== null && set.reps > 0) parts.push(`${set.reps} reps`);
-  if (set.weight !== null && set.weight > 0) parts.push(`${set.weight} ${set.weightUnit ?? 'lbs'}`);
+  if (set.weight !== null && set.weight > 0) parts.push(`${shownWeight(set.weight, set.weightUnit, unit)} ${unitWord(shownUnit(set.weightUnit, unit))}`);
   if (set.durationSeconds !== null && set.durationSeconds > 0) parts.push(formatElapsed(set.durationSeconds));
   if (set.distance !== null && set.distance > 0) parts.push(`${set.distance} ${set.distanceUnit ?? 'mi'}`);
   return parts.join(' × ') || '—';
@@ -287,11 +288,12 @@ export function formatSetLine(set: EntrySet): string {
  * and the heaviest (or longest) set. Only sets that carry data count. The
  * weight's unit is written only for kg (lbs is the unmarked default).
  */
-export function exerciseSummaryLine(sets: EntrySet[]): string {
+export function exerciseSummaryLine(sets: EntrySet[], unit?: LiftUnit | null): string {
   const done = workSets(sets).filter(setHasData); // 336: warm ups are not in the line
   if (done.length === 0) return '—';
   const n = done.length;
-  const weightOf = (s: EntrySet) => `${s.weight}${s.weightUnit === 'kg' ? ' kg' : ''}`;
+  // In the reader's lifting unit when one is given, else as logged. "Heaviest" is compared in pounds.
+  const weightOf = (s: EntrySet) => `${shownWeight(s.weight ?? 0, s.weightUnit, unit)}${shownUnit(s.weightUnit, unit) === 'kg' ? ' kg' : ''}`;
   const lifted = done.filter(s => (s.reps ?? 0) > 0);
   if (lifted.length === n) {
     const first = done[0];
@@ -299,7 +301,7 @@ export function exerciseSummaryLine(sets: EntrySet[]): string {
     if (same) return (first.weight ?? 0) > 0 ? `${n} × ${first.reps} · ${weightOf(first)}` : `${n} × ${first.reps}`;
     const weighted = done.filter(s => (s.weight ?? 0) > 0);
     if (weighted.length > 0) {
-      const top = weighted.reduce((a, b) => ((b.weight ?? 0) > (a.weight ?? 0) ? b : a));
+      const top = weighted.reduce((a, b) => (toLbs(b.weight ?? 0, b.weightUnit) > toLbs(a.weight ?? 0, a.weightUnit) ? b : a));
       return `${n} sets · top ${top.reps} × ${weightOf(top)}`;
     }
     return `${n} sets`;

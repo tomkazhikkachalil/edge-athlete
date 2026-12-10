@@ -18,6 +18,8 @@ import { copyOfSet } from '@/lib/workouts/set-fields';
 import { cycleSetType, SET_TYPE_NAME, setKeyLabels } from '@/lib/workouts/set-types';
 import { lastForSets, lastLabel, type LastSet } from '@/lib/workouts/last-time';
 import { exerciseIdOf } from '@/lib/workouts/prs';
+import { liftUnitOfStored, storedUnitOf } from '@/lib/workouts/weight-unit';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { isLiftExercise, rangeOfExercise } from '@/lib/workouts/live-rules';
 import { MAX_SUGGESTION_REPS, missedNote, OVER_12_NOTE, ratedNote, RIR_KEYS, rirLabel, targetLine } from '@/lib/workouts/rir';
 import { useWorkoutLive } from './WorkoutLiveContext';
@@ -92,6 +94,10 @@ interface SetRowProps {
 
 function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exerciseClientId, label, last, rated, stripOpen, onStrip, calibrationSet, suggesting }: SetRowProps) {
   const { showError } = useToast();
+  // The well's unit: the set's own once it has one; a new set starts in the athlete's lifting unit (340), lbs when
+  // they have not chosen. The corner key still switches one set (a gym with the other plates).
+  const { unit: chosenUnit } = useLiftUnit();
+  const wellUnit: 'lbs' | 'kg' = set.weightUnit ?? storedUnitOf(chosenUnit ?? 'lb');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Capture popover (Take photo / Record video / Library) off the camera
@@ -116,7 +122,8 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
   const suggested = !done && typeof set.suggestedWeight === 'number' && set.weight === set.suggestedWeight;
   const missed = set.missedReps ?? 0;
   const canRate = rated && done && set.setType !== 'warmup' && missed === 0 && (set.weight ?? 0) > 0;
-  const lastText = done ? null : lastLabel(last);
+  // Last time, said in the unit of the well beside it.
+  const lastText = done ? null : lastLabel(last, liftUnitOfStored(wellUnit));
   // The left notes: before the tick, last time and the suggestion; after it, the personal best.
   const leftNotes: Array<{ key: string; text: string; tone?: 'gold' }> = [];
   if (done && set.isPb) leftNotes.push({ key: 'pb', text: 'PB', tone: 'gold' });
@@ -335,14 +342,14 @@ function SetRow({ set, inputMode, onChange, onDelete, uploads, exerciseName, exe
             data-set-suggested={suggested ? set.suggestedWeight : undefined}
             data-set-weight-locked={calibrationSet === 2 ? '' : undefined}
           >
-            {numberInput(set.weight, v => { if (calibrationSet !== 2) patch({ weight: v, weightUnit: set.weightUnit ?? 'lbs' }); }, 'wt', 5000, '', null)}
+            {numberInput(set.weight, v => { if (calibrationSet !== 2) patch({ weight: v, weightUnit: wellUnit }); }, 'wt', 5000, '', null)}
             <button
               type="button"
-              onClick={() => patch({ weightUnit: set.weightUnit === 'kg' ? 'lbs' : 'kg' })}
+              onClick={() => patch({ weightUnit: wellUnit === 'kg' ? 'lbs' : 'kg' })}
               className="ea-mech-micro ea-gym-corner flex min-w-[30px] shrink-0 items-end justify-end rounded-r-[10px] pr-1.5"
               aria-label="Toggle weight unit"
             >
-              {set.weightUnit ?? 'lbs'}
+              {wellUnit}
             </button>
           </span>
         )}

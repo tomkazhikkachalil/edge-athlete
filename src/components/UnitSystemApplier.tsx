@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth';
 import { adoptAccountUnitSystem } from '@/hooks/useUnitSystem';
+import { adoptAccountLiftUnit } from '@/hooks/useLiftUnit';
 
 /**
  * Bridges the account's stored unit system (profiles.unit_system, 293) into
@@ -19,7 +20,10 @@ export default function UnitSystemApplier() {
   const { profile } = useAuth();
 
   useEffect(() => {
-    if (profile) adoptAccountUnitSystem(profile.unit_system);
+    if (!profile) return;
+    adoptAccountUnitSystem(profile.unit_system);
+    // The lifting unit (340) follows the person the same way.
+    adoptAccountLiftUnit(profile.lift_unit);
   }, [profile]);
 
   return null;

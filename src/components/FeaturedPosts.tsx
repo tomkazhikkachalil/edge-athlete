@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import OptimizedImage from './OptimizedImage';
 import PostDetailModal from './PostDetailModal';
 import { buildStatsSummary } from '@/lib/sports/stats-summary';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import type { GolfRound } from '@/types/golf';
 import FaIcon from '@/components/FaIcon';
 import { faThumbtack } from '@/lib/icons/fa/thumbtack';
@@ -139,13 +140,14 @@ function FeaturedTile({
 }) {
   const firstMedia = post.media && post.media.length > 0 ? post.media[0] : null;
   const isVideo = firstMedia?.media_type === 'video';
+  const { unit: liftUnit } = useLiftUnit();
 
   // Text fallback for media-less posts: the STATS one-liner first, caption
   // only when there are none. Caption-first meant a captioned stat post
   // showed prose where its number should be — and a featured tile exists to
   // make someone click. Same summary helpers the media grid uses.
   let textContent: string | null =
-    buildStatsSummary({ golfRound: post.golf_round, statsData: post.stats_data })
+    buildStatsSummary({ golfRound: post.golf_round, statsData: post.stats_data, liftUnit })
       ?.primaryLine ?? null;
   if (!textContent) textContent = post.caption;
 

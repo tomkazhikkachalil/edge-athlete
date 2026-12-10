@@ -59,6 +59,7 @@ import {
 } from '@/lib/workouts/draft';
 import { buildWorkoutStatsData, collectWorkoutMedia, computeSummary, formatElapsed, MAX_POST_MEDIA, previousSessionVolume, routineProgress, type CollectedMedia } from '@/lib/workouts/summary';
 import { bestsOf, newPRs, prLines, workoutUnit, type ExerciseBests, type PrHit } from '@/lib/workouts/prs';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { localDayKey } from '@/lib/calendar/grid';
 import { refreshDrafts } from '@/hooks/useDrafts';
@@ -95,6 +96,8 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const router = useRouter();
   const { showError, showNotice } = useToast();
   const { profile: ownProfile } = useAuth();
+  // The athlete's lifting unit (340) for the finish screen's totals and records; null = the unit this workout was logged in.
+  const { unit: chosenLiftUnit } = useLiftUnit();
 
   // live + review both edit a persisted server session (draft keyed by id,
   // debounced entries PUT); manual is client-local until its one atomic POST.
@@ -1080,7 +1083,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         durationSeconds={finishedDuration}
         summary={summary}
         exercisePRs={exercisePRs}
-        prUnit={workoutUnit(exercises)}
+        prUnit={chosenLiftUnit ?? workoutUnit(exercises)}
         effort={effort}
         onEffort={saveEffort}
         onContinue={() => goStep('preview')}

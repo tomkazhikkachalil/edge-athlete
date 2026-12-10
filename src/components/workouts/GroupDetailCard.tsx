@@ -8,6 +8,8 @@ import { formatSetLine, formatVolume } from '@/lib/workouts/summary';
 import { GROUP_LABEL, groupLine, groupVolumeLbs } from '@/lib/workouts/groups';
 import { roundMedia, roundMediaIdAt } from '@/lib/workouts/collage';
 import type { EntryExercise, ExerciseGroupKind } from '@/lib/workouts/entries';
+import { workoutUnit } from '@/lib/workouts/prs';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 
 // ── A finished workout's superset / circuit — compact, swipeable (Oct 13 2026)
 // Tom: "the finished post shows groups as a compact swipeable card with the
@@ -38,6 +40,9 @@ export default function GroupDetailCard({ kind, rounds, members, tone = 'post', 
   const [expanded, setExpanded] = useState(false);
   const [slide, setSlide] = useState(0);
   const volume = groupVolumeLbs(members);
+  // The reader's lifting unit (340); not chosen = the unit most of the group was logged in.
+  const chosenUnit = useLiftUnit().unit;
+  const liftUnit = chosenUnit ?? workoutUnit(members);
   const count = Math.max(1, rounds);
   const nameClass = tone === 'post' ? 'text-primary' : 'text-secondary';
   const cardClass = tone === 'post'
@@ -58,7 +63,7 @@ export default function GroupDetailCard({ kind, rounds, members, tone = 'post', 
               <p key={m.clientId} className="truncate text-xs leading-5 text-tertiary" data-post-round-member={m.clientId}>
                 <span className={`font-bold ${nameClass}`}>{m.name}</span>
                 {' · '}
-                {set ? formatSetLine(set) : '—'}
+                {set ? formatSetLine(set, chosenUnit) : '—'}
               </p>
             );
           })}
@@ -80,7 +85,7 @@ export default function GroupDetailCard({ kind, rounds, members, tone = 'post', 
       >
         <p className="flex-1 min-w-0 text-[11px] font-semibold uppercase tracking-wide text-brand-fg-strong truncate" data-detail-group={kind}>
           {groupLine(kind, rounds)}
-          {volume > 0 ? <span className="normal-case tracking-normal font-medium text-secondary"> · {formatVolume(volume)}</span> : null}
+          {volume > 0 ? <span className="normal-case tracking-normal font-medium text-secondary"> · {formatVolume(volume, liftUnit)}</span> : null}
         </p>
         {expanded ? <ChevronUp className="w-3.5 h-3.5 text-tertiary shrink-0" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5 text-tertiary shrink-0" aria-hidden="true" />}
       </button>

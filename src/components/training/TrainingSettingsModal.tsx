@@ -5,6 +5,7 @@ import SectionInfo from '@/components/SectionInfo';
 import { X } from 'lucide-react';
 import ConfirmModal from '../ConfirmModal';
 import WeightSuggestionsSetting from './WeightSuggestionsSetting';
+import LiftUnitSetting from './LiftUnitSetting';
 import { useDirtyClose } from '@/hooks/useDirtyClose';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { COPY } from '@/lib/copy';
@@ -331,6 +332,9 @@ export default function TrainingSettingsModal({
           )}
 
           {/* Task D (Dec 9 2026): reps-left suggestions — saved as changed, not by this modal's Save. */}
+          {/* 340 (Dec 10 2026): lb or kg for every lifted weight — saved as chosen. */}
+          <LiftUnitSetting />
+
           <WeightSuggestionsSetting />
 
           {onManageRoutines && (

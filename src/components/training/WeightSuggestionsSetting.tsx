@@ -11,12 +11,15 @@
 
 import { useEffect, useState } from 'react';
 import SectionInfo from '@/components/SectionInfo';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { CANNOT_ENABLE_TEXT, cannotEnable, WEIGHT_STEPS, type TrainingSettings } from '@/lib/workouts/training-settings';
 
 export default function WeightSuggestionsSetting() {
   const [settings, setSettings] = useState<TrainingSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  // The step is a number of the athlete's lifting unit (340); not chosen = of the unit each set is in.
+  const { unit: liftUnit } = useLiftUnit();
 
   useEffect(() => {
     let cancelled = false;
@@ -90,9 +93,9 @@ export default function WeightSuggestionsSetting() {
             className="px-3 py-2.5 border border-border-strong rounded-lg text-base bg-surface"
             data-weight-step=""
           >
-            <option value="">Default (5 lb / 2.5 kg)</option>
+            <option value="">{liftUnit === 'kg' ? 'Default (2.5 kg)' : liftUnit === 'lb' ? 'Default (5 lb)' : 'Default (5 lb / 2.5 kg)'}</option>
             {WEIGHT_STEPS.map(step => (
-              <option key={step} value={step}>{step}</option>
+              <option key={step} value={step}>{liftUnit ? `${step} ${liftUnit}` : step}</option>
             ))}
           </select>
         </div>
