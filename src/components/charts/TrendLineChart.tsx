@@ -255,7 +255,7 @@ export default function TrendLineChart({
             )}
           </span>
         )}
-        <span data-chart-first-label="" className="absolute top-full mt-1.5 left-0text-[10px] leading-none text-faint pointer-events-none">
+        <span data-chart-first-label="" className="absolute top-full mt-1.5 left-0 text-[10px] leading-none text-faint pointer-events-none">
           {points[0].label}
         </span>
         <span className="absolute top-full mt-1.5 right-0 text-[10px] leading-none text-faint pointer-events-none">

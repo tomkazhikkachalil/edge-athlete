@@ -6,7 +6,11 @@
 
 **Proof.** `npm run verify` exit 0 (7,648 tests). `skill-cards-mobile.spec.ts` now measures the gap between the lowest number and the first date on Golf Trends; it passes at phone width with `stats-hub-mobile`, and `training-tab-numbers` passes on a large screen. The temporary capture script `e2e/_capture-golf-screens.spec.ts` is deleted (Tom's word).
 
-**Not proven.** The new check was not run against the old code, and the fixed chart was not photographed.
+**A mistake of mine, caught by the photograph.** The first push of this fix dropped a space in the first date label's classes, so that label was set larger than the last one. Fixed before any merge; the check now also compares the label's height with a scale number's. Against the old layout the check fails (the number overlapped the date by 9 px); on the fix it passes in `mobile` and `webkit-mobile`, and the chart was read at 1280 px.
+
+**Owed for #1742, now done.** The ten changed phone tests (`golf-profile`, `skill-cards-mobile`, `stats-hub-mobile`, `profile-sports`, `profile-spacing`, `live-stage`, `round-detail-yardage`) pass in `webkit-mobile`, `android`, `brave-android` and `firefox-mobile` on staging. The profile's sport plates were read with two pinned sports, four, and three plus one unpinned, on `/athlete` and `/u/`, at phone width and 1280 px: nothing overlaps or is cut. One thing to judge: at 1280 px an unpinned sport's row is full width with its keys on a second line, taller than a pinned plate beside it.
+
+**Not proven.** A real phone. The Training body-metric chart, which uses the same component, was not photographed (its test passes).
 
 ## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 

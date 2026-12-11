@@ -93,7 +93,9 @@ test('@mobile own /athlete strip row opens golf\'s sport profile, whose trends l
   const gap = await chart.evaluate(el => {
     const first = el.querySelector('[data-chart-first-label]')!.getBoundingClientRect();
     const ticks = Array.from(el.querySelectorAll('[data-chart-tick]')).map(t => t.getBoundingClientRect().bottom);
-    return first.top - Math.max(...ticks);
+    return { gap: first.top - Math.max(...ticks), firstHeight: first.height, tickHeight: el.querySelector('[data-chart-tick]')!.getBoundingClientRect().height };
   });
-  expect(gap, 'lowest scale number → first date label').toBeGreaterThanOrEqual(2);
+  expect(gap.gap, 'lowest scale number → first date label').toBeGreaterThanOrEqual(2);
+  // The date label is set in the scale's own small type.
+  expect(gap.firstHeight, 'first date label height').toBe(gap.tickHeight);
 });
