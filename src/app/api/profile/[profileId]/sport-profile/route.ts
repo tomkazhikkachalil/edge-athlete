@@ -51,7 +51,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (courseKey) {
         const course = await readGolfCourse(admin, profileId, courseKey, seesHidden);
         if (!course) return NextResponse.json({ error: 'Could not load the rounds' }, { status: 500, headers: PRIVATE });
-        return NextResponse.json({ supported: true, kind: 'golf-course', course: courseKey, history: course.history, holes: course.holes }, { headers: PRIVATE });
+        return NextResponse.json({ supported: true, kind: 'golf-course', course: courseKey, history: course.history, holes: course.holes, official: course.official }, { headers: PRIVATE });
       }
       // `&media=all`: every photo and clip of the listed rounds — golf's Clips tab.
       if (request.nextUrl.searchParams.get('media') === 'all') {

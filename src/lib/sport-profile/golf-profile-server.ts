@@ -123,17 +123,19 @@ export async function readGolfProfile(admin: SupabaseClient, profileId: string, 
  * It does not ask which rounds are official: that rule reads one result at a
  * time and is asked a season at a time, and a course can be a whole career.
  */
-export async function readGolfCourse(admin: SupabaseClient, profileId: string, key: string, seesHidden: boolean): Promise<{ history: GolfCourseHistory | null; holes: Record<string, GolfHoleRow[]> } | null> {
+export async function readGolfCourse(admin: SupabaseClient, profileId: string, key: string, seesHidden: boolean): Promise<{ history: GolfCourseHistory | null; holes: Record<string, GolfHoleRow[]>; official: string[] } | null> {
   const rows = await readRounds(admin, profileId, null);
   if (!rows) return null;
   const at = rows.filter(r => courseKeyOf(r.course_id, r.course) === key);
-  if (at.length === 0) return { history: null, holes: {} };
+  if (at.length === 0) return { history: null, holes: {}, official: [] };
   const listed = at.filter(r => seesHidden || r.profile_hidden_at === null);
-  const holes = await readHoles(admin, at.map(r => r.id));
+  // Which of the listed rounds are official (Tom, Dec 10 2026): one course's rounds, as a season's are asked.
+  const [holes, official] = await Promise.all([readHoles(admin, at.map(r => r.id)), officialRounds(admin, listed)]);
   if (!holes) return null;
   return {
     history: golfCourseHistory(key, at.map(r => toRound(r, holes)), seesHidden),
     holes: Object.fromEntries(listed.map(r => [r.id, holes.get(r.id) ?? []])),
+    official,
   };
 }
 

@@ -104,7 +104,10 @@ describe('golf profile rules', () => {
     expect(reader).toContain("resolveResultOrigin(admin, { kind: 'golf_round', id: r.id })");
     expect(reader).toContain("origins[i]?.official === true && origins[i]?.unknown === false && origins[i]?.eventId");
     // Never for the whole career's list.
-    const whole = reader.slice(reader.indexOf('export async function readGolfProfile'), reader.indexOf('export const GOLF_MEDIA_MAX'));
+    const start = reader.indexOf('export async function readGolfProfile');
+    const whole = reader.slice(start, reader.indexOf('export async function readGolfCourse'));
+    expect(start).toBeGreaterThan(-1);
+    expect(whole.length).toBeGreaterThan(0);
     expect(whole).not.toContain('officialRounds');
   });
 

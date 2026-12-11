@@ -1,6 +1,35 @@
 # Development Log
 
-## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport (branch `feat/after-round-parts`, not merged)
+## December 10, 2026 (20:16) — Golf, after the round: Tom's eight decisions; three become changes: live on production (`aad49c73`, #1748)
+
+**What.** Tom went through the eight places where the build differed from his spec. Five stay as built: round tiles square (not 150 px), a visitor's key "History at this course", the handicap number on the feed's side card, the club info card inside the closed Course section, the two handicap labels ("Handicap est." and "HCP EST"). Three change:
+1. **The filter bar's status strip shows only while a filter is on, on every tab** (it was the Sports tab only). `FilterBar` loses `hideIdleStatus`.
+2. **A course's history page marks official rounds**, as the season list does. `readGolfCourse` asks the one rule for the rounds the viewer may list; the route sends `official`.
+3. **A hand-typed course name is read loosely** (`typedCourseName`): capitals, extra spaces and punctuation no longer make a second course; different words still do. The address cleaner in `view.ts` is the same rule. No stored data changes: the key is worked out on read.
+
+**Tests.** `golf-course-rules.test.ts` (the loose reading, key = address, the official read and its mark), `golf-profile-rules.test.ts` (the "never for the whole career" pin now ends at the course reader), `profile-spacing.spec.ts` (no idle strip on any tab).
+
+**Proof.** `npm run verify` exit 0 (7,649 tests). Staging, port 3200: `profile-spacing` and `golf-profile` in `mobile`; `profile-spacing`, `achievements` (it filters, then clears) and `golf-profile-api` in `desktop`.
+
+**Not proven.** The Official mark on a course page with a real event round in a browser, and two spellings of one typed course on screen: both rest on unit tests.
+
+**Production.** Merged as #1748 after a merge of `main` (the devlog line of #1747 conflicted; no code in it). `/api/health` shows `aad49c73`; `profile-spacing` and `golf-profile` pass in `mobile` on production.
+
+## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label: live on production (`bacd5a9b`, #1746)
+
+**What.** Seen on Golf Trends at 1280 px after #1742: in the small "Score to par" chart the lowest scale number sat on the first date. `TrendLineChart` placed its scale numbers as a percent of a box that also held the 16 px strip for the dates, so the shorter the chart, the lower the number fell. The overlays now sit in a box that is exactly the plot; the dates hang below it. Every user of the chart (golf and sport trends, body metrics, activity streams, the admin series) gets numbers a few pixels higher, on their own gridline.
+
+**Proof.** `npm run verify` exit 0 (7,648 tests). `skill-cards-mobile.spec.ts` now measures the gap between the lowest number and the first date on Golf Trends; it passes at phone width with `stats-hub-mobile`, and `training-tab-numbers` passes on a large screen. The temporary capture script `e2e/_capture-golf-screens.spec.ts` is deleted (Tom's word).
+
+**A mistake of mine, caught by the photograph.** The first push of this fix dropped a space in the first date label's classes, so that label was set larger than the last one. Fixed before any merge; the check now also compares the label's height with a scale number's. Against the old layout the check fails (the number overlapped the date by 9 px); on the fix it passes in `mobile` and `webkit-mobile`, and the chart was read at 1280 px.
+
+**Owed for #1742, now done.** The ten changed phone tests (`golf-profile`, `skill-cards-mobile`, `stats-hub-mobile`, `profile-sports`, `profile-spacing`, `live-stage`, `round-detail-yardage`) pass in `webkit-mobile`, `android`, `brave-android` and `firefox-mobile` on staging. The profile's sport plates were read with two pinned sports, four, and three plus one unpinned, on `/athlete` and `/u/`, at phone width and 1280 px: nothing overlaps or is cut. One thing to judge: at 1280 px an unpinned sport's row is full width with its keys on a second line, taller than a pinned plate beside it.
+
+**Not proven.** A real phone. The Training body-metric chart, which uses the same component, was not photographed (its test passes).
+
+**Production.** Merged as #1746; `/api/health` shows `bacd5a9b`. `skill-cards-mobile` in `mobile`: the Golf Trends test with the chart check passes; the signed-out `/u/` test fails by design (the launch gate's "coming soon" page).
+
+## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 
 **What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.
 
@@ -16,7 +45,9 @@
 
 **Proof.** `npm run verify` exit 0 (7,636 tests). Staging, production build on port 3200, phone width: `golf-profile`, `round-detail-yardage`, `skill-cards-mobile`, `stats-hub-mobile`, `results-hide`, `sport-profile`, `profile-sports`, `live-stage`, `long-names`, `round-details`, `profile-spacing`, `stats-same-game` pass; desktop: `golf-profile-api`, `group-round-layout`, `header-create`, `round-detail-yardage`, `round-details` pass. `npm audit --omit=dev` 0, hardening guardrails and blocklists pass. Screens read at 390 px and 1280 px in both themes. After merging `main` (the Training numbers, #1740 and #1741): `npm run verify` exit 0 (7,648 tests), `check:schema` and `check:schema:prod` 0, and `golf-profile`, `live-stage`, `profile-sports`, `sport-profile`, `training-tab-numbers` pass again at phone width.
 
-**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen. The merge and the prod probe are still to do.
+**Not proven.** A real phone; WebKit, Android and Firefox projects; a profile with two or four sports looked at on screen.
+
+**Production.** Merged as #1742; `/api/health` shows `c12d1a44`. Smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`, behind the launch gate); smoke `mobile` 3 pass, 1 fail by design (`tab-bar`'s signed-out step); `golf-profile` and `profile-sports` pass in `mobile` on production.
 
 **Seen, not fixed.** On Golf Trends the small "Score to par" chart's lowest scale number sits on the first date label at 1280 px.
 
