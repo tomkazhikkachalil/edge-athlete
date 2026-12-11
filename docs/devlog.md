@@ -1,5 +1,24 @@
 # Development Log
 
+## December 10, 2026 (23:50) — Training: the report's five small items: live on production (`254bd158`, #1752)
+
+**What.** The five small items the Training report left open. No migration.
+1. **The latest best is never cut on a phone.** One truncated line read "40-Yard Dash · 4...." at 375 px. The name may now wrap; the value does not break. When the value wraps to its own line, the dot before it is clipped, not drawn at the line's start (`TrainingHero`).
+2. **One spelling of a time in Training.** History wrote a session as "55:00" and dropped the minutes of a total from 10 h up; the Overview wrote "55 min" and "12 h 5 min". `totalTimeLabel` is now `formatDuration` (nothing at all stays "0 min"); History's week rows and the activities' "This week" use it. A live stopwatch and one activity's own tiles keep the clock.
+3. **A typed-in max is not a point on "Heaviest by session"** (`sessionChartPoints`). It stays in the bests and in the list under the chart. The owner's own hidden session stays in the owner's chart, as everywhere else the owner looks; a visitor never receives it.
+4. **The streak is all-time.** The Overview's list is 52 weeks and 500 rows a table, so a streak stopped at about 52 weeks, or earlier for an athlete with more than 500 sessions in the year. `?sessions=1` now also sends `streakStarts` (when every visible session started, `readSessionStarts`); the streak is counted from those. A failed all-time read falls back to the year.
+5. **The activities' "This week" is the reader's week.** It turned over at midnight UTC: Sunday evening in the Americas showed an empty new week. The browser sends its own day; `clientToday` accepts it only when well-formed and within a day of the server's.
+
+**Tests.** `exercise-list.test.ts`, `training-timeline.test.ts`, `training-tab-numbers.test.ts` (an 80-week streak), `activities/__tests__/server-helpers.test.ts` (`clientToday`), and `e2e/training-tab-numbers.spec.ts` extended (the whole best on screen, `today` in the History request, "1 h" in a week, 28 chart points beside a typed-in max).
+
+**Proof.** `npm run verify` exit 0 (7,678 tests); `npm audit --omit=dev` 0; guardrails and blocklists pass; `check:schema` and `check:schema:prod` exit 0. Staging, own port: `training-tab-numbers` in `mobile` and `desktop`; `training-history`, `training-timeline`, `training-exercises`, `training-mobile`, `activities-profile` in `mobile`; `training`, `activities-api` in `desktop`. Pictures at 375 px and 1280 px looked at. The first build broke `training.spec.ts` (it reads the best as one text, "Mile Run · 5:48"); the markup keeps that text now.
+
+**Production.** `/api/health` shows `254bd158`. Smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`, behind the launch gate); smoke `mobile` 3 pass, 1 fail by design (`tab-bar`'s signed-out step). `training-tab-numbers`, `training-timeline` and `training-exercises` pass in `mobile` on production.
+
+**Not proven.** No browser test moves the clock to a Sunday evening (the rule is unit-tested). No real phone.
+
+**Found, not fixed (the bigger items, waiting on Tom).** (A) `profiles` is readable by row, not by column, and its read rule covers signed-out callers: the public key alone returns `dob`, `birthday` and every other owner-only field of a public profile. Recommended: column-level grants (one migration, about 6–8 files), not a side table. With it: `/api/guardian/athletes` sends the date to view-only seats; a locked date on an unsupervised account can be rewritten directly. (B) A guardian on a child's Training page gets the owner's data in the visitor's layout. (C) History reads a workout's seconds without `sessionSeconds`' fallback, so its totals can differ from the Overview's. (D) Body weight and equipment are outside the lifting unit. (E) An activity's day is the athlete's, a workout's the viewer's. Also seen: a tested max reads "1 reps × 300 lbs".
+
 ## December 10, 2026 (22:09) — Training, Tom's four decisions: age as a number, the birth date owner-only, no badge on a body measurement, one lifting unit (lb or kg): live on production (`a7fecae6`, #1744, #1745, migrations 339 and 340)
 
 **What.** Tom answered the four open questions of the Training report.
