@@ -20,11 +20,10 @@ import { RideLine, RidesLoadFailed, useRides } from '@/components/family/Rides';
 import ShareCardControls from '@/components/family/ShareCardControls';
 import ManagersPanel from '@/components/family/ManagersPanel';
 import { ABILITY_LABEL, HELPER_CAP, MANAGER_ABILITIES, type ManagerAbility } from '@/lib/family/managers';
-import { ageInYears } from '@/lib/family/controls';
 import RadioCard from '@/components/guardian/RadioCard';
 import { RECRUITING_STATUSES, RECRUITING_STATUS_LABEL, parseRecruitingStatus, type RecruitingStatus } from '@/lib/recruiting/profile';
 import { deviationFields, parseHouseholdPolicy, type HouseholdPolicy } from '@/lib/household-policy';
-import { formatDisplayName, getInitials, formatAge } from '@/lib/formatters';
+import { formatDisplayName, getInitials } from '@/lib/formatters';
 import { transferStateChip } from '@/lib/transfer-ui';
 import {
   buildSetupChecklist,
@@ -135,7 +134,11 @@ interface ConsoleAthlete {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
-  dob: string | null;
+  /** Only a full guardian's row carries the date; every row carries the age. */
+  dob?: string | null;
+  age?: number | null;
+  /** The server's own comparison with the household policy, for a row without a date. */
+  deviations?: string[];
   jurisdiction: string | null;
   supervision_state: string | null;
   visibility: string | null;
@@ -677,18 +680,22 @@ export default function GuardianAthletePage() {
     : '';
   const transferred = athlete?.supervision_state === 'self';
   // Live deviation set (Wave 4): recomputed per render from current state.
-  const deviating: string[] = athlete
-    ? deviationFields(
-        {
-          visibility: athlete.visibility,
-          messaging_permission: athlete.messaging_permission,
-          comment_moderation: athlete.comment_moderation,
-          dob: athlete.dob,
-          jurisdiction: athlete.jurisdiction,
-        },
-        householdPolicy
-      )
-    : [];
+  // A row without the date (a view-only seat) cannot change a setting, so the
+  // server's own list from the load stays true.
+  const deviating: string[] = !athlete
+    ? []
+    : athlete.dob
+      ? deviationFields(
+          {
+            visibility: athlete.visibility,
+            messaging_permission: athlete.messaging_permission,
+            comment_moderation: athlete.comment_moderation,
+            dob: athlete.dob,
+            jurisdiction: athlete.jurisdiction,
+          },
+          householdPolicy
+        )
+      : athlete.deviations ?? [];
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -769,7 +776,7 @@ export default function GuardianAthletePage() {
                 <h1 className="text-xl font-bold text-primary truncate">{name}</h1>
                 <p className="text-sm text-muted truncate">
                   {athlete.handle && <>@{athlete.handle} · </>}
-                  {athlete.dob && <>{formatAge(athlete.dob)} · </>}
+                  {athlete.age != null && <>{athlete.age} · </>}
                   {transferred ? 'Transferred' : 'Supervised'}
                 </p>
                 {/* Acting-as parity (Round C): children created here have no
@@ -881,7 +888,7 @@ export default function GuardianAthletePage() {
                     <ControlsPanel
                       athleteId={athlete.id}
                       firstName={athlete.first_name || 'them'}
-                      age={ageInYears(athlete.dob, new Date())}
+                      age={athlete.age ?? null}
                       guardianFirstName={myProfile?.first_name || 'Your guardian'}
                       canEdit
                       held={saving}
