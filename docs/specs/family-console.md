@@ -385,6 +385,15 @@ Everything from Phases 1 to 6 on one branch (`release/family-console`), checked 
 - An accepted follow still approves a contact without the guardian (`first-contact.ts`), and a managed athlete can follow a public account on their own. Decide before Phase 4.
 - (Closed Dec 3, PR #1686: adding people to a group thread now follows the direct-message rules.)
 
+## The roster and the birth date (Tom, Dec 11 2026; #1760, no migration)
+
+A view-only seat gets the child's age, never the birth date. `GET /api/guardian/athletes` shapes every row through `withRosterBirthFields` (`src/lib/family/roster-age.ts`) by the seat on THAT row:
+
+- every row: `age` (whole years, `ageInYears`) and `dobKnown`;
+- a full guardian's row only: `dob`.
+
+The screens read the number (Family home, the old console, the athlete page and its hero); the registration wizard reads `dobKnown`. On a row without the date the athlete page takes the server's `deviations` list instead of comparing with the household policy in the browser. A seat's age ignores the "show age" switch (339): that switch is for visitors, and the Controls route already sent any seat the number. Pinned by `roster-age.test.ts` and the co-managers test in `e2e/family-console-v2.spec.ts`.
+
 ## Tests
 
 `e2e/family-refusals.spec.ts` (`@smoke`): 31 family doors, each tried by someone signed out, a stranger, the athlete and a helper with no abilities; a refusal is 401, 403 or 404, and the athlete's rows are byte-for-byte the same afterwards. The athlete may read their own `safety`, `controls` and `recap` (settings about them); a helper may set their own alerts. The CI smoke build has the switch on, as Production does.

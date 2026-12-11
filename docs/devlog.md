@@ -1,5 +1,29 @@
 # Development Log
 
+## December 11, 2026 (14:02) — Family seats: age only for a view-only seat, the activity page by seat pinned, the feed switch keeps a post's words; two failing specs diagnosed (`6fc3e598`, #1760–#1762)
+
+Tom's answers on the three open items, plus what the work turned up. No migration.
+
+**1. A view-only seat gets the child's age, never the birth date (#1760).** The family roster (`GET /api/guardian/athletes`) sent every seat the whole profile row. Each row now carries `age` and `dobKnown`; the date itself is only on a full guardian's row, stripped on the server by the seat on that row (`withRosterBirthFields`, `src/lib/family/roster-age.ts`).
+- What depended on the date for a view-only seat, and what it reads now: the age labels on the Family home, the old console and the athlete page (the number); the athlete page's "differs from the household policy" chips (the server's `deviations` list); the Controls panel's age (the number); the registration wizard's "birth date already known" (`dobKnown`). Nothing breaks without the date.
+
+**2. The activity page by family seat (#1761, tests only).** Tom's rule: a full guardian keeps the controls, a seat without that authority is read-only, on the server as well as on the screen. The server already did this and nothing tested it; my earlier note that a guardian "still sees the owner's controls" described correct behaviour. Edit, hide and delete write the activity's own profile; photos and posting name the child. With the redesign on there is no separate "acting as" mode: the full guardian seat is the authority. Pinned by `e2e/activity-guardian.spec.ts` and `activity-seat-authority.test.ts`.
+- Not changed, for Tom: edit, hide and delete do not check consent, photos and posting do. The guardian's panel still says "Your activity" and "Hide from my profile".
+
+**Found on the way: the feed switch erased a post's caption and hashtags (#1762).** The activity page's Show on feed / Remove from feed sends `{ postId, onFeed }` alone; `PUT /api/posts` defaulted the caption to `''` and the hashtags to `[]` and wrote both. Every account, since the switch shipped (269). Reproduced on staging, then fixed: words that are not sent stay. Posts already emptied this way are not restored.
+
+**3. The two failing specs: diagnosed, not fixed (Tom decides).** Neither is in CI's smoke set, which is why main stays green.
+- `guardian-console`: **a stale spec.** 21 of 21 pass with the family switch off; with it on, `/app/guardian` is `FamilyHome` and the spec's first screen test asserts the old console (its first match is the phone plate, hidden at large width; then "Consent needed", "No login yet"). Not a layout bug. `family-console-v2.spec.ts` covers the new screen.
+- `club-signup-door`: **intermittent, not the family switch and not layout.** It fails at its last step (`/` should send an onboarded organizer to `/feed`, it lands on `/club/start`) in 2 of 4 clean runs, switch on or off. Most likely cause, read from the code and not caught under a trace: since Phase 2b (Nov 2026) the sign-in state paints the device's remembered profile first, and `/` routes on it before the fresh read lands; the copy remembered seconds earlier has no onboarding stamp. Two more repeats failed earlier, at sign-up, probably staging's sign-up limit from my own repeats.
+
+**Recorded.** Tom confirmed the three lift-unit choices (its own setting, unset = as logged, stored sets never rewritten); how mixed units display when unset is in `workouts-and-sessions.md`. D stays as it is. E (whose calendar day a session belongs to) stays parked with a note: revisit before any streak or daily-total feature ships.
+
+**Proof.** `npm run verify` exit 0 on each branch (7,701 / 7,701 / 7,697 tests before merging). Staging, own port, family switch on: `family-console-v2` 8/8 at phone width (the helper's roster has no `dob`, has the age, her Family home shows it; picture looked at), its large-width test, `guardian-show-age`, `family-child`, `family-screen-states`, `registration-wizard`, `org-site-register`; `activity-guardian` at both widths (pictures looked at); `activities-api` (the new check fails on the old build, passes on the fix), `feed-toggle`, `family-post-content`, `activities-ui`. Switch off: `guardian-console` 21/21.
+
+**Production** (`6fc3e598`): the co-managers test with the view-only roster check passes at phone width (on `33ad05f2`); `activity-guardian` passes at both widths; the feed-switch check in `activities-api` passes. Smoke `mobile` 3 pass, 1 by design (`tab-bar`); `desktop` 15 pass, 2 by design (`landing`, `org-site`). `npm audit --omit=dev` 0; guardrails, blocklists, `check:schema` and `check:schema:prod` clean (head 341).
+
+**Not proven / open.** The cause of `club-signup-door` is a reading, not an observation. The routine preview's warm-up cutoff compares raw numbers across units (`routine-preview.ts`). No real phone: Tom tests himself.
+
 ## December 11, 2026 (09:20) — Migration 341 is live on production: the private profile fields are closed (`8d8bb60c`, #1755)
 
 Tom ran migration 341 in the production SQL editor; the result row matched (`341 APPLIED | false | 0 | 71 | 71 | true | 341`). #1755 (the migration file, its ledger section, the guard test on its GRANT list) then merged by hand. This closes item A of the entry below: the public key, a signed-in visitor and the owner's own browser session can no longer read `email`, `phone`, `birthday`, `dob`, `gender`, `postal_code`, `nickname` or `recruiting_profile` from `profiles`.
