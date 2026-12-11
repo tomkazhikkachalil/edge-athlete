@@ -122,7 +122,7 @@ export default function DeleteAccountModal({ isOpen, onClose }: DeleteAccountMod
 
   const handleDelete = async () => {
     // Validate confirmation text
-    const expectedText = profile?.full_name || profile?.email || '';
+    const expectedText = profile?.full_name || user?.email || '';
     if (confirmText.toLowerCase() !== expectedText.toLowerCase()) {
       showError('Error', `Please type "${expectedText}" to confirm`);
       return;
@@ -317,14 +317,14 @@ export default function DeleteAccountModal({ isOpen, onClose }: DeleteAccountMod
                 <label className="block text-sm font-semibold text-primary mb-2">
                   Type your {profile?.full_name ? 'username' : 'email'} to confirm:
                   <span className="ml-2 text-red-600 dark:text-red-400">
-                    {profile?.full_name || profile?.email}
+                    {profile?.full_name || user?.email}
                   </span>
                 </label>
                 <input
                   type="text"
                   value={confirmText}
                   onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder={profile?.full_name || profile?.email || ''}
+                  placeholder={profile?.full_name || user?.email || ''}
                   className="w-full px-4 py-3 border-2 border-border-strong rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
                   disabled={isDeleting || needsReauth}
                 />
@@ -388,7 +388,7 @@ export default function DeleteAccountModal({ isOpen, onClose }: DeleteAccountMod
                 disabled={
                   isDeleting ||
                   needsReauth ||
-                  confirmText.toLowerCase() !== (profile?.full_name || profile?.email || '').toLowerCase() ||
+                  confirmText.toLowerCase() !== (profile?.full_name || user?.email || '').toLowerCase() ||
                   !password
                 }
                 className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-bold disabled:opacity-50 disabled:cursor-not-allowed"

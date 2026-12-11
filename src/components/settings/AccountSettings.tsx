@@ -5,6 +5,7 @@ import SectionInfo from '@/components/SectionInfo';
 import { useUnitSystem } from '@/hooks/useUnitSystem';
 import { deviceUnitOf, type DeviceUnit } from '@/lib/activities/unit-prefs';
 import { useAuth } from '@/lib/auth';
+import { useOwnPrivateProfile } from '@/hooks/useOwnPrivateProfile';
 import DeleteAccountModal from './DeleteAccountModal';
 import ExportDataCard from './ExportDataCard';
 import { useEditProfile } from '@/components/EditProfileHost';
@@ -22,7 +23,10 @@ import { faGlobe } from '@/lib/icons/fa/globe';
 import { faLock } from '@/lib/icons/fa/lock';
 
 export default function AccountSettings() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
+  // The birth date is private: it is not on the shared profile (a browser cannot read it from the table, 341).
+  const ownPrivate = useOwnPrivateProfile();
+  const birthDate = ownPrivate.fields?.dob || ownPrivate.fields?.birthday || null;
   const managedAthlete = profile?.supervision_state === 'supervised';
   // The shared editor (EditProfileHost) — opened over Settings, in place.
   const editProfile = useEditProfile();
@@ -87,7 +91,7 @@ export default function AccountSettings() {
                     the row is a made-up placeholder, never shown (Dec 8 2026). */}
                 <p className="text-base font-medium text-primary" data-account-email="">{managedAthlete ? (
                   <span className="text-secondary">None. You sign in with your username.</span>
-                ) : profile?.email || (
+                ) : user?.email || (
                   <span className="text-faint italic">Not set</span>
                 )}</p>
               </div>
@@ -134,13 +138,17 @@ export default function AccountSettings() {
                   Date of Birth
                 </label>
                 <p className="text-base font-medium text-primary">
-                  {(profile?.dob || profile?.birthday)
-                    ? parseDateLocal((profile.dob || profile.birthday) as string).toLocaleDateString('en-US', {
+                  {birthDate
+                    ? parseDateLocal(birthDate).toLocaleDateString('en-US', {
                         year: 'numeric',
                         month: 'long',
                         day: 'numeric'
                       })
-                    : <span className="text-faint italic">Not set</span>}
+                    : ownPrivate.ready
+                      ? <span className="text-faint italic">Not set</span>
+                      : ownPrivate.failed
+                        ? <button type="button" onClick={ownPrivate.reload} className="text-sm font-semibold text-brand-fg">Could not load. Try again</button>
+                        : <span className="text-faint" aria-hidden="true">…</span>}
                 </p>
               </div>
               <div>

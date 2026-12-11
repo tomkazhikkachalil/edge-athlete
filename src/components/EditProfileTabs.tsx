@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/lib/auth';
+import { useOwnPrivateProfile } from '@/hooks/useOwnPrivateProfile';
+import { withPrivateFields } from '@/lib/profiles/columns';
 import { useToast } from './Toast';
 import LazyImage from './LazyImage';
 import ProfilePhotoDoor from './profile/ProfilePhotoDoor';
@@ -137,9 +139,9 @@ const sportSnapKey = (sportKey: SportKey) => `settings:${sportKey}`;
 const TABS = generateTabs();
 
 export default function EditProfileTabs({
-  isOpen,
+  isOpen: wantedOpen,
   onClose,
-  profile,
+  profile: givenProfile,
   onSave,
   targetProfileId,
   initialTab,
@@ -148,6 +150,25 @@ export default function EditProfileTabs({
   const { user, refreshProfile } = useAuth();
   const { showError } = useToast();
   const actingAs = !!targetProfileId;
+  // The account's own private fields (nickname, phone, gender, postal code, birth date, recruiting notes)
+  // are not on the shared profile: a browser cannot read them from the table (341). They are read here,
+  // each time the editor is wanted, and the editor OPENS only once they have arrived — a form filled
+  // before that would hold blanks and could save them over what is stored. Acting-as is untouched: the
+  // guardian's page hands over the athlete's row from its own route.
+  const ownPrivate = useOwnPrivateProfile(wantedOpen && !actingAs);
+  const isOpen = wantedOpen && (actingAs || ownPrivate.ready);
+  const profile = useMemo(
+    () => (actingAs || !givenProfile || !ownPrivate.fields ? givenProfile : withPrivateFields(givenProfile, ownPrivate.fields)),
+    [actingAs, givenProfile, ownPrivate.fields]
+  );
+  const privateFailed = wantedOpen && !actingAs && ownPrivate.failed;
+  useEffect(() => {
+    if (!privateFailed) return;
+    showError('Could not open the editor', 'Your details did not load. Please try again.');
+    onClose();
+    // Once per failure: `onClose` and `showError` are the host's and the toast's, not part of the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [privateFailed]);
   // The visibility toggle is honest only for unsupervised self-edits: the
   // server strips it for supervised profiles (child AND guardian — safety
   // posture lives on the guardian console's Safety card).
