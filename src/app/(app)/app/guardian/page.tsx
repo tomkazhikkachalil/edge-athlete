@@ -10,7 +10,7 @@ import AppHeader from '@/components/AppHeader';
 import ConfirmModal from '@/components/ConfirmModal';
 import { FEATURE_FLAGS } from '@/lib/features';
 import FamilyHome from '@/components/family/FamilyHome';
-import { formatDisplayName, getInitials, formatAge } from '@/lib/formatters';
+import { formatDisplayName, getInitials } from '@/lib/formatters';
 import { transferStateChip } from '@/lib/transfer-ui';
 import { parkPurgeDate } from '@/lib/account-park';
 import {
@@ -70,7 +70,8 @@ interface ConsoleAthlete {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
-  dob: string | null;
+  /** Whole years, from the roster. The birth date itself is not read here. */
+  age?: number | null;
   supervision_state: string | null;
   visibility: string | null;
   messaging_permission: string | null;
@@ -805,7 +806,7 @@ function LegacyFamilyConsolePage() {
                       <div className="flex-grow min-w-0">
                         <p className="text-sm font-semibold text-primary truncate">
                           {name}
-                          {a.dob && <span className="font-normal text-muted"> · {formatAge(a.dob)}</span>}
+                          {a.age != null && <span className="font-normal text-muted"> · {a.age}</span>}
                         </p>
                         {a.handle && <p className="text-xs text-muted truncate">@{a.handle}</p>}
                       </div>

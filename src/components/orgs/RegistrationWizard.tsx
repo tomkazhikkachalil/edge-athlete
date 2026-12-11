@@ -36,7 +36,8 @@ interface ChildRow {
   id: string;
   display_name?: string | null;
   first_name?: string | null;
-  dob?: string | null;
+  /** Whether a birth date is on file (the roster sends the date itself to a full guardian only). */
+  dobKnown?: boolean;
 }
 
 interface OfferingSeason {
@@ -182,7 +183,7 @@ export default function RegistrationWizard({
   const targetChild = children.find(c => c.id === targetProfileId) ?? null;
   const targetBirthdayKnown = targetIsSelf
     ? !!ownPrivate.fields?.birthday // until the answer arrives the field shows; the server keeps a stored date over a typed one
-    : !!targetChild?.dob;
+    : targetChild?.dobKnown === true;
   const season = seasons.find(s => s.id === seasonId) ?? null;
   const chosenDivision = season?.divisions.find(d => d.id === divisionId) ?? null;
   const chosenProgram = season?.programs.find(p => p.id === programId) ?? null;

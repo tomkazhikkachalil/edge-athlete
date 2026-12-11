@@ -16,6 +16,7 @@ import { buildAthleteSummaries } from '@/lib/guardian-rollup';
 import { ACTIVE_TRANSFER_STATES } from '@/lib/transfers';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { reportRouteError } from '@/lib/observability/report';
+import { withRosterBirthFields } from '@/lib/family/roster-age';
 
 // ── /api/guardian/athletes ────────────────────────────────────────────────────
 // Step B: a guardian creates (and lists) managed athlete profiles.
@@ -47,7 +48,11 @@ export async function GET(request: NextRequest) {
     if (error) throw error;
 
     const readOnly = !(data ?? []).some(r => r.role === 'guardian');
-    const athletes = (data ?? []).map(r => r.profiles as unknown as { id: string });
+    const athletes = (data ?? []).map(r => r.profiles as unknown as { id: string; dob?: string | null });
+    // The seat on each row decides what leaves about the birth date
+    // (rosterBirthFields): the date itself for a full guardian only.
+    const seatRole = new Map((data ?? []).map(r => [(r.profiles as unknown as { id: string }).id, r.role as string]));
+    const today = new Date();
     const ids = athletes.map(a => a.id);
 
     // Console rollup: six batched IN-queries — constant query count however
@@ -175,7 +180,7 @@ export async function GET(request: NextRequest) {
       policy,
       readOnly,
       athletes: athletes.map((a, i) => ({
-        ...a,
+        ...withRosterBirthFields(a, seatRole.get(a.id), today),
         ...(myAccess.has(a.id) ? { myAccess: myAccess.get(a.id) } : {}),
         ...summaries[a.id],
         ...(controlsPreset.has(a.id) ? { controlsPreset: controlsPreset.get(a.id) ?? 'custom' } : {}),

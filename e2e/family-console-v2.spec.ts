@@ -852,6 +852,25 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
     expect(res.ok(), await res.text()).toBe(true);
     expect(await access(gran.id)).toEqual({ role: 'viewer', can_schedule: true, can_approvals: false, can_chats: false, label: 'Grandparent', alerts: 'all' });
 
+    // ── The roster by seat (Dec 11 2026): a full guardian reads the birth date,
+    //    a view-only seat gets the age and never the date; her screen still shows the age.
+    const rosterText = async (c: typeof ctx) => (await c.request.get('/api/guardian/athletes')).text();
+    const rowOf = (text: string) => (JSON.parse(text).athletes as Array<Record<string, unknown>>).find(a => a.id === maya)!;
+    const parentRow = rowOf(await rosterText(ctx));
+    expect(parentRow.dob).toMatch(/^\d{4}-\d{2}-\d{2}/);
+    expect(typeof parentRow.age).toBe('number');
+    const granRoster = await rosterText(granCtx);
+    expect(granRoster).not.toContain('"dob"');
+    const granSeatRow = rowOf(granRoster);
+    expect(granSeatRow.age).toBe(parentRow.age);
+    expect(granSeatRow.dobKnown).toBe(true);
+    const granHome = await granCtx.newPage();
+    await granHome.goto('/app/guardian');
+    await expect(granHome.getByText(`${parentRow.age} · @qamaya${n}`).first()).toBeVisible({ timeout: 20_000 });
+    await noOverflow(granHome, 'a view-only seat\'s Family home');
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await granHome.screenshot({ path: `${SHOTS}/view-only-seat-home.png` }); }
+    await granHome.close();
+
     // ── Schedule only: she cannot review, change Controls, join chats or manage people.
     const first = await postAsMaya(`Helper test one ${n}`);
     expect(first.status).toBe('pending_approval');
