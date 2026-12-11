@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// A guardian on their athlete's Training (Tom, Dec 11 2026): the owner's view, READ-ONLY.
+// Every write behind the tab's owner buttons is the CALLER's own account (POST /api/vitals,
+// /api/workouts, /api/workout-routines, the settings routes…), so a button shown to a guardian
+// would write to the guardian. The split is pinned here: what is READ follows `ownerView` /
+// `guardianView`; every button stays on `isOwnProfile`, and pins / tested maxes / Muscles on `isSelf`.
+
+const src = (p: string) => fs.readFileSync(path.join(process.cwd(), 'src', p), 'utf8');
+
+describe('a guardian reads the owner\'s Training and writes nothing', () => {
+  const tab = src('components/TrainingTab.tsx');
+  const card = src('components/workouts/WorkoutCard.tsx');
+
+  it('the guardian is a full guardian seat of THIS profile, never the athlete', () => {
+    expect(tab).toContain('const guardianView = !isOwnProfile && managedProfiles.some(p => p.id === profileId);');
+    expect(tab).toContain('const ownerView = isOwnProfile || guardianView;');
+  });
+
+  it('what is read follows the owner\'s side: body tiles, the body page, the not-posted mark, rest', () => {
+    expect(tab).toMatch(/: ownerView\s+\? \['height', 'weight', 'age'\]/);
+    expect(tab).toMatch(/<BodyDetailOverlay[\s\S]{0,160}isOwnProfile=\{ownerView\}/);
+    expect(tab).toContain('{session.unposted && guardianView && (');
+    expect(card).toContain('(isOwnProfile || guardianView) && (summary.restSeconds ?? 0) > 0');
+  });
+
+  it('`ownerView` gates nothing else: no button, sheet or modal is opened by it', () => {
+    // Three uses: its definition, the body tiles, the body page.
+    expect(tab.match(/\bownerView\b/g)?.length).toBe(3);
+    // The guardian flag reaches only the two marks and the two components that pass it to the card.
+    const uses = tab.split('\n').filter(l => /\bguardianView\b/.test(l) && !l.trim().startsWith('//'));
+    expect(uses.length).toBe(5);
+    for (const l of uses) expect(/onClick|setShow|router\.push/.test(l), l).toBe(false);
+  });
+
+  it('the buttons stay the athlete\'s own', () => {
+    expect(tab).toContain('useStartWorkout(isOwnProfile)');
+    expect(tab).toContain('const ownsMuscles = !!isOwnProfile && isSelf;');
+    expect(tab).toContain('useTrainingPins(profileId, isSelf)');
+    expect(tab).toMatch(/session\.unposted && isOwnProfile && \(/);
+    // The card: the owner's row of actions and the Finish-posting button never follow the guardian flag.
+    expect(card).toContain('!session.post_id && !session.share_decided_at && isOwnProfile && onShare && (');
+    expect(card).toMatch(/\{isOwnProfile && \(\s*\n/);
+    // (The props line names every prop; it is not a use.)
+    const guardianLines = card.split('\n').filter(l => /\bguardianView\b/.test(l) && !l.includes('guardianView = false'));
+    for (const l of guardianLines) expect(/onClick|onEdit|onShare\(|onDeleted|fetch\(/.test(l), l).toBe(false);
+  });
+});

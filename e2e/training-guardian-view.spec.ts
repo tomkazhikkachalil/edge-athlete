@@ -40,9 +40,6 @@ async function guardianView(browser: Browser, phone: boolean) {
     await expect(recent.getByText(`QA undecided push ${n}`)).toBeVisible({ timeout: 40_000 });
     await expect(recent.getByText(`QA shared legs ${n}`)).toBeVisible();
     await expect(page.locator(`[data-training-not-posted="${undecided}"]`)).toHaveText('Not posted');
-    // All three body tiles, the unset weight as a dash (a visitor gets only the ones with a value).
-    await expect(page.locator('[data-training-body-card] > *')).toHaveCount(3);
-    await expect(page.locator('[data-training-body-age]')).toBeVisible();
     // …and nothing that writes.
     await expect(page.locator('[data-training-start]')).toHaveCount(0);
     await expect(page.locator(`[data-training-finish-posting="${undecided}"]`)).toHaveCount(0);
@@ -51,6 +48,12 @@ async function guardianView(browser: Browser, phone: boolean) {
     await expect(page.getByRole('button', { name: 'Muscles', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/guardian-training-${phone ? 'phone' : 'large'}.png`);
+
+    // Body: all three tiles, the unset weight as a dash (a visitor gets only the ones with a value), and no Add Metric.
+    await page.goto(`/athlete/${child}?tab=training&view=body`);
+    await expect(page.locator('[data-training-body-card] > *')).toHaveCount(3, { timeout: 40_000 });
+    await expect(page.locator('[data-training-body-age]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
 
     // History: the undecided workout's card says so, and carries no Edit, Share, routine or Delete.
     await page.goto(`/athlete/${child}?tab=training&view=history`);
@@ -72,7 +75,8 @@ async function guardianView(browser: Browser, phone: boolean) {
     await expect(vPage.locator('[data-training-recent-sessions]').getByText(`QA shared legs ${n}`)).toBeVisible({ timeout: 40_000 });
     await expect(vPage.getByText(`QA undecided push ${n}`)).toHaveCount(0);
     await expect(vPage.locator('[data-training-not-posted]')).toHaveCount(0);
-    await expect(vPage.locator('[data-training-body-card] > *')).toHaveCount(1);
+    await vPage.goto(`/athlete/${child}?tab=training&view=body`);
+    await expect(vPage.locator('[data-training-body-card] > *')).toHaveCount(1, { timeout: 40_000 });
   } finally {
     await parentCtx.close();
     await visitorCtx.close();
