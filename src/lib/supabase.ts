@@ -64,9 +64,14 @@ export function createSupabaseBrowserClient() {
 }
 
 // Types for our database
+// Eight fields are PRIVATE (src/lib/profiles/columns.ts): email, phone, birthday, dob, gender,
+// postal_code, nickname, recruiting_profile. A browser cannot read them from the table
+// (migration 341), so `useAuth().profile` does not carry them: a screen that needs the
+// account's own asks `useOwnPrivateProfile`. They are on this type because server payloads
+// (the owner's /api/profile, the guardian routes) still do.
 export interface Profile {
   id: string;
-  email: string;
+  email?: string;
   first_name?: string;
   last_name?: string;
   nickname?: string;

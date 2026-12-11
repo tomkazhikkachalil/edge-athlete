@@ -5,6 +5,7 @@ import '@/lib/zod-client-config';
 import { User, AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Profile } from './supabase';
+import { BROWSER_PROFILE_SELECT } from './profiles/columns';
 import { FEATURE_FLAGS } from './features';
 import { setChatDockHidden } from './chat-dock-visibility';
 import { disablePush, setIconBadge } from './push/client';
@@ -96,9 +97,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     // Browser client under RLS: profile_access SELECT allows own rows; the
     // joined profiles read is granted by the 052 additive guardian policy.
+    // The columns are NAMED: a browser may not read every column of `profiles`
+    // (341), and `*` is refused outright once one is private.
     const { data, error } = await supabase
       .from('profile_access')
-      .select('role, can_schedule, can_approvals, can_chats, profiles!profile_access_profile_id_fkey(*)')
+      .select(`role, can_schedule, can_approvals, can_chats, profiles!profile_access_profile_id_fkey(${BROWSER_PROFILE_SELECT})`)
       .eq('user_id', uid)
       // Helper seats ride along in the same request (no second trip).
       .in('role', ['guardian', 'viewer'])
@@ -150,9 +153,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // (the row is gone) still clears it, on every path.
   const fetchProfileInner = useCallback(async (userId: string, keepOnError: boolean) => {
     try {
+      // The columns a browser may read, by name (src/lib/profiles/columns.ts). The account's own
+      // private ones (e-mail, phone, birth date…) are not here: a screen that needs them asks
+      // `useOwnPrivateProfile`. `*` is refused by the database once a column is private (341).
       const { data, error } = await supabase
         .from('profiles')
-        .select('*')
+        .select(BROWSER_PROFILE_SELECT)
         .eq('id', userId)
         .single();
 

@@ -46,6 +46,8 @@ interface ControlsPayload {
   weightSuggestions?: boolean;
   /** 339: visitors see this athlete's age (the number, never the birth date). */
   showAge?: boolean;
+  /** The athlete's age, worked out by the route: used when the page did not pass one. */
+  age?: number | null;
   updatedAt: string | null;
   updatedByName: string | null;
   visibility: string | null;
@@ -206,7 +208,8 @@ export default function ControlsPanel({
   }
 
   const preset = presetOf(data.controls, visibility ?? data.visibility, messagingPermission ?? data.messagingPermission);
-  const suggestion = age !== null ? `Suggested for ${age}: ${PRESET_LABEL[data.suggested]}` : `Suggested: ${PRESET_LABEL[data.suggested]}`;
+  const knownAge = age ?? data.age ?? null;
+  const suggestion = knownAge !== null ? `Suggested for ${knownAge}: ${PRESET_LABEL[data.suggested]}` : `Suggested: ${PRESET_LABEL[data.suggested]}`;
 
   const confirm = confirmPreset && (
     <ConfirmModal
@@ -370,7 +373,7 @@ export default function ControlsPanel({
               <p className="text-sm font-bold text-primary">Show age</p>
               <p className="text-xs text-muted" data-family-show-age-line="">
                 {data.showAge
-                  ? `Shown. People who can see ${firstName}'s profile see their age${age !== null ? ` (${age})` : ''}. The birth date is never shown.`
+                  ? `Shown. People who can see ${firstName}'s profile see their age${knownAge !== null ? ` (${knownAge})` : ''}. The birth date is never shown.`
                   : `Hidden. Only you and ${firstName} see their age.`}
               </p>
             </div>
