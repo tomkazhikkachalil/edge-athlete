@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mondayOf, weeklyTotals } from '../totals';
+import { clientToday, mondayOf, weeklyTotals } from '../totals';
 import { decodeCursor, encodeCursor } from '../read-server';
 import { isActivityPostStats, isActivityShareRequest } from '../post-card';
 import { defaultActivityName, localParts } from '../normalize';
@@ -12,6 +12,28 @@ describe('weekly totals', () => {
     expect(mondayOf('2026-09-29')).toBe('2026-09-28'); // a Tuesday
     expect(mondayOf('2026-09-28')).toBe('2026-09-28');
     expect(mondayOf('2026-10-04')).toBe('2026-09-28'); // a Sunday
+  });
+
+  it('"this week" is counted from the reader\'s own day, when the browser sends a believable one', () => {
+    // Sunday Dec 6 2026, 9 pm in Toronto: the server's UTC clock already says Monday Dec 7.
+    const serverNow = new Date('2026-12-07T02:00:00Z');
+    expect(clientToday(null, serverNow)).toBe('2026-12-07');
+    expect(clientToday('2026-12-06', serverNow)).toBe('2026-12-06');
+    expect(mondayOf(clientToday('2026-12-06', serverNow))).toBe('2026-11-30'); // still last week's Monday
+    expect(mondayOf(clientToday(null, serverNow))).toBe('2026-12-07'); // what it read before: an empty new week
+    // East of UTC the reader is a day ahead.
+    expect(clientToday('2026-12-08', serverNow)).toBe('2026-12-08');
+    // Anything else is ignored: more than a day off, junk, a date that does not exist.
+    for (const bad of ['2026-12-09', '2026-12-05', '2020-01-01', 'today', '', '2026-12-6', '2026-13-01', '2026-02-30', "2026-12-06'; --"]) {
+      expect(clientToday(bad, serverNow), bad).toBe('2026-12-07');
+    }
+    // Both routes ask the rule; neither reads the server's clock on its own.
+    for (const route of ['training/history', 'activities']) {
+      const source = readFileSync(path.join(process.cwd(), 'src/app/api/profile/[profileId]', route, 'route.ts'), 'utf8');
+      expect(source, route).toContain("clientToday(url.searchParams.get('today'))");
+      expect(source, route).not.toContain('toISOString().slice(0, 10)');
+    }
+    expect(readFileSync(path.join(process.cwd(), 'src/components/training/TrainingHistory.tsx'), 'utf8')).toContain('today: dayKey(new Date())');
   });
 
   it('returns every one of 12 weeks oldest first, folding by local date', () => {

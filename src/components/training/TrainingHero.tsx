@@ -251,7 +251,7 @@ export default function TrainingHero({
           <Trophy className={`w-5 h-5 ${pb ? accent.text : 'text-decor'}`} aria-hidden="true" />
         </div>
         {pb ? (
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-muted uppercase tracking-wide">Latest personal best</span>
               {isRecentPB(pb.recordedAt) && (
@@ -260,8 +260,18 @@ export default function TrainingHero({
                 </span>
               )}
             </div>
-            <div className="text-lg font-bold text-primary truncate tabular-nums">
-              {pb.label} · {pb.valueDisplay}
+            {/* The name may wrap; the value never breaks and is never cut. One truncated
+                line read "40-Yard Dash · 4...." at 375 px (Dec 10 2026). */}
+            {/* The dot sits in the gap before the value; when the value wraps to its own line the
+                dot would lead that line, so it hangs left of the value and the box clips it there. */}
+            <div className="flex flex-wrap items-baseline gap-x-[1em] overflow-hidden text-lg font-bold text-primary tabular-nums" data-training-pb-line="">
+              {/* The spaces keep the line's text "Name · value" for a reader of the text; neither is drawn. */}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{pb.label}{' '}</span>
+              <span className="relative whitespace-nowrap" data-training-pb-value="">
+                <span aria-hidden="true" className="absolute right-full w-[1em] text-center">·</span>
+                {' '}
+                {pb.valueDisplay}
+              </span>
             </div>
             <div className="text-xs text-muted">
               {/* parseDateLocal, not new Date(): recorded_at is a DATE column,

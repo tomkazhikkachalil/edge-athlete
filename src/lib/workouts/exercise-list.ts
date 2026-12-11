@@ -142,6 +142,19 @@ export function chartKindOf(timeline: readonly ExerciseTimelinePoint[]): PrKind 
 }
 
 /**
+ * The "by session" chart: LOGGED sessions only, oldest first, charted by the kind
+ * those sessions hold. A tested max is a number the athlete typed in, not a session:
+ * it stays in the bests and in the list under the chart, and is never a point on this
+ * line (it was drawn as one, often the highest, Dec 10 2026).
+ */
+export function sessionChartPoints(timeline: readonly ExerciseTimelinePoint[]): { kind: PrKind | null; points: ExerciseTimelinePoint[] } {
+  const logged = timeline.filter(p => !p.tested);
+  const kind = chartKindOf(logged);
+  if (!kind) return { kind: null, points: [] };
+  return { kind, points: logged.filter(p => (p.bests[kind] ?? null) !== null).reverse() };
+}
+
+/**
  * The session a best was SET in: the newest logged session whose own value for
  * the kind is the best's (a later session that only equalled it did not set
  * it — the first to reach the number did). Null when the best is a tested max

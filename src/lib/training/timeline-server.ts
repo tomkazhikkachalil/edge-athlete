@@ -36,6 +36,31 @@ async function readAll(page: (from: number, to: number) => PromiseLike<{ data: u
   return rows;
 }
 
+/**
+ * When every session this audience may receive STARTED — all-time, nothing else
+ * about them. The Overview's streak is counted from these: its own list is the
+ * last 52 weeks and at most 500 rows a table, so a streak stopped at about 52
+ * weeks, or earlier for an athlete with more than 500 sessions in the year
+ * (Dec 10 2026). The row rules are the timeline's own, below. Null = the read failed.
+ */
+export async function readSessionStarts(admin: SupabaseClient, profileId: string, audience: ActivityAudience): Promise<string[] | null> {
+  const isOwner = audience === 'owner';
+  const [workouts, activities] = await Promise.all([
+    readAll((from, to) => {
+      let q = admin.from('workout_sessions').select('started_at').eq('profile_id', profileId).eq('status', 'completed');
+      if (!isOwner) q = q.is('profile_hidden_at', null).not('share_decided_at', 'is', null);
+      return q.order('started_at', { ascending: false }).order('id', { ascending: false }).range(from, to);
+    }, 'workout starts'),
+    readAll((from, to) => {
+      let q = admin.from('activities').select('started_at').eq('profile_id', profileId);
+      if (!isOwner) q = q.eq('only_me', false);
+      return q.order('started_at', { ascending: false }).order('id', { ascending: false }).range(from, to);
+    }, 'activity starts'),
+  ]);
+  if (!workouts || !activities) return null;
+  return [...workouts, ...activities].map(r => r.started_at).filter((v): v is string => typeof v === 'string');
+}
+
 export async function readTrainingTimeline(
   admin: SupabaseClient,
   profileId: string,

@@ -10,6 +10,7 @@
 // the months to the year. Opening either half opens the whole week.
 
 import { startOfWeek } from '@/lib/workouts/week';
+import { formatDuration } from '@/lib/workouts/summary';
 
 export interface TimelineSession {
   id: string;
@@ -209,13 +210,14 @@ export function scopeTrail(scope: HistoryScope, sessionStartedAt?: string | null
 
 // ── Words ───────────────────────────────────────────────────────────────────
 
-/** "45 min", "1 h 30 min", "96 h" — a total, never a stopwatch. */
+/**
+ * "45 min", "1 h 30 min", "96 h 24 min" — a total, never a stopwatch. The words are
+ * Training's one duration spelling (`formatDuration`, workouts/summary.ts), so History and
+ * the Overview write the same time the same way (Dec 10 2026: History dropped the minutes
+ * from 10 h up and wrote a session as "55:00"). Nothing at all is "0 min", not "1 min".
+ */
 export function totalTimeLabel(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h >= 10 || m === 0 ? `${h} h` : `${h} h ${m} min`;
+  return seconds > 0 ? formatDuration(seconds) : '0 min';
 }
 
 /** "Nov 9 – 15", "Nov 30 – Dec 6", "Nov 30" (one day). */

@@ -26,6 +26,22 @@ const num = (v: number | string | null) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/**
+ * The day "this week" is counted from: the READER's own calendar day when the
+ * browser sent one (`?today=YYYY-MM-DD`), else the server's UTC day. The UTC
+ * day alone turned "This week" over at midnight UTC: Sunday evening in the
+ * Americas already showed an empty new week, while workouts and the Overview
+ * were still in the old one (Dec 10 2026). A browser's day is only ever one
+ * day either side of UTC's, so anything else (junk, a far date) is ignored.
+ */
+export function clientToday(param: string | null | undefined, serverNow: Date = new Date()): string {
+  const server = serverNow.toISOString().slice(0, 10);
+  if (!param || !/^\d{4}-\d{2}-\d{2}$/.test(param)) return server;
+  const t = Date.parse(`${param}T00:00:00Z`);
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== param) return server;
+  return Math.abs(t - Date.parse(`${server}T00:00:00Z`)) <= DAY ? param : server;
+}
+
 /** The Monday on or before a YYYY-MM-DD date. */
 export function mondayOf(date: string): string {
   const t = Date.parse(`${date}T00:00:00Z`);

@@ -3,10 +3,12 @@ import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { isUuid } from '@/lib/uuid';
 import { reportRouteError } from '@/lib/observability/report';
 import { countActivities, decodeCursor, listActivitySessions, readWeeklyTotals, resolveActivityAccess } from '@/lib/activities/read-server';
+import { clientToday } from '@/lib/activities/totals';
 import { aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { parseHistoryKind } from '@/lib/training/history';
 import { listTrainingHistory } from '@/lib/training/history-server';
+import { readSessionStarts } from '@/lib/training/timeline-server';
 import { listWorkoutSessions } from '@/lib/workouts/read-server';
 
 /**
@@ -22,7 +24,13 @@ import { listWorkoutSessions } from '@/lib/workouts/read-server';
  *
  *   ?sessions=1 answers Training's week maths instead of a page: the last 52
  *   weeks as { workouts: TrainingSession[], activities: ActivitySession[] } —
- *   it replaces "the last 50 workouts" the Overview used to count from.
+ *   it replaces "the last 50 workouts" the Overview used to count from. It also
+ *   carries `streakStarts`: when EVERY session this viewer may see started,
+ *   all-time, and nothing else about them — the streak is counted from those,
+ *   so it no longer stops at the year's edge or at 500 sessions (Dec 10 2026).
+ *
+ *   ?today=YYYY-MM-DD   the reader's own calendar day: the week the activities'
+ *                       twelve weeks end with (totals.ts clientToday).
  *
  * The gate is the activity readers' ONE gate (resolveActivityAccess: blocks,
  * a departed athlete, supervision, guardians as the owner), then the Training
@@ -50,9 +58,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     if (wantsSessions) {
-      const [workouts, activities] = await Promise.all([listWorkoutSessions(admin, profileId, isOwner), listActivitySessions(admin, profileId, access.audience)]);
+      const [workouts, activities, starts] = await Promise.all([
+        listWorkoutSessions(admin, profileId, isOwner),
+        listActivitySessions(admin, profileId, access.audience),
+        readSessionStarts(admin, profileId, access.audience),
+      ]);
       if (!workouts.ok || !activities.ok) return NextResponse.json({ error: 'Could not load training' }, { status: 500, headers: NO_STORE });
-      return NextResponse.json({ workouts: workouts.sessions, activities: activities.sessions }, { headers: NO_STORE });
+      // A failed all-time read costs only the long streak: the tab then counts it from the year, as before.
+      return NextResponse.json({ workouts: workouts.sessions, activities: activities.sessions, ...(starts ? { streakStarts: starts } : {}) }, { headers: NO_STORE });
     }
 
     const kind = parseHistoryKind(url.searchParams.get('kind'));
@@ -61,7 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (rawCursor && !cursor) return NextResponse.json({ error: 'Invalid cursor' }, { status: 400, headers: NO_STORE });
 
     const firstActivitiesPage = kind === 'activities' && !cursor;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clientToday(url.searchParams.get('today'));
     const [list, totals, count] = await Promise.all([
       listTrainingHistory(admin, profileId, access.audience, kind, cursor),
       firstActivitiesPage ? readWeeklyTotals(admin, profileId, access.audience, today) : Promise.resolve(null),

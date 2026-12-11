@@ -3,6 +3,7 @@ import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { isUuid } from '@/lib/uuid';
 import { reportRouteError } from '@/lib/observability/report';
 import { countActivities, decodeCursor, listActivities, listActivitySessions, readWeeklyTotals, resolveActivityAccess } from '@/lib/activities/read-server';
+import { clientToday } from '@/lib/activities/totals';
 import { aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 
@@ -22,7 +23,8 @@ import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
  * must still open.
  *
  * ?cursor=<opaque> pages the list (20, newest first); the first page also
- * carries the count and the last 12 weeks of totals. The gate is the
+ * carries the count and the last 12 weeks of totals, ending with the week of
+ * ?today=YYYY-MM-DD (the reader's own day; totals.ts clientToday). The gate is the
  * activity readers' ONE gate (read-server.ts resolveActivityAccess — the
  * route calls canViewProfile through it); "Only me" activities are the
  * owner's. `isOwner` tells the tab to offer Import. Viewer-dependent, so
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const cursor = decodeCursor(rawCursor);
     if (rawCursor && !cursor) return NextResponse.json({ error: 'Invalid cursor' }, { status: 400, headers: NO_STORE });
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clientToday(url.searchParams.get('today'));
     const [list, totals, count] = await Promise.all([
       listActivities(admin, profileId, access.audience, cursor),
       cursor ? Promise.resolve(null) : readWeeklyTotals(admin, profileId, access.audience, today),

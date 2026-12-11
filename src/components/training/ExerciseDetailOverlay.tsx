@@ -19,7 +19,7 @@ import { isPinned, type TrainingPin } from '@/lib/training/pins';
 import TrainingOverlay from './TrainingOverlay';
 import BodyMetricTrendChart from '@/components/charts/BodyMetricTrendChart';
 import { BODY_AREAS, type BodyArea } from '@/lib/workout-config';
-import { bestSessionOf, chartKindOf, type ExerciseTimelinePoint } from '@/lib/workouts/exercise-list';
+import { bestSessionOf, sessionChartPoints, type ExerciseTimelinePoint } from '@/lib/workouts/exercise-list';
 import { formatPr, PR_KIND_RANK, PR_LABELS, type ExerciseBests, type PrKind } from '@/lib/workouts/prs';
 import { reunitText } from '@/lib/workouts/weight-unit';
 import { useLiftUnit } from '@/hooks/useLiftUnit';
@@ -88,9 +88,7 @@ export default function ExerciseDetailOverlay({ profileId, exerciseRef, fallback
   const title = detail?.exercise.name ?? fallbackName ?? 'Exercise';
   const subtitle = detail ? BODY_AREAS.find(a => a.id === detail.exercise.area)?.label : undefined;
   const kinds = detail ? PR_KIND_RANK.filter(k => (detail.exercise.bests[k] ?? null) !== null) : [];
-  const chartKind = detail ? chartKindOf(detail.timeline) : null;
-  const ascending = detail ? [...detail.timeline].reverse() : [];
-  const chartPoints = chartKind ? ascending.filter(p => (p.bests[chartKind] ?? null) !== null) : [];
+  const { kind: chartKind, points: chartPoints } = sessionChartPoints(detail?.timeline ?? []);
 
   const remove = async () => {
     if (!removing) return;

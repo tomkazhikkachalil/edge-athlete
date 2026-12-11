@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
-import { ownContextOptions } from './helpers/workouts';
+import { ownContextOptions, tallShot } from './helpers/workouts';
 import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
 
 // The Training tab report of Dec 10 2026, four numbers the screen got wrong:
@@ -47,6 +47,54 @@ async function numbers(browser: Browser, phone: boolean) {
     // 59:59 is an hour, on the Overview and in History.
     await expect(page.locator('[data-training-recent-sessions]')).toContainText('1 h');
     await expect(page.locator('[data-training-recent-sessions]')).not.toContainText('60 min');
+    // The streak is counted from when EVERY session started, all-time: the route sends those beside the year's list.
+    const year = await (await api.get(`/api/profile/${owner.id}/training/history?sessions=1`)).json();
+    expect((year.streakStarts as string[]).length).toBe(WEEKS);
+    expect(Object.keys(year).sort()).toEqual(['activities', 'streakStarts', 'workouts']);
+    // The latest best is whole at this width: the name may wrap, the value is never cut ("40-Yard Dash · 4....").
+    const pbDoor = page.locator('[data-training-pb-door]');
+    await expect(pbDoor.locator('[data-training-pb-value]')).toContainText('25.5 in', { timeout: 20_000 });
+    expect(
+      await pbDoor.evaluate(el => {
+        const value = el.querySelector('[data-training-pb-value]') as HTMLElement;
+        const line = el.querySelector('[data-training-pb-line]') as HTMLElement;
+        return value.scrollWidth <= value.clientWidth + 1 && line.scrollWidth <= line.clientWidth + 1 && value.getBoundingClientRect().right <= el.getBoundingClientRect().right;
+      })
+    ).toBe(true);
+    const shot = async (name: string) => {
+      if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/numbers-${name}-${test.info().project.name}.png`);
+    };
+    await shot('overview');
+
+    // ── History: the list asks for the reader's OWN day (not UTC's), and a week writes a session's time
+    //    the way the Overview does: "1 h", never the stopwatch "59:59". ──
+    const local = await page.evaluate(() => {
+      const p = (n: number) => String(n).padStart(2, '0');
+      const key = (d: Date) => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      const newest = new Date(Date.now() - 3 * 3_600_000); // when the newest workout started
+      return { today: key(new Date()), week: key(new Date(newest.getFullYear(), newest.getMonth(), newest.getDate() - ((newest.getDay() + 6) % 7))) };
+    });
+    const asked = page.waitForRequest(r => r.url().includes('/training/history?') && r.url().includes('kind='), { timeout: 40_000 });
+    await page.goto('/athlete?tab=training&view=history');
+    expect(new URL((await asked).url()).searchParams.get('today')).toBe(local.today);
+    await page.goto(`/athlete?tab=training&view=history&week=${local.week}`);
+    const weekRow = page.locator('[data-timeline-level="week"] [data-timeline-session]').first();
+    await expect(weekRow).toContainText('1 h', { timeout: 30_000 });
+    await expect(weekRow).not.toContainText('59:59');
+    await expect(page.locator('[data-timeline-level="week"] [data-timeline-tiles]')).toContainText('1 h');
+    await shot('week');
+
+    // ── A typed-in max is not a session: the bench chart draws the 28 logged sessions, not 29 points. ──
+    const typed = await api.post('/api/vitals', { data: { metric_key: 'bench_press', metric_category: 'strength', metric_label: 'Bench Press', value: 300, value_display: '300 lbs', unit: 'lbs', recorded_at: day(2), source: 'tested_max' } });
+    expect(typed.ok(), await readErrorBody(typed)).toBe(true);
+    await page.goto('/athlete?tab=training&view=exercises&exercise=bench_press');
+    const bench300 = page.locator('[data-exercise-detail="bench_press"]');
+    await expect(bench300.locator('[data-exercise-best="heaviest"]')).toContainText('300 lbs', { timeout: 30_000 });
+    await expect(bench300.locator('[data-exercise-session]')).toHaveCount(WEEKS + 1); // the typed-in max keeps its line in the list
+    await expect(bench300.locator(`svg[aria-label*="${WEEKS} sessions, latest 100 lbs"]`)).toHaveCount(1);
+    await shot('bench');
+    const typedId = Object.values((await typed.json()) as Record<string, { id: string }>)[0].id;
+    expect((await api.delete(`/api/vitals?id=${typedId}`)).status()).toBe(200);
 
     // ── Body & tests opens with the card: height, weight, and (the owner's) age. ──
     await page.goto('/athlete?tab=training&view=body');

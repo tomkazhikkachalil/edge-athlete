@@ -14,7 +14,7 @@ import FaIcon from '@/components/FaIcon';
 import { faDumbbell } from '@/lib/icons/fa/dumbbell';
 import { activityGlyph } from '@/lib/activities/activity-icons';
 import { ACTIVITY_TYPE_DEFS, isActivityType } from '@/lib/activities/catalog';
-import { formatDistance, formatDuration, type DistanceUnit } from '@/lib/activities/format';
+import { formatDistance, type DistanceUnit } from '@/lib/activities/format';
 import {
   dateOfKey,
   dayRangeLabel,
@@ -106,7 +106,7 @@ function SessionRow({ session: s, unit, onOpen }: { session: TimelineSession; un
     def ? def.label : 'Workout',
     new Date(s.startedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
     s.distanceM ? formatDistance(s.distanceM, unit) : null,
-    s.seconds > 0 ? formatDuration(s.seconds) : null,
+    s.seconds > 0 ? totalTimeLabel(s.seconds) : null,
     typeof s.effort === 'number' ? `Effort ${s.effort}` : null,
   ].filter(Boolean).join(' · ');
   const body = (

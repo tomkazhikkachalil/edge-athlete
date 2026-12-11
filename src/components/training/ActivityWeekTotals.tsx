@@ -1,6 +1,7 @@
 'use client';
 
-import { formatDistance, formatDuration, type DistanceUnit } from '@/lib/activities/format';
+import { formatDistance, type DistanceUnit } from '@/lib/activities/format';
+import { totalTimeLabel } from '@/lib/training/timeline';
 import type { WeekTotal } from '@/lib/activities/totals';
 import { shortActivityDate } from './ActivityHistoryRow';
 
@@ -15,7 +16,7 @@ export default function ActivityWeekTotals({ totals, unit }: { totals: WeekTotal
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h4 className="text-sm font-semibold text-primary">This week</h4>
         <p className="text-sm text-secondary tabular-nums">
-          {formatDistance(thisWeek.distanceM, unit)} · {formatDuration(thisWeek.seconds)} · {thisWeek.count} {thisWeek.count === 1 ? 'activity' : 'activities'}
+          {formatDistance(thisWeek.distanceM, unit)} · {totalTimeLabel(thisWeek.seconds)} · {thisWeek.count} {thisWeek.count === 1 ? 'activity' : 'activities'}
         </p>
       </div>
       <div className="mt-4 flex items-end gap-1 h-20" role="img" aria-label="Distance per week, last 12 weeks">
