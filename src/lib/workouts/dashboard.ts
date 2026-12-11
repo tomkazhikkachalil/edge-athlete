@@ -9,6 +9,7 @@
 import { BODY_METRIC_MAP } from '@/lib/body-metrics-config';
 import { serverToEntries, type ServerWorkoutSession } from './serialize';
 import { toLbs } from './summary';
+import { workoutUnit } from './prs';
 import {
   sessionsStreakWeeks,
   sessionsWeeklySummary,
@@ -88,6 +89,8 @@ export function workoutToSession(session: ServerWorkoutSession): TrainingSession
     title: session.title || 'Workout',
     ...(distanceM !== null ? { distanceM } : {}),
     ...(typeof session.effort === 'number' ? { effort: session.effort } : {}),
+    // The unit it was logged in, for a reader with no lifting unit chosen (340).
+    ...(workoutUnit(serverToEntries(session)) === 'kg' ? { kg: true } : {}),
     // Unposted (Training fixes PR 4): the owner's Training says "Finish posting" on the row.
     ...(session.status === 'completed' && !session.post_id && !session.share_decided_at ? { unposted: true } : {}),
   };

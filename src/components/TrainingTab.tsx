@@ -24,6 +24,7 @@ import {
   type ActivitySession,
   type TrainingSession,
 } from '@/lib/training/sessions';
+import { loggedLiftUnit } from '@/lib/training/session-math';
 import { ACTIVITY_TYPE_DEFS, isActivityType } from '@/lib/activities/catalog';
 import { formatDistance, readUnitPreference } from '@/lib/activities/format';
 import { formatDuration } from '@/lib/workouts/summary';
@@ -505,6 +506,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         onOpenWeek={weekly.workouts > 0 ? () => openScope({ level: 'week', week: weekKeyOf(new Date()) }) : undefined}
         onOpenStreak={() => setShowActivityOverlay(true)}
         onOpenPb={key => { changeView('body'); setMetricOverlayKey(key); }}
+        loggedUnit={loggedLiftUnit(sessions)}
       />
 
       <PinnedBests pins={pins.resolved} onOpen={openPin} />

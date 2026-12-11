@@ -4,8 +4,10 @@ import { useMemo, useState } from 'react';
 import TrainingOverlay from './TrainingOverlay';
 import RoundedBarChart from './RoundedBarChart';
 import { sessionsWeeklyBars, type TrainingSession } from '@/lib/training/sessions';
+import { loggedLiftUnit } from '@/lib/training/session-math';
 import { formatVolume, formatDuration } from '@/lib/workouts/summary';
 import { parseDateLocal } from '@/lib/formatters';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 
 /**
  * The larger window behind the Weekly Activity bubble: a 12-week view with
@@ -26,6 +28,9 @@ const weekLabel = (weekStart: string) =>
 
 export default function WeeklyActivityOverlay({ sessions, onClose, onOpenWeek }: WeeklyActivityOverlayProps) {
   const bars = useMemo(() => sessionsWeeklyBars(sessions, 12), [sessions]);
+  // The reader's lifting unit (340); not chosen = the unit these workouts were logged in.
+  const chosenUnit = useLiftUnit().unit;
+  const liftUnit = chosenUnit ?? loggedLiftUnit(sessions);
   const [view, setView] = useState<'sessions' | 'load'>('sessions');
   const trained = bars.filter(b => b.workouts > 0).length;
 
@@ -85,7 +90,7 @@ export default function WeeklyActivityOverlay({ sessions, onClose, onOpenWeek }:
               </span>
               <span className="text-xs text-muted text-right">
                 {bar.workouts} session{bar.workouts !== 1 ? 's' : ''}
-                {bar.volumeLbs > 0 && <> · {formatVolume(bar.volumeLbs)}</>}
+                {bar.volumeLbs > 0 && <> · {formatVolume(bar.volumeLbs, liftUnit)}</>}
                 {bar.seconds > 0 && <> · {formatDuration(bar.seconds)}</>}
                 {bar.rated > 0 && <span data-week-load={bar.load}> · load {bar.load.toLocaleString()}</span>}
                 {onOpenWeek && bar.workouts > 0 && <span aria-hidden="true"> ›</span>}

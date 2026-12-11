@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { Bookmark, ChevronDown, ChevronUp, Dumbbell, Globe, Pencil, Trash2 } from 'lucide-react';
 import { computeSummary, formatDuration, formatVolume } from '@/lib/workouts/summary';
+import { workoutUnit } from '@/lib/workouts/prs';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { entriesToRoutineExercises } from '@/lib/workouts/routines';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import WorkoutDetailItems from './WorkoutDetailItems';
@@ -43,6 +45,8 @@ export default function WorkoutCard({
   const { showError, showNotice } = useToast();
   const entries = useMemo(() => serverToEntries(session), [session]);
   const summary = useMemo(() => computeSummary(entries), [entries]);
+  // The reader's lifting unit (340); not chosen = the unit most of this workout was logged in.
+  const liftUnit = useLiftUnit().unit ?? workoutUnit(entries);
 
   const dateLabel = new Date(session.started_at).toLocaleDateString('en-US', {
     month: 'short',
@@ -165,7 +169,7 @@ export default function WorkoutCard({
               </p>
               {summary.totalVolumeLbs > 0 && (
                 <p className="text-xs text-brand-fg font-semibold mt-0.5">
-                  {formatVolume(summary.totalVolumeLbs)} total volume
+                  {formatVolume(summary.totalVolumeLbs, liftUnit)} total volume
                 </p>
               )}
             </div>

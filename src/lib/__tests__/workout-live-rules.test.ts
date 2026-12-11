@@ -110,7 +110,7 @@ describe('"Last time" (C1)', () => {
     ]);
     // Today has a warm up first: the working sets still line up with last time's working sets.
     const today = [set(1, 10, 45, { setType: 'warmup' }), set(2, 5, 100), set(3, 5, 100), set(4, 5, 100)];
-    expect(lastForSets(last.bench_press, today).map(lastLabel)).toEqual([null, 'Last 5 × 100', 'Last 4 × 100', null]);
+    expect(lastForSets(last.bench_press, today).map(l => lastLabel(l))).toEqual([null, 'Last 5 × 100', 'Last 4 × 100', null]);
     expect(lastForSets(undefined, today)).toEqual([null, null, null, null]);
   });
 

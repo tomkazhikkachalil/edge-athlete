@@ -7,6 +7,7 @@ import ProgressRing from './ProgressRing';
 import StreakBadge from './StreakBadge';
 import { formatVolume, formatDuration } from '@/lib/workouts/summary';
 import { parseDateLocal } from '@/lib/formatters';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { isRecentPB } from '@/lib/training/derive';
 import { categoryAccent, metricCategory } from './category-colors';
 import type { WeeklySummary, LatestPB } from '@/lib/workouts/dashboard';
@@ -42,6 +43,8 @@ interface TrainingHeroProps {
   onOpenWeek?: () => void;
   onOpenStreak?: () => void;
   onOpenPb?: (metricKey: string) => void;
+  /** The unit this athlete's lifts were logged in: what the week's volume reads in for a reader with no lifting unit chosen. */
+  loggedUnit?: 'lb' | 'kg';
 }
 
 function DeltaGlyph({ now, prior }: { now: number; prior: number }) {
@@ -71,8 +74,10 @@ function Stat({
 
 export default function TrainingHero({
   profile, isOwnProfile, summary, streak, activeDays, pb,
-  heightDisplay, weightDisplay, onOpenMetric, onOpenWeek, onOpenStreak, onOpenPb,
+  heightDisplay, weightDisplay, onOpenMetric, onOpenWeek, onOpenStreak, onOpenPb, loggedUnit = 'lb',
 }: TrainingHeroProps) {
+  // The reader's lifting unit (340); not chosen = the unit the lifts were logged in.
+  const liftUnit = useLiftUnit().unit ?? loggedUnit;
   const streakBadge = streak > 0 && onOpenStreak ? (
     <button type="button" onClick={onOpenStreak} className="ea-interactive inline-flex min-h-[44px] items-center rounded-full" aria-label={`${streak}-week streak. See the weeks.`} data-training-streak-door="">
       <StreakBadge weeks={streak} />
@@ -197,7 +202,7 @@ export default function TrainingHero({
         />
         <Stat
           icon={Weight}
-          value={summary.volumeLbs > 0 ? formatVolume(summary.volumeLbs) : '0 lbs'}
+          value={formatVolume(summary.volumeLbs > 0 ? summary.volumeLbs : 0, liftUnit)}
           label="Volume"
           delta={{ now: summary.volumeLbs, prior: summary.prior.volumeLbs }}
         />

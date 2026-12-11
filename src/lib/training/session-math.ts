@@ -36,6 +36,23 @@ export interface TrainingSession {
   effort?: number | null;
   /** Training fixes PR 4 (Oct 21 2026): a finished workout whose Post or Done was never reached — "Finish posting". Workouts only. */
   unposted?: boolean;
+  /** Dec 10 2026: most of this workout's weighted sets were logged in kg. Absent = lb, or no weight. Workouts only. */
+  kg?: boolean;
+}
+
+/**
+ * The unit an athlete's lifts are logged in, for a reader who has not chosen a lifting unit (340): kg when
+ * more of their lifting workouts were logged in kg than in lb, else lb. The totals themselves are pounds.
+ */
+export function loggedLiftUnit(sessions: readonly TrainingSession[]): 'lb' | 'kg' {
+  let kg = 0;
+  let lb = 0;
+  for (const s of sessions) {
+    if (s.kind !== 'workout' || !(s.volumeLbs > 0)) continue;
+    if (s.kg) kg++;
+    else lb++;
+  }
+  return kg > lb ? 'kg' : 'lb';
 }
 
 export interface WeekTotals {

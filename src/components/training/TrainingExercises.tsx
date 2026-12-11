@@ -16,6 +16,7 @@ import { formatPr, PR_SHORT_LABELS } from '@/lib/workouts/prs';
 import ExerciseDetailOverlay from './ExerciseDetailOverlay';
 import TestedMaxForm from './TestedMaxForm';
 import { useAuth } from '@/lib/auth';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
 import type { TrainingPin } from '@/lib/training/pins';
 
 type Wire = Omit<ExerciseSummary, 'lastAt' | 'sessions'> & { lastAt: string | null; sessions: number | null };
@@ -64,7 +65,9 @@ export default function TrainingExercises({ profileId, isOwnProfile, openRef, on
   }, [profileId, reload]);
 
   const groups = useMemo(() => (state.kind === 'ready' ? groupByArea(state.exercises as ExerciseSummary[]) : []), [state]);
-  const ready = state.kind === 'ready' ? state : null;
+  // The reader's lifting unit (340); not chosen = the unit the server found most of this athlete's sets logged in.
+  const { unit: chosenUnit } = useLiftUnit();
+  const ready = state.kind === 'ready' ? { ...state, unit: chosenUnit ?? state.unit } : null;
 
   return (
     <section className="space-y-4" data-training-exercises={ready ? ready.exercises.length : state.kind}>

@@ -10,6 +10,8 @@ import { exerciseRefOf } from '@/lib/workout-config';
 import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
 import { lastFill, suggestedFill, type ExerciseSuggestion } from '@/lib/workouts/routine-preview';
 import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
+import { readLiftUnit } from '@/lib/activities/unit-prefs-server';
+import { defaultStepFor, setInUnit } from '@/lib/workouts/weight-unit';
 import { autoTagSets } from '@/lib/workouts/set-types';
 import { isLiftExercise } from '@/lib/workouts/live-rules';
 import { readRoutineSessions } from '@/lib/workouts/routine-server';
@@ -379,6 +381,10 @@ export async function POST(request: NextRequest) {
       }
 
       if (plan) {
+        // 340: the athlete's lifting unit. A planned weight saved in the other unit starts as the nearest weight they
+        // can load in theirs (their weight step, else 5 lb / 2.5 kg). Not chosen = every set starts as it was saved.
+        const liftUnit = await readLiftUnit(supabase, user.id);
+        const loadStep = liftUnit ? (await readTrainingSettings(supabase, user.id)).weightStep ?? defaultStepFor(liftUnit) : 0;
         // Copy-on-start: materialize the plan's exercises — each set prefilled from the routine's planned set (335), never ticked
         // 336 (Task C2): the leading warm ups are tagged at the start, from the weights the wells were given.
         const seeded = routineToEntries(plan.exercises, undefined, fill)
@@ -386,6 +392,7 @@ export async function POST(request: NextRequest) {
             const note = suggestionNotes[i];
             return note ? { ...e, sets: e.sets.map(s => (s.weight === note.weight ? { ...s, suggestedWeight: note.weight, suggestionReason: note.reason } : s)) } : e;
           })
+          .map(e => (liftUnit ? { ...e, sets: e.sets.map(s => setInUnit(s, liftUnit, loadStep)) } : e))
           .map(e => (isLiftExercise(e) ? { ...e, sets: [...autoTagSets(e.sets, { planned: true })] } : e));
         const result = await insertSessionEntries(supabase, session.id, user.id, seeded);
         if (!result.ok) {

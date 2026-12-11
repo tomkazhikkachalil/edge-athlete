@@ -26,7 +26,8 @@ import { ageForVisitors } from '@/lib/profiles/age-server';
 // off their own profile row; a viewer never receives it.
 // dob (Tom, Dec 10 2026): the date of birth never reaches a visitor's browser.
 // They get `age`, a number worked out here (ageForVisitors), in its place.
-const OWNER_ONLY_FIELDS = ['email', 'phone', 'birthday', 'dob', 'gender', 'postal_code', 'nickname', 'recruiting_profile', 'favourite_sports', 'unit_system'] as const;
+// lift_unit (340): the reader's own lb / kg choice, as unit_system is.
+const OWNER_ONLY_FIELDS = ['email', 'phone', 'birthday', 'dob', 'gender', 'postal_code', 'nickname', 'recruiting_profile', 'favourite_sports', 'unit_system', 'lift_unit'] as const;
 
 // Minimal subset for blocked viewers — exactly what PrivateProfileView needs.
 const MINIMAL_FIELDS = [

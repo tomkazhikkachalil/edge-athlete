@@ -1,6 +1,8 @@
 'use client';
 
 import { useUnitSystem } from '@/hooks/useUnitSystem';
+import { useLiftUnit } from '@/hooks/useLiftUnit';
+import { shownWeight } from '@/lib/workouts/weight-unit';
 import { readingFor, type HoleTone, type PlateTone, type StatPlateData } from '@/lib/posts/attachment';
 
 /**
@@ -49,7 +51,13 @@ function plateTextColour(plate: StatPlateData): string {
 
 export default function StatPlate({ plate, className = '' }: { plate: StatPlateData; className?: string }) {
   const { sys } = useUnitSystem();
-  const reading = readingFor(plate, sys === 'imperial' ? 'mi' : 'km');
+  const { unit: liftUnit } = useLiftUnit();
+  const read = readingFor(plate, sys === 'imperial' ? 'mi' : 'km');
+  // A workout's heaviest set arrives in the unit it was logged in ("lb" / "kg"): it reads in the reader's lifting unit (340).
+  const loggedIn = plate.kind === 'workout' && (read.unit === 'kg' || read.unit === 'lb') ? read.unit : null;
+  const reading = loggedIn && liftUnit && liftUnit !== loggedIn && Number.isFinite(Number(read.headline))
+    ? { ...read, headline: shownWeight(Number(read.headline), loggedIn === 'kg' ? 'kg' : 'lbs', liftUnit), unit: liftUnit }
+    : read;
   const colour = plateColour(plate);
   return (
     <div className={`ea-mech ${className}`} data-stat-plate={plate.kind}>

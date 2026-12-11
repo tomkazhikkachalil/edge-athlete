@@ -151,6 +151,9 @@ export interface Profile {
   // The account's unit system (migration 293): 'metric' | 'imperial'. `unknown`
   // on purpose: always read through sanitizeUnitSystem (unit-prefs.ts).
   unit_system?: unknown;
+  // The account's lifting unit (migration 340): 'lb' | 'kg'. `unknown` on
+  // purpose: always read through sanitizeLiftUnit (workouts/weight-unit.ts).
+  lift_unit?: unknown;
   // Note: Sport-specific settings (golf, hockey, etc.) are now stored in the sport_settings table
 }
 
