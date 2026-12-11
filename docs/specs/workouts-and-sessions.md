@@ -414,3 +414,18 @@ Three parts, no migration. The tagging model, the counting rule, "Set muscles", 
 - **Where it applies:** the Overview (week's volume, the week window), History cards and the session page, Exercises list and exercise page (bests, chart, session lines, the tested-max form's default), pinned bests, the routine preview (last, start, the volume chart), the live workout (wells, "Last"), the finish screen, the feed's workout card, the attached workout plate, grid tiles. The Muscles view counts sets and shows no weight.
 - **Not covered:** body weight (a body measurement with its own unit on each entry), equipment, and text an athlete typed themselves (a caption, a note).
 - Pinned by `workout-weight-unit.test.ts` and `e2e/training-lift-unit.spec.ts`.
+
+## Dec 11 2026 — one rule for how long a workout took (#1756)
+
+`sessionSeconds` (`src/lib/workouts/dashboard.ts`) is the one rule: the stored duration, else end minus start, 0 when untimed. The Overview already used it; History's reader (`timeline-server.ts`) read the stored duration alone and counted 0 where the Overview counted the wall-clock. History now calls the same function. Pinned in `training-timeline.test.ts`.
+
+## Dec 11 2026 — a guardian on their athlete's Training: the owner's view, read-only (Tom; #1757)
+
+The Training routes answer a full guardian as the owner (`resolveActivityAccess`). The page now draws it that way, and offers nothing that writes: every write behind the tab's owner buttons is the CALLER's own account, so a button shown to a guardian would write to the guardian.
+
+- `TrainingTab` works out `guardianView` (not the owner, and the profile is in `managedProfiles`: full guardian seats only) and `ownerView = isOwnProfile || guardianView`. Both profile routes get it (it is computed inside the tab).
+- **Follows `ownerView` / `guardianView` (what is read):** all three body tiles and the body page (age, date of birth); a grey "Not posted" mark on a workout not yet posted, on the Overview row and the History card; the rest time on the workout card.
+- **Stays on `isOwnProfile` (every button):** Start, Log Past Workout, Log Training, Add Metric, the settings gear, Edit / Share / Finish posting / Save as routine / Delete on a card. **Stays on `isSelf`:** pins, tested maxes, Muscles, Connect a watch.
+- A view-only family seat and a visitor are unchanged: the server answers them as visitors.
+- Not covered: the activity's own page (`/activities/[id]`) still shows a guardian the owner's controls.
+- Pinned by `training-guardian-view.test.ts` and `e2e/training-guardian-view.spec.ts`.
