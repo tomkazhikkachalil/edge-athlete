@@ -12,7 +12,7 @@ import { useFamilyWeek } from '@/lib/calendar/use-family-week';
 import { nextEventPerChild } from '@/lib/calendar/next-event';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { backOr } from '@/lib/nav-back';
-import { formatAge, formatDisplayName } from '@/lib/formatters';
+import { formatDisplayName } from '@/lib/formatters';
 import { parkPurgeDate } from '@/lib/account-park';
 import { messagingChip, visibilityChip } from '@/lib/guardian-rollup';
 import { isControlPreset, presetLabel } from '@/lib/family/controls';
@@ -59,7 +59,8 @@ interface HomeAthlete {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
-  dob: string | null;
+  /** Whole years, from the roster. The birth date itself is not read here. */
+  age?: number | null;
   supervision_state: string | null;
   visibility: string | null;
   messaging_permission: string | null;
@@ -474,8 +475,8 @@ export default function FamilyHome() {
                           <Link href={`/athlete/${a.id}`} className="min-w-0 flex-1" aria-label={`View ${fullName(a)}'s profile`}>
                             <span className="block truncate text-base font-bold text-primary">{fullName(a)}</span>
                             <span className="block truncate text-xs text-muted">
-                              {a.dob ? formatAge(a.dob) : ''}
-                              {a.dob && a.handle ? ' · ' : ''}
+                              {a.age != null ? a.age : ''}
+                              {a.age != null && a.handle ? ' · ' : ''}
                               {a.handle ? `@${a.handle}` : ''}
                             </span>
                           </Link>
@@ -538,8 +539,8 @@ export default function FamilyHome() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-lg font-bold text-primary">{fullName(selected)}</p>
                     <p className="truncate text-xs text-muted">
-                      {selected.dob ? formatAge(selected.dob) : ''}
-                      {selected.dob && selected.handle ? ' · ' : ''}
+                      {selected.age != null ? selected.age : ''}
+                      {selected.age != null && selected.handle ? ' · ' : ''}
                       {selected.handle ? `@${selected.handle}` : ''}
                     </p>
                   </div>

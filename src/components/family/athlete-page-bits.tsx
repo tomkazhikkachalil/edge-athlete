@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { usePopoverDismiss } from '@/hooks/usePopoverDismiss';
 import { backOr } from '@/lib/nav-back';
-import { formatAge, formatDisplayName } from '@/lib/formatters';
+import { formatDisplayName } from '@/lib/formatters';
 import { ringState } from '@/lib/family/athlete-ring';
 import type { ConsentState } from '@/lib/consent';
 import FaIcon from '@/components/FaIcon';
@@ -90,7 +90,8 @@ export interface HeroAthlete {
   display_name: string | null;
   handle: string | null;
   avatar_url: string | null;
-  dob: string | null;
+  /** Whole years, from the roster. The birth date itself is not read here. */
+  age?: number | null;
   visibility: string | null;
   consentState: ConsentState;
   hasLogin: boolean;
@@ -184,8 +185,8 @@ export function FamilyAthleteHero({
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold text-primary">{name}</h1>
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-            {athlete.dob && <span>{formatAge(athlete.dob)}</span>}
-            {athlete.dob && athlete.handle && <span aria-hidden="true">·</span>}
+            {athlete.age != null && <span>{athlete.age}</span>}
+            {athlete.age != null && athlete.handle && <span aria-hidden="true">·</span>}
             {athlete.handle && <span className="truncate">@{athlete.handle}</span>}
             {transferred && <span>· Transferred</span>}
           </p>
