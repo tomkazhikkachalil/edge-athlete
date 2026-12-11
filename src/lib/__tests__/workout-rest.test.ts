@@ -228,7 +228,8 @@ describe('the screen', () => {
     // Rest is personal: never on the post, the tiles' stats line, or a visitor's diary card.
     expect(read('src/components/workouts/WorkoutPostCard.tsx')).not.toMatch(/rest_seconds|active_seconds|avg_rest_seconds|Rest \$\{/);
     expect(read('src/lib/sports/stats-summary.ts')).not.toMatch(/num\(statsData\.rest_seconds\)|\} rest`/);
-    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/isOwnProfile && \(summary\.restSeconds \?\? 0\) > 0/);
+    // The owner's side only: the athlete, and a guardian reading their athlete's diary (Dec 11 2026). Never a visitor.
+    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/\(isOwnProfile \|\| guardianView\) && \(summary\.restSeconds \?\? 0\) > 0/);
     // The owner's finish summary keeps its rest cards.
     expect(read('src/components/workouts/FinishFlow.tsx')).toMatch(/data-summary-rest=/);
   });
