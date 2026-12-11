@@ -16,7 +16,7 @@ Each file holds the conventions of one area, moved verbatim from CLAUDE.md on Oc
 | `calendar.md` | Calendar: a repeating event's schedule changes from one event on, as a split (migration 302) |
 | `support.md` | Support and reporting |
 | `play.md` | Play: badges, rivalries, cheers, challenges |
-| `activities.md` | Activities: imported, connected, live-recorded; set up before Start and the per-type layout table (Programs E and F, Oct 20 2026) |
+| `activities.md` | Activities: imported, connected, live-recorded; set up before Start and the per-type layout table (Programs E and F, Oct 20 2026); the activity page by family seat — a full guardian's writes land on the child, a view-only seat is read-only (Dec 11 2026) |
 | `install-and-push.md` | Download the app, push notifications, the icon badge |
 | `feed-and-posts.md` | Feed and posts: likes and impact, drafts, profile cover, posting audience, the feed switch; the General post composer (one page, the slide, Save draft on the device, one attached activity and its stat plate, one location — Nov 26 2026, mig 321); the feed's viewer side is one call (Oct 27 2026, mig 281); the like toggle is one call (mig 282); search's decoration rides the search call (mig 283, docs/SEARCH.md); the notifications page is one call (mig 284, `install-and-push.md`) |
 | `golf-course-data.md` | Golf course data: near me, elevation, hole detail, course flow, the map sweep; the weather at the course for a live round (Open-Meteo, Oct 29 2026 — the rule is in `golf-round-setup.md`'s Conditions step) |
