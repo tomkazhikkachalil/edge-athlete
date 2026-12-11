@@ -17,6 +17,7 @@ import {
   weekSessions,
   type TimelineSession,
 } from '../training/timeline';
+import { formatDuration } from '../workouts/summary';
 
 // Training's timeline ("one wave", phase 2, Nov 2026): Year → Month → Week → Session,
 // grouped in the viewer's own calendar. Instants are built from LOCAL parts, so the
@@ -142,7 +143,13 @@ describe('training timeline', () => {
     expect(totalTimeLabel(2700)).toBe('45 min');
     expect(totalTimeLabel(5400)).toBe('1 h 30 min');
     expect(totalTimeLabel(7200)).toBe('2 h');
-    expect(totalTimeLabel(96.4 * 3600)).toBe('96 h');
+    expect(totalTimeLabel(96.4 * 3600)).toBe('96 h 24 min');
+    // One spelling with the Overview (formatDuration): the minutes stay from 10 h up,
+    // 59:59 is an hour, a few seconds are a minute, and nothing is "0 min".
+    expect(totalTimeLabel(12 * 3600 + 5 * 60)).toBe(formatDuration(12 * 3600 + 5 * 60));
+    expect(totalTimeLabel(3599)).toBe('1 h');
+    expect(totalTimeLabel(20)).toBe('1 min');
+    expect(totalTimeLabel(0)).toBe('0 min');
     expect(dayRangeLabel('2026-11-09', '2026-11-15')).toBe('Nov 9 – 15');
     expect(dayRangeLabel('2026-11-30', '2026-12-06')).toBe('Nov 30 – Dec 6');
     expect(dayRangeLabel('2026-11-30', '2026-11-30')).toBe('Nov 30');

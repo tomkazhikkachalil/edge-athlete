@@ -394,6 +394,15 @@ Three parts, no migration. The tagging model, the counting rule, "Set muscles", 
 - **A body measurement is not a record.** Height, weight, wingspan and body fat (`lower_is_better: null`) have no best: `computeMetricStats` answers `best: null`, so no "Personal Best" badge, no "PB:" line and no star in the history. A test keeps all three.
 - Pinned by `profile-age.test.ts`, `e2e/guardian-show-age.spec.ts`, `e2e/training-tab-numbers.spec.ts`.
 
+## Dec 10 2026 — the report's five small items
+
+- **The latest best is never cut.** In the hero the name may wrap; the value does not break and is not truncated (`TrainingHero`, `data-training-pb-value`).
+- **One spelling of a time in Training:** `formatDuration` (`workouts/summary.ts`): "55 min", "1 h 5 min". History's totals, its week rows and the activities' "This week" go through `totalTimeLabel` (`training/timeline.ts`), which is that function, with nothing at all as "0 min". A live stopwatch (`formatElapsed`) and one activity's own tiles and pace keep the clock.
+- **The "by session" chart is the logged sessions** (`sessionChartPoints`, `exercise-list.ts`). A tested max stays in the bests and in the list under the chart; it is never a point on the line. The owner's own hidden session stays in the owner's chart, as everywhere else the owner looks; a visitor never receives it.
+- **The streak is all-time.** `?sessions=1` also sends `streakStarts`: when every session the viewer may see started (`readSessionStarts`, `timeline-server.ts`, the timeline's row rules, up to 10,000 a table). The tab counts the streak from those; the week numbers and bars keep the 52-week list. If the all-time read fails, the streak falls back to the year.
+- **The activities' "This week" is the reader's week.** The browser sends its own day (`?today=YYYY-MM-DD`); `clientToday` (`activities/totals.ts`) accepts it only when well-formed and within a day of the server's UTC day.
+- Pinned by `exercise-list.test.ts`, `training-timeline.test.ts`, `training-tab-numbers.test.ts`, `activities/__tests__/server-helpers.test.ts`, `e2e/training-tab-numbers.spec.ts`.
+
 ## Dec 10 2026 — one lifting unit, lb or kg (Tom's decision on the report; migration 340)
 
 - **One setting drives every lifted weight on screen**: `profiles.lift_unit` (`lb` | `kg`), chosen in Training settings ("Lifting weights", `LiftUnitSetting`), read through `useLiftUnit()` (the shape of `useUnitSystem`). It is the READER's unit: an athlete who chose kg reads another athlete's lb workout in kg.

@@ -141,7 +141,7 @@ export function sessionsWeeklySummary(sessions: readonly TrainingSession[], now:
  * current week. An empty CURRENT week doesn't break the streak (on Monday
  * morning every streak would read zero otherwise); an empty PRIOR week does.
  */
-export function sessionsStreakWeeks(sessions: readonly TrainingSession[], now: Date = new Date()): number {
+export function sessionsStreakWeeks(sessions: readonly Pick<TrainingSession, 'startedAt'>[], now: Date = new Date()): number {
   const weeks = new Set<number>();
   for (const s of sessions) weeks.add(startOfWeek(new Date(s.startedAt)).getTime());
   let cursor = startOfWeek(now);

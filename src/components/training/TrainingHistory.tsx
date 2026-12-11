@@ -21,6 +21,7 @@ import { readUnitPreference, type DistanceUnit } from '@/lib/activities/format';
 import type { WeekTotal } from '@/lib/activities/totals';
 import { groupByMonth, HISTORY_KINDS, type HistoryKind } from '@/lib/training/history';
 import type { HistoryEntry } from '@/lib/training/history-server';
+import { dayKey } from '@/lib/training/timeline';
 import ActivityHistoryRow from './ActivityHistoryRow';
 import ActivityWeekTotals from './ActivityWeekTotals';
 
@@ -65,7 +66,8 @@ export default function TrainingHistory({ profileId, isOwnProfile, initialKind =
   const fetchPage = useCallback(
     async (which: HistoryKind, cursor: string | null): Promise<Page | 'hidden' | null> => {
       try {
-        const query = new URLSearchParams({ kind: which, ...(cursor ? { cursor } : {}) });
+        // `today` is the reader's own day: the activities' "This week" ends with THEIR week, not UTC's.
+        const query = new URLSearchParams({ kind: which, today: dayKey(new Date()), ...(cursor ? { cursor } : {}) });
         const res = await fetch(`/api/profile/${profileId}/training/history?${query.toString()}`, { credentials: 'include', cache: 'no-store' });
         // A 404 is the gate's refusal (blocked, departed): nothing to show, never an error.
         if (res.status === 404) return 'hidden';

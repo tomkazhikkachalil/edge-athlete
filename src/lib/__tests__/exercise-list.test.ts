@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bestSessionOf, chartKindOf, describeExercise, exerciseTimeline, groupByArea, headlineOf, summarizeExercises, type ExerciseSession } from '../workouts/exercise-list';
+import { bestSessionOf, chartKindOf, describeExercise, exerciseTimeline, groupByArea, headlineOf, sessionChartPoints, summarizeExercises, type ExerciseSession } from '../workouts/exercise-list';
 import { BODY_AREAS, EXERCISE_CATALOG } from '../workout-config';
 import type { EntryExercise, EntrySet } from '../workouts/entries';
 
@@ -88,6 +88,20 @@ describe('one exercise, session by session', () => {
     expect(exerciseTimeline(history, 'squat')).toEqual([]);
     expect(exerciseTimeline(history, 'empty')).toEqual([]);
     expect(chartKindOf([])).toBeNull();
+  });
+  it('the "by session" chart is the logged sessions, oldest first; a tested max is never a point on it', () => {
+    const tested: ExerciseSession = { id: 'tested:1', startedAt: '2026-10-10T00:00:00.000Z', title: 'Tested max', tested: true, exercises: [ex('Bench Press', 'bench_press', [set(1, 250)])] };
+    const withTested = exerciseTimeline([...history, tested], 'bench_press');
+    expect(withTested.map(p => p.sessionId)).toEqual(['s3', 'tested:1', 's2', 's1']); // still in the list under the chart
+    const chart = sessionChartPoints(withTested);
+    expect(chart.kind).toBe('heaviest');
+    expect(chart.points.map(p => [p.sessionId, p.bests.heaviest])).toEqual([['s1', 185], ['s2', 205], ['s3', 195]]);
+    // Only a tested max on the page: there is no session to chart.
+    expect(sessionChartPoints(exerciseTimeline([tested], 'bench_press'))).toEqual({ kind: null, points: [] });
+    expect(sessionChartPoints([])).toEqual({ kind: null, points: [] });
+    // The page asks this rule, not its own filter.
+    const page = readFileSync(join(process.cwd(), 'src/components/training/ExerciseDetailOverlay.tsx'), 'utf8');
+    expect(page).toContain('sessionChartPoints(detail?.timeline ?? [])');
   });
 });
 

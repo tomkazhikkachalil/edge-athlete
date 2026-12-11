@@ -156,6 +156,9 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // Training redesign PR 4 (Nov 11 2026): the week, the streak and the load count a
   // YEAR of workouts (the History route's ?sessions=1), not the list route's last 50.
   const [yearWorkouts, setYearWorkouts] = useState<TrainingSession[]>([]);
+  // When every session started, all-time (the same answer's `streakStarts`): the streak is
+  // counted from these, so it does not stop at the year's edge. Null = not sent; count the year.
+  const [streakStarts, setStreakStarts] = useState<string[] | null>(null);
   const [athleteBirthday, setAthleteBirthday] = useState<string | null>(null);
   const [currentBodyMetrics, setCurrentBodyMetrics] = useState<CurrentBodyMetrics | null>(null);
   const [heroProfile, setHeroProfile] = useState<HeroProfile | null>(null);
@@ -283,9 +286,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
             const year = await activitiesRes.json();
             setActivitySessions(Array.isArray(year.activities) ? year.activities : []);
             setYearWorkouts(Array.isArray(year.workouts) ? year.workouts : []);
+            setStreakStarts(Array.isArray(year.streakStarts) ? year.streakStarts.filter((s: unknown): s is string => typeof s === 'string') : null);
           } else {
             setActivitySessions([]);
             setYearWorkouts([]);
+            setStreakStarts(null);
           }
         } catch (e) {
           console.error('Failed to load training data:', e);
@@ -306,7 +311,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // Every session — completed workouts and activities — newest first.
   const sessions = useMemo(() => mergeTrainingSessions(yearWorkouts, activitySessions), [yearWorkouts, activitySessions]);
   const weekly = useMemo(() => sessionsWeeklySummary(sessions), [sessions]);
-  const streak = useMemo(() => sessionsStreakWeeks(sessions), [sessions]);
+  const streak = useMemo(() => sessionsStreakWeeks(streakStarts ? streakStarts.map(startedAt => ({ startedAt })) : sessions), [streakStarts, sessions]);
   const activeDays = useMemo(() => sessionsActiveDays(sessions), [sessions]);
   // ONE system of bests (Training redesign PR 6, Nov 11 2026): a lift's numbers are its exercise's
   // (logged sets and tested maxes, the Exercises view). What Body & tests holds — and what the

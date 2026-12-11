@@ -40,6 +40,24 @@ describe('a week is a calendar week, even when the clocks change', () => {
     expect(sessionsStreakWeeks(sessions, new Date(2026, 10, 25, 9))).toBe(2);
   });
 
+  it('a streak longer than a year is counted whole, from when every session started', () => {
+    // 80 weeks in a row, one session each Wednesday back from Dec 9 2026. The Overview's own
+    // list is the last 52 weeks (500 rows a table), so this read 52 or 53.
+    const starts = Array.from({ length: 80 }, (_, i) => ({ startedAt: new Date(2026, 11, 9 - 7 * i, 18).toISOString() }));
+    expect(sessionsStreakWeeks(starts, new Date(2026, 11, 10, 9))).toBe(80);
+    // The year's list alone stops at its edge.
+    expect(sessionsStreakWeeks(starts.slice(0, 52), new Date(2026, 11, 10, 9))).toBe(52);
+    // The tab counts from the all-time starts when the route sent them; the route reads them with the timeline's row rules.
+    const src = (p: string) => fs.readFileSync(path.join(process.cwd(), 'src', p), 'utf8');
+    expect(src('components/TrainingTab.tsx')).toContain('sessionsStreakWeeks(streakStarts ? streakStarts.map(startedAt => ({ startedAt })) : sessions)');
+    expect(src('app/api/profile/[profileId]/training/history/route.ts')).toContain('readSessionStarts(admin, profileId, access.audience)');
+    const reader = src('lib/training/timeline-server.ts');
+    const starter = reader.slice(reader.indexOf('export async function readSessionStarts'), reader.indexOf('export async function readTrainingTimeline'));
+    expect(starter).toContain(".select('started_at')");
+    expect(starter).toContain(".is('profile_hidden_at', null).not('share_decided_at', 'is', null)");
+    expect(starter).toContain(".eq('only_me', false)");
+  });
+
   it('"last week" is the whole week before, from its Monday midnight', () => {
     // Now: Wed Nov 4 2026. Last week began Mon Oct 26 00:00; a fixed 168 hours began it at 01:00.
     const early = session(2026, 10, 26, 0, { startedAt: new Date(2026, 9, 26, 0, 30).toISOString() });
