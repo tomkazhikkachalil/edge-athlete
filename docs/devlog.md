@@ -1,5 +1,25 @@
 # Development Log
 
+## December 11, 2026 (18:41) — The "Suggested" start's warm-up cutoff compares in pounds; the sweep of every other weight comparison (`e2cf4b1f`, #1766)
+
+Tom: fix the warm-up cutoff, convert both sides to one unit, rewrite no stored set, add a spec with a mixed lb and kg routine, and list any other raw-number comparison before fixing those. No migration.
+
+**The bug.** `suggestedSets` (`routine-preview.ts`) keeps a set under 70 % of the rated set (a warm up) and moves the rest to the suggested weight. The test was on raw numbers, and the sets of one exercise can be in lb and in kg. A 95 lb warm up under a 100 kg rated set read as `95 >= 70` and was raised to the suggested 105 kg; a 100 kg working set beside a 225 lb rated set read as `100 >= 157.5`, false, and was left behind.
+
+**The fix.** Both sides go through `toLbs` (`summary.ts`). One line of behaviour; a working set still takes the suggestion's weight and unit, a warm up keeps its own. Nothing stored is rewritten: "Suggested" fills one new workout.
+
+**The sweep (read, not run).** Every place a set's weight is compared, ranked or summed. Correct already, all in pounds first: personal records, heaviest set, estimated max, the PB lamp, every volume total (session, week, group, routine bars), the automatic warm-up and drop-set rules, the chart, the feed card and the attached plate. No SQL function aggregates set weights. Still raw, all around the suggested MARK, listed for Tom and not fixed:
+- `POST /api/workouts`: a set is marked suggested when its number equals the suggestion's, whatever its unit.
+- `ExerciseCard.tsx`: the gold mark compares `weight` with `suggestedWeight`, which has no unit; a suggested 105 lb switched to kg still reads as suggested.
+- `live-rules.ts`: a unit switch alone does not drop the stored suggestion and its reason.
+- Not comparisons: the weight step has no unit of its own; with no unit chosen the preview's "Top" label takes the first set's unit.
+
+**Proof.** `npm run verify` exit 0 (7,717 tests). `workout-live-rules.test.ts`: both directions, the 70 % line in pounds (72 kg against 71 kg beside 225 lb), the session read unchanged; three of the four fail on the old code. `e2e/workout-suggested-mixed-units.spec.ts` (its own account, phone and large width): a routine with a 95 lb warm up and 100 kg working sets, one finished workout rated 5+ left, then `startWith: 'suggested'`. On the unfixed build the new workout's first set came back 105 kg; on the fix it is 95 lb, 105 kg, 105 kg, and the workout it read and the saved routine are unchanged. Staging, own port: that spec, `workout-routine-preview`, `workout-routine-weights`, `training-lift-unit` pass at both widths. `npm audit --omit=dev` 0; guardrails, blocklists, `check:schema`, `check:schema:prod` clean.
+
+**Production** (`e2cf4b1f`): the new spec passes at both widths. Smoke `mobile` 3 pass, 1 by design (`tab-bar`); `desktop` 15 pass, 2 by design (`landing`, `org-site`).
+
+**Seen in the review pictures, not changed.** At phone width the four "Start with" keys clip the selected "Suggested" to "Suggeste". The open row says "Top lbs" over a "100 kg" bar; the 95 lb set and the reason line ("up 4% to 105") carry no unit.
+
 ## December 11, 2026 (17:27) — The two failing specs, fixed: `/` waits for the fresh profile before a first-run redirect; `guardian-console` skips with the family switch on (`08b7cf38`, #1764)
 
 Tom said to go ahead with both fixes from the entry below. No migration.
