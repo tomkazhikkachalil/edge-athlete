@@ -20,7 +20,7 @@ import type { GolfProfileData } from '../types';
 import { day, dayYear, MechTable, one, pctOf, RoundRow } from './parts';
 
 const roundKey = (id: string) => `round:${id}`;
-type Load = { key: string; state: 'loading' | 'error' } | { key: string; state: 'ready'; history: GolfCourseHistory | null; holes: Record<string, GolfHoleRow[]> };
+type Load = { key: string; state: 'loading' | 'error' } | { key: string; state: 'ready'; history: GolfCourseHistory | null; holes: Record<string, GolfHoleRow[]>; official: string[] };
 
 export default function GolfCourseLevel({ profileId, courseKey, data, href, basePath }: { profileId: string; courseKey: string; data: GolfProfileData; href: GolfHref; basePath: string }) {
   const [load, setLoad] = useState<Load>({ key: courseKey, state: 'loading' });
@@ -30,9 +30,9 @@ export default function GolfCourseLevel({ profileId, courseKey, data, href, base
     fetch(`/api/profile/${profileId}/sport-profile?sport=golf&course=${encodeURIComponent(courseKey)}`, { credentials: 'include' })
       .then(async r => {
         if (!r.ok) throw new Error(String(r.status));
-        return (await r.json()) as { history?: GolfCourseHistory | null; holes?: Record<string, GolfHoleRow[]> };
+        return (await r.json()) as { history?: GolfCourseHistory | null; holes?: Record<string, GolfHoleRow[]>; official?: string[] };
       })
-      .then(body => { if (!cancelled) setLoad({ key: courseKey, state: 'ready', history: body.history ?? null, holes: body.holes ?? {} }); })
+      .then(body => { if (!cancelled) setLoad({ key: courseKey, state: 'ready', history: body.history ?? null, holes: body.holes ?? {}, official: body.official ?? [] }); })
       .catch(() => { if (!cancelled) setLoad({ key: courseKey, state: 'error' }); });
     return () => { cancelled = true; };
   }, [profileId, courseKey]);
@@ -123,7 +123,7 @@ export default function GolfCourseLevel({ profileId, courseKey, data, href, base
           <h3 className="ea-mech-micro mb-2 px-1">Rounds here</h3>
           {rounds.length === 0
             ? <p className="text-sm" style={{ color: 'var(--mech-text-soft)' }}>No rounds to show here.</p>
-            : <ul className="space-y-2" data-golf-rounds="">{rounds.map(r => <li key={r.id}><RoundRow round={r} href={href({ season: golfSeasonOf(r.date), game: roundKey(r.id) })} marks={r.hidden ? ['Hidden'] : []} showYear /></li>)}</ul>}
+            : <ul className="space-y-2" data-golf-rounds="">{rounds.map(r => <li key={r.id}><RoundRow round={r} href={href({ season: golfSeasonOf(r.date), game: roundKey(r.id) })} marks={[...(ready.official.includes(r.id) ? ['Official'] : []), ...(r.hidden ? ['Hidden'] : [])]} showYear /></li>)}</ul>}
         </div>
 
         <div className="space-y-4">

@@ -1,5 +1,18 @@
 # Development Log
 
+## December 10, 2026 (20:16) — Golf, after the round: Tom's eight decisions; three become changes (branch `feat/after-round-decisions`, not merged)
+
+**What.** Tom went through the eight places where the build differed from his spec. Five stay as built: round tiles square (not 150 px), a visitor's key "History at this course", the handicap number on the feed's side card, the club info card inside the closed Course section, the two handicap labels ("Handicap est." and "HCP EST"). Three change:
+1. **The filter bar's status strip shows only while a filter is on, on every tab** (it was the Sports tab only). `FilterBar` loses `hideIdleStatus`.
+2. **A course's history page marks official rounds**, as the season list does. `readGolfCourse` asks the one rule for the rounds the viewer may list; the route sends `official`.
+3. **A hand-typed course name is read loosely** (`typedCourseName`): capitals, extra spaces and punctuation no longer make a second course; different words still do. The address cleaner in `view.ts` is the same rule. No stored data changes: the key is worked out on read.
+
+**Tests.** `golf-course-rules.test.ts` (the loose reading, key = address, the official read and its mark), `golf-profile-rules.test.ts` (the "never for the whole career" pin now ends at the course reader), `profile-spacing.spec.ts` (no idle strip on any tab).
+
+**Proof.** `npm run verify` exit 0 (7,649 tests). Staging, port 3200: `profile-spacing` and `golf-profile` in `mobile`; `profile-spacing`, `achievements` (it filters, then clears) and `golf-profile-api` in `desktop`.
+
+**Not proven.** The Official mark on a course page with a real event round in a browser, and two spellings of one typed course on screen: both rest on unit tests.
+
 ## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label (branch `fix/trends-chart-label`, not merged)
 
 **What.** Seen on Golf Trends at 1280 px after #1742: in the small "Score to par" chart the lowest scale number sat on the first date. `TrendLineChart` placed its scale numbers as a percent of a box that also held the 16 px strip for the dates, so the shorter the chart, the lower the number fell. The overlays now sit in a box that is exactly the plot; the dates hang below it. Every user of the chart (golf and sport trends, body metrics, activity streams, the admin series) gets numbers a few pixels higher, on their own gridline.
