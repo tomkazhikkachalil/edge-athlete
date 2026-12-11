@@ -1,5 +1,23 @@
 # Development Log
 
+## December 10, 2026 (22:09) — Training, Tom's four decisions: age as a number, the birth date owner-only, no badge on a body measurement, one lifting unit (lb or kg): live on production (`a7fecae6`, #1744, #1745, migrations 339 and 340)
+
+**What.** Tom answered the four open questions of the Training report.
+1. **Age to visitors (#1744).** A visitor who may see the profile sees the age as a number. On a supervised profile it stays hidden until a guardian turns on "Show age" in the Family console (`guardian_profile_switches.show_age`, migration 339). The rules are `src/lib/profiles/age.ts`; the reader is `age-server.ts`.
+2. **The birth date is owner-only (#1744).** The server works out the age and sends a visitor only that number. `/api/vitals`, `/api/profile` and `/api/public/profile` all sent the date; all three are closed. The "age at this entry" notes in a test's history are owner-only too: a run of dated ages gives the birthday away.
+3. **No badge on a body measurement (#1744).** Height, weight, wingspan and body fat carry no "Personal Best", no "PB:" line and no star.
+4. **One lifting unit (#1745).** "Lifting weights: lb | kg" in Training settings (`profiles.lift_unit`, migration 340) drives every lifted weight in Training and the workout card in the feed: volume, bests, the exercise page, history, saved routines, the live workout, the weight suggestions. The rules are `src/lib/workouts/weight-unit.ts`; the hook is `useLiftUnit`. A routine saved in the other unit starts on the nearest loadable weight (225 lbs → 102.5 kg). The weight well on the live workout holds "102.5" at 375 px (the unit key sits over its right edge).
+
+**Choices made in the build, told to Tom, not yet confirmed by him.** The lifting unit is its own setting, not `unit_system` (that one also flips km / miles and °C / °F, and its unset default is metric). Until an athlete chooses, each screen shows the unit the lifts were logged in; the weekly volume now follows it instead of always saying lbs. Stored sets are not rewritten: each keeps the number and unit that was typed, totals are worked out in pounds, the screen converts. The reader's unit drives what the reader sees, on another athlete's workout too.
+
+**Tests.** `workout-weight-unit.test.ts` (19 rules), the age rules' tests, `guardian-show-age.spec.ts`, `training-lift-unit.spec.ts` (kg chosen, 1,500 lbs → 680 kg, stored sets unchanged, a visitor still reads lbs and never receives `lift_unit`, a junk unit is a 400).
+
+**Proof.** `npm run verify` exit 0 on both branches after a merge of `main` (7,675 tests in 758 files); `npm audit --omit=dev` 0; guardrails and blocklists pass; `check:schema` exit 0. Staging, own port, production build with the family console flag: the two new specs in `mobile` and `desktop`, and nine workout and Training specs in `mobile`.
+
+**Production.** Tom ran 339 then 340 in the SQL editor before the merge; `check:schema:prod` reads "Ledger: 339 rows, head 340 — every file on disk has run here". Merged as #1744 (`12f7e97c`) then #1745; `/api/health` shows `a7fecae6`. Smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`, behind the launch gate); smoke `mobile` 3 pass, 1 fail by design (`tab-bar`'s signed-out step). `guardian-show-age`, `training-lift-unit` and `training-tab-numbers` pass in `mobile` on production. The smoke check of #1744 was cancelled once (a second push took its place in the one-slot staging queue) and passed on a re-run.
+
+**Not proven, and still open.** No real phone. A direct table read from a browser can still fetch `dob` for a profile the reader may see (RLS is by row, not by column); closing it means moving the date out of `profiles`. Body weight, equipment and typed text are not covered by the lifting unit. The smaller report items stay open: the latest best is cut short at 375 px, two spellings of a duration, the hidden session or tested max in the "by session" chart, the Overview's 52-week / 500-row cap, an activity's week in UTC. `MIGRATIONS.md` still says "Production: not yet" for 323 to 333, which the production ledger shows applied.
+
 ## December 10, 2026 (20:16) — Golf, after the round: Tom's eight decisions; three become changes: live on production (`aad49c73`, #1748)
 
 **What.** Tom went through the eight places where the build differed from his spec. Five stay as built: round tiles square (not 150 px), a visitor's key "History at this course", the handicap number on the feed's side card, the club info card inside the closed Course section, the two handicap labels ("Handicap est." and "HCP EST"). Three change:
