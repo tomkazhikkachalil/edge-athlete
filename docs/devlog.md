@@ -1,5 +1,21 @@
 # Development Log
 
+## December 11, 2026 (17:27) — The two failing specs, fixed: `/` waits for the fresh profile before a first-run redirect; `guardian-console` skips with the family switch on (`08b7cf38`, #1764)
+
+Tom said to go ahead with both fixes from the entry below. No migration.
+
+**1. `club-signup-door`: a real, narrow app race, now confirmed and fixed.** The cause in the entry below was a reading; it is now an observation. A new test (`e2e/home-stale-device-copy.spec.ts`) makes the device's remembered profile stale by hand (`onboarded_at` nulled) and holds the fresh profile read for 3 s. On the unfixed build `/` went `/ → /onboarding` for an onboarded account. Since Phase 2b the sign-in state paints the remembered copy first, and `/` routed on it.
+- The rule is now a pure function, `homeRoute(profile, profileChecked)` in `src/lib/home-route.ts`, used by `src/app/(app)/page.tsx`. An "onboarded" answer is taken at once from the copy (the stamp is never cleared, so it cannot be stale in that direction). A "not onboarded" answer waits for `profileChecked`. A scout and a managed athlete never depend on the stamp and never wait. Nothing else about `/` changed.
+- Who this could reach outside the test: any account that opened the app, finished its first run, and reopened `/` before a later read refreshed the copy. They saw their first-run door once more.
+
+**2. `guardian-console`: a stale spec, now skipped when the family switch is on.** A `beforeEach` skip on `NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1`, with the reason at the top of the file. With the switch off the spec is unchanged. The Family home is covered by `family-console-v2.spec.ts` and its siblings.
+
+**Proof.** `npm run verify` exit 0 (7,713 tests; `home-route.test.ts` pins the rule). Staging, own port, family switch on: the new test fails on the unfixed build and passes on the fix, 4 of 4 at large width and 3 of 3 at phone width (the page waits out the hold, then lands on `/athlete`); `club-signup-door` 2 of 2; `auth-login`, `hydration` pass; `guardian-console` skips whole. `npm audit --omit=dev` 0; guardrails, blocklists, `check:schema` and `check:schema:prod` clean.
+
+**Production** (`08b7cf38`): the new test passes at both widths. Smoke `mobile` 3 pass, 1 by design (`tab-bar`); `desktop` 15 pass, 2 by design (`landing`, `org-site`).
+
+**Not proven / open.** `guardian-console` was not re-run with the switch off after the change (the change is one skip line; 21 of 21 earlier today). `club-signup-door` passed 2 of 2 after the fix against about half before; more repeats hit staging's sign-up limit, so the stale-copy test is the real proof. Still Tom's calls from the entry below: consent on activity edit/hide/delete, the guardian panel's wording, the routine preview's cross-unit cutoff, posts already emptied by the feed switch.
+
 ## December 11, 2026 (14:02) — Family seats: age only for a view-only seat, the activity page by seat pinned, the feed switch keeps a post's words; two failing specs diagnosed (`6fc3e598`, #1760–#1762)
 
 Tom's answers on the three open items, plus what the work turned up. No migration.
