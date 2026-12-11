@@ -8,35 +8,9 @@ import type {
 } from './supabase';
 
 export class AthleteService {
-  // Profile operations
-  static async getAthleteProfile(profileId: string): Promise<Profile | null> {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', profileId)
-      .single();
-
-    if (error) {
-      return null;
-    }
-
-    return data;
-  }
-
-  static async updateAthleteProfile(profileId: string, updates: Partial<Profile>): Promise<Profile | null> {
-    const { data, error } = await supabase
-      .from('profiles')
-      .update(updates)
-      .eq('id', profileId)
-      .select()
-      .single();
-
-    if (error) {
-      return null;
-    }
-
-    return data;
-  }
+  // Profile operations were deleted Dec 11 2026: two unused methods that read and wrote a whole
+  // `profiles` row from the browser (`select('*')`). A browser may not read every column (341);
+  // a profile is read through useAuth() or a route.
 
   // Badge operations were deleted August 2026: `getBadges` fabricated three
   // sample badges for every athlete with an empty athlete_badges table, and

@@ -11,7 +11,6 @@ import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import SetupSteps from '@/components/family/SetupSteps';
 import ControlsPanel from '@/components/family/ControlsPanel';
 import { BTN_PRIMARY } from '@/components/family/ui';
-import { ageInYears } from '@/lib/family/controls';
 
 /**
  * Family console, screen 11, step 4 (docs/specs/family-console.md, Phase 2):
@@ -58,7 +57,8 @@ export default function SetupControlsPage() {
           <ControlsPanel
             athleteId={profileId}
             firstName={firstName}
-            age={ageInYears((athlete as { dob?: string | null }).dob ?? null, new Date())}
+            // The panel's own read carries the age: this page has no birth date (a browser cannot read one, 341).
+            age={null}
             guardianFirstName={profile?.first_name || 'You'}
             canEdit
             visibility={null}

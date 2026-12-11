@@ -52,6 +52,8 @@ async function payload(profileId: string, state: ControlsState, visibilityHeld =
     controls: state.controls,
     preset: state.preset,
     suggested: suggestedPreset(ageInYears(state.dob, new Date())),
+    // The age as a number, for the panel's words: a page no longer has the birth date to work it out from (341).
+    age: ageInYears(state.dob, new Date()),
     saved: state.saved,
     weightSuggestions,
     showAge,

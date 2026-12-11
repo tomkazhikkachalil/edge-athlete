@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
+import { useOwnPrivateProfile } from '@/hooks/useOwnPrivateProfile';
 import { useToast } from '@/components/Toast';
 import {
   clearRegistrationDraft,
@@ -70,6 +71,8 @@ export default function RegistrationWizard({
   orgName: string;
 }) {
   const { user, profile } = useAuth();
+  // Whether the account's own birth date is known: private, so not on the shared profile (341).
+  const ownPrivate = useOwnPrivateProfile();
   const { showError } = useToast();
   const plural = ORG_ROUTE_FAMILY[side];
 
@@ -178,7 +181,7 @@ export default function RegistrationWizard({
   const targetIsSelf = targetProfileId === user?.id;
   const targetChild = children.find(c => c.id === targetProfileId) ?? null;
   const targetBirthdayKnown = targetIsSelf
-    ? !!(profile as { birthday?: string | null } | null)?.birthday
+    ? !!ownPrivate.fields?.birthday // until the answer arrives the field shows; the server keeps a stored date over a typed one
     : !!targetChild?.dob;
   const season = seasons.find(s => s.id === seasonId) ?? null;
   const chosenDivision = season?.divisions.find(d => d.id === divisionId) ?? null;
