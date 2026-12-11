@@ -241,9 +241,15 @@ export function suggestionFor(e: Pick<EntryExercise, 'exerciseKey' | 'name' | 'c
   return { from: rated.weight, unit, weight: out.weight, percent: out.percent, rir, missedReps, reason: out.reason };
 }
 
-/** The sets a "Suggested" start fills: last time's sets (the saved ones when it was skipped), with the working sets at the suggested weight. A set lighter than 70 % of the rated one is a warm up and keeps its weight. */
+/**
+ * The sets a "Suggested" start fills: last time's sets (the saved ones when it was skipped), with the working sets at the
+ * suggested weight. A set lighter than 70 % of the rated one is a warm up and keeps its weight and its unit.
+ * Both sides are compared in pounds (Dec 11 2026): the sets of one exercise can be logged in lb and in kg, and the raw
+ * numbers raised a 95 lb warm up to 105 kg under a 100 kg rated set.
+ */
 function suggestedSets(base: RoutineSet[], s: ExerciseSuggestion): RoutineSet[] {
-  return base.map(set => (set.weight !== null && set.weight >= 0.7 * s.from ? { ...set, weight: s.weight, weightUnit: s.unit } : set));
+  const cutoffLbs = 0.7 * toLbs(s.from, s.unit);
+  return base.map(set => (set.weight !== null && toLbs(set.weight, set.weightUnit) >= cutoffLbs ? { ...set, weight: s.weight, weightUnit: s.unit } : set));
 }
 
 /**
