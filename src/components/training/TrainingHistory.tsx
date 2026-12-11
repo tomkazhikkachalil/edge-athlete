@@ -43,6 +43,8 @@ type State =
 interface TrainingHistoryProps {
   profileId: string;
   isOwnProfile: boolean;
+  /** A guardian reading their athlete's history: the owner's facts, no actions. */
+  guardianView?: boolean;
   /** `?tab=activities` (the old deep link) opens History already filtered to activities. */
   initialKind?: HistoryKind;
   onOpenPost: (postId: string) => void;
@@ -52,7 +54,7 @@ interface TrainingHistoryProps {
   onChanged: () => void;
 }
 
-export default function TrainingHistory({ profileId, isOwnProfile, initialKind = 'all', onOpenPost, onEditWorkout, onShareWorkout, onChanged }: TrainingHistoryProps) {
+export default function TrainingHistory({ profileId, isOwnProfile, guardianView = false, initialKind = 'all', onOpenPost, onEditWorkout, onShareWorkout, onChanged }: TrainingHistoryProps) {
   const [kind, setKind] = useState<HistoryKind>(initialKind);
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -178,6 +180,7 @@ export default function TrainingHistory({ profileId, isOwnProfile, initialKind =
                           session={entry.session}
                           onOpenPost={onOpenPost}
                           isOwnProfile={isOwnProfile}
+                          guardianView={guardianView}
                           onEdit={() => onEditWorkout(entry.id)}
                           onShare={() => onShareWorkout(entry.id)}
                           onDeleted={() => {

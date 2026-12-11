@@ -18,6 +18,8 @@ type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'error' } | { kind
 interface SessionPageProps {
   sessionId: string;
   isOwnProfile: boolean;
+  /** A guardian reading their athlete's session: the owner's facts, no actions. */
+  guardianView?: boolean;
   onScope: (scope: HistoryScope) => void;
   onOpenPost: (postId: string) => void;
   onEdit: (sessionId: string) => void;
@@ -28,7 +30,7 @@ interface SessionPageProps {
   onOpenExercise: (ref: string) => void;
 }
 
-export default function SessionPage({ sessionId, isOwnProfile, onScope, onOpenPost, onEdit, onShare, onChanged, onOpenExercise }: SessionPageProps) {
+export default function SessionPage({ sessionId, isOwnProfile, guardianView = false, onScope, onOpenPost, onEdit, onShare, onChanged, onOpenExercise }: SessionPageProps) {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export default function SessionPage({ sessionId, isOwnProfile, onScope, onOpenPo
             defaultExpanded
             onOpenExercise={ref => onOpenExercise(ref)}
             isOwnProfile={isOwnProfile}
+            guardianView={guardianView}
             onOpenPost={onOpenPost}
             onEdit={() => onEdit(session.id)}
             onShare={() => onShare(session.id)}
