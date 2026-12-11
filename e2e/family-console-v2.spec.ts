@@ -867,6 +867,8 @@ test('Family console v2, co-managers: a helper with abilities, alerts per person
     const granHome = await granCtx.newPage();
     await granHome.goto('/app/guardian');
     await expect(granHome.getByText(`${parentRow.age} · @qamaya${n}`).first()).toBeVisible({ timeout: 20_000 });
+    await noOverflow(granHome, 'a view-only seat\'s Family home');
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await granHome.screenshot({ path: `${SHOTS}/view-only-seat-home.png` }); }
     await granHome.close();
 
     // ── Schedule only: she cannot review, change Controls, join chats or manage people.
