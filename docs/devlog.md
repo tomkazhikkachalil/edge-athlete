@@ -1,6 +1,6 @@
 # Development Log
 
-## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label (branch `fix/trends-chart-label`, not merged)
+## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label: live on production (`bacd5a9b`, #1746)
 
 **What.** Seen on Golf Trends at 1280 px after #1742: in the small "Score to par" chart the lowest scale number sat on the first date. `TrendLineChart` placed its scale numbers as a percent of a box that also held the 16 px strip for the dates, so the shorter the chart, the lower the number fell. The overlays now sit in a box that is exactly the plot; the dates hang below it. Every user of the chart (golf and sport trends, body metrics, activity streams, the admin series) gets numbers a few pixels higher, on their own gridline.
 
@@ -11,6 +11,8 @@
 **Owed for #1742, now done.** The ten changed phone tests (`golf-profile`, `skill-cards-mobile`, `stats-hub-mobile`, `profile-sports`, `profile-spacing`, `live-stage`, `round-detail-yardage`) pass in `webkit-mobile`, `android`, `brave-android` and `firefox-mobile` on staging. The profile's sport plates were read with two pinned sports, four, and three plus one unpinned, on `/athlete` and `/u/`, at phone width and 1280 px: nothing overlaps or is cut. One thing to judge: at 1280 px an unpinned sport's row is full width with its keys on a second line, taller than a pinned plate beside it.
 
 **Not proven.** A real phone. The Training body-metric chart, which uses the same component, was not photographed (its test passes).
+
+**Production.** Merged as #1746; `/api/health` shows `bacd5a9b`. `skill-cards-mobile` in `mobile`: the Golf Trends test with the chart check passes; the signed-out `/u/` test fails by design (the launch gate's "coming soon" page).
 
 ## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 
