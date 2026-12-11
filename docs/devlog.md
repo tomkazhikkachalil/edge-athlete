@@ -1,5 +1,17 @@
 # Development Log
 
+## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label (branch `fix/trends-chart-label`, not merged)
+
+**What.** Seen on Golf Trends at 1280 px after #1742: in the small "Score to par" chart the lowest scale number sat on the first date. `TrendLineChart` placed its scale numbers as a percent of a box that also held the 16 px strip for the dates, so the shorter the chart, the lower the number fell. The overlays now sit in a box that is exactly the plot; the dates hang below it. Every user of the chart (golf and sport trends, body metrics, activity streams, the admin series) gets numbers a few pixels higher, on their own gridline.
+
+**Proof.** `npm run verify` exit 0 (7,648 tests). `skill-cards-mobile.spec.ts` now measures the gap between the lowest number and the first date on Golf Trends; it passes at phone width with `stats-hub-mobile`, and `training-tab-numbers` passes on a large screen. The temporary capture script `e2e/_capture-golf-screens.spec.ts` is deleted (Tom's word).
+
+**A mistake of mine, caught by the photograph.** The first push of this fix dropped a space in the first date label's classes, so that label was set larger than the last one. Fixed before any merge; the check now also compares the label's height with a scale number's. Against the old layout the check fails (the number overlapped the date by 9 px); on the fix it passes in `mobile` and `webkit-mobile`, and the chart was read at 1280 px.
+
+**Owed for #1742, now done.** The ten changed phone tests (`golf-profile`, `skill-cards-mobile`, `stats-hub-mobile`, `profile-sports`, `profile-spacing`, `live-stage`, `round-detail-yardage`) pass in `webkit-mobile`, `android`, `brave-android` and `firefox-mobile` on staging. The profile's sport plates were read with two pinned sports, four, and three plus one unpinned, on `/athlete` and `/u/`, at phone width and 1280 px: nothing overlaps or is cut. One thing to judge: at 1280 px an unpinned sport's row is full width with its keys on a second line, taller than a pinned plate beside it.
+
+**Not proven.** A real phone. The Training body-metric chart, which uses the same component, was not photographed (its test passes).
+
 ## December 10, 2026 (04:50) — Golf, after the round: every screen after a finished round in the mechanical dialect, a course history page, the profile's sport plate built for every sport: live on production (`c12d1a44`, #1742)
 
 **What.** Tom's `after-the-round-spec.md`, built on one branch in four commits (`a044be60`, `44d60dbc`, `937f9c0d`, `0b79d1eb`, plus the close-out). Shared parts first (round trace, handicap dial, readout, expandable section, drill trail, pin switch). Then: slide to finish and the final page; the review page's feed switch; the feed post's round panel; the scorecard popup; the profile's sport plate and the Sports tab card; the golf profile as Overview and Details, the season's sections, one round layout shared with the owner's round page, the hole page on the live instruments, the new course history page; Golf Trends in sections. No migration. The sport-profile API only gained fields.

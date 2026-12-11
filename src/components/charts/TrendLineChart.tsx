@@ -161,8 +161,12 @@ export default function TrendLineChart({
         )}
       </div>
 
-      {/* pb-4 makes room for the HTML date labels below the plot */}
-      <div className="relative pb-4">
+      {/* pb-4 makes room for the HTML date labels below the plot. The inner
+          box is exactly the plot: every overlay's percent is of the SVG's own
+          height, so on a short chart the lowest scale number no longer lands
+          on the date labels (Dec 10 2026). */}
+      <div className="pb-4">
+      <div className="relative">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
@@ -231,6 +235,7 @@ export default function TrendLineChart({
         {ticks.map((t, i) => (
           <span
             key={i}
+            data-chart-tick=""
             className="absolute left-1 text-[10px] leading-none text-faint pointer-events-none"
             style={{ top: `${(t.y / CHART_H) * 100}%`, transform: 'translateY(-120%)' }}
           >
@@ -250,10 +255,10 @@ export default function TrendLineChart({
             )}
           </span>
         )}
-        <span className="absolute bottom-0 left-0 text-[10px] leading-none text-faint pointer-events-none">
+        <span data-chart-first-label="" className="absolute top-full mt-1.5 left-0 text-[10px] leading-none text-faint pointer-events-none">
           {points[0].label}
         </span>
-        <span className="absolute bottom-0 right-0 text-[10px] leading-none text-faint pointer-events-none">
+        <span className="absolute top-full mt-1.5 right-0 text-[10px] leading-none text-faint pointer-events-none">
           {points[points.length - 1].label}
         </span>
 
@@ -271,6 +276,7 @@ export default function TrendLineChart({
             <div className="text-inverse/70">{hover.label}{hover.meta ? ` · ${hover.meta}` : ''}</div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

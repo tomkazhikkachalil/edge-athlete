@@ -85,4 +85,17 @@ test('@mobile own /athlete strip row opens golf\'s sport profile, whose trends l
   await expect(trends.getByText('Avg to par · last 5')).toBeVisible({ timeout: 15_000 });
   await trends.getByRole('link', { name: /Open full trends/ }).click();
   await page.waitForURL('**/app/sport/golf/trends', { timeout: 20_000 });
+
+  // A short chart (the sections' own): the lowest scale number stays above
+  // the first date label, never on it (Dec 10 2026).
+  const chart = page.locator('[data-mech-section="to-par"]');
+  await expect(chart.locator('[data-chart-first-label]')).toBeVisible({ timeout: 15_000 });
+  const gap = await chart.evaluate(el => {
+    const first = el.querySelector('[data-chart-first-label]')!.getBoundingClientRect();
+    const ticks = Array.from(el.querySelectorAll('[data-chart-tick]')).map(t => t.getBoundingClientRect().bottom);
+    return { gap: first.top - Math.max(...ticks), firstHeight: first.height, tickHeight: el.querySelector('[data-chart-tick]')!.getBoundingClientRect().height };
+  });
+  expect(gap.gap, 'lowest scale number → first date label').toBeGreaterThanOrEqual(2);
+  // The date label is set in the scale's own small type.
+  expect(gap.firstHeight, 'first date label height').toBe(gap.tickHeight);
 });
