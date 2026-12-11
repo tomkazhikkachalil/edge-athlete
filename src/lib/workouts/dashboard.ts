@@ -24,8 +24,11 @@ export { startOfWeek } from './week';
 
 /** Stored duration when present, else ended−started; 0 for open sessions —
  *  and 0 for an UNTIMED workout (260: `timed = false` saves no duration; the
- *  check comes first, or the NULL would fall back to wall-clock). */
-export function sessionSeconds(session: ServerWorkoutSession): number {
+ *  check comes first, or the NULL would fall back to wall-clock).
+ *  THE one rule for how long a workout took: the Overview's totals and
+ *  History's rows both call it (Dec 11 2026 — History read the stored
+ *  duration alone and showed 0 where the Overview showed the wall-clock). */
+export function sessionSeconds(session: Pick<ServerWorkoutSession, 'timed' | 'duration_seconds' | 'ended_at' | 'started_at'>): number {
   if (session.timed === false) return 0;
   if (session.duration_seconds !== null && session.duration_seconds > 0) {
     return session.duration_seconds;
