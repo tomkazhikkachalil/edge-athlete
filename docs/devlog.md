@@ -1,6 +1,6 @@
 # Development Log
 
-## December 10, 2026 (20:16) — Golf, after the round: Tom's eight decisions; three become changes (branch `feat/after-round-decisions`, not merged)
+## December 10, 2026 (20:16) — Golf, after the round: Tom's eight decisions; three become changes: live on production (`aad49c73`, #1748)
 
 **What.** Tom went through the eight places where the build differed from his spec. Five stay as built: round tiles square (not 150 px), a visitor's key "History at this course", the handicap number on the feed's side card, the club info card inside the closed Course section, the two handicap labels ("Handicap est." and "HCP EST"). Three change:
 1. **The filter bar's status strip shows only while a filter is on, on every tab** (it was the Sports tab only). `FilterBar` loses `hideIdleStatus`.
@@ -12,6 +12,8 @@
 **Proof.** `npm run verify` exit 0 (7,649 tests). Staging, port 3200: `profile-spacing` and `golf-profile` in `mobile`; `profile-spacing`, `achievements` (it filters, then clears) and `golf-profile-api` in `desktop`.
 
 **Not proven.** The Official mark on a course page with a real event round in a browser, and two spellings of one typed course on screen: both rest on unit tests.
+
+**Production.** Merged as #1748 after a merge of `main` (the devlog line of #1747 conflicted; no code in it). `/api/health` shows `aad49c73`; `profile-spacing` and `golf-profile` pass in `mobile` on production.
 
 ## December 10, 2026 (18:34) — Trend charts: the lowest scale number no longer lands on the first date label: live on production (`bacd5a9b`, #1746)
 
