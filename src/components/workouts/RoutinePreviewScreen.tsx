@@ -345,16 +345,19 @@ export default function RoutinePreviewScreen({ routineId }: { routineId: string 
       {/* Pinned: what the wells start with, and the slide. */}
       <div className="ea-gym-bar fixed inset-x-0 bottom-0 z-40 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-xl">
-          <div className="mb-2 flex items-center gap-3">
+          {/* Four keys (Suggested is one) do not fit beside the label on a phone: "Suggested" was cut at 375 px
+              (Dec 11 2026). Below `sm` the label sits over the strip and each key is as wide as its word needs
+              (fits from 320 px); from `sm` up, and with three keys or fewer, it is the one line it always was. */}
+          <div className={`mb-2 flex gap-3 ${options.length > 3 ? 'flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:gap-3' : 'items-center'}`}>
             <span className="ea-mech-micro shrink-0">Start with</span>
-            <div className="ea-gym-well flex h-11 min-w-0 flex-1 gap-1 rounded-full p-1" role="group" aria-label="Start with">
+            <div className={`ea-gym-well flex h-11 min-w-0 gap-1 rounded-full p-1 ${options.length > 3 ? 'sm:flex-1' : 'flex-1'}`} role="group" aria-label="Start with">
               {options.map(option => (
                 <button
                   key={option}
                   type="button"
                   aria-pressed={chosen === option}
                   onClick={() => setStartWith(option)}
-                  className="ea-gym-seg min-w-0 flex-1 rounded-full px-2 text-sm font-semibold"
+                  className={`ea-gym-seg min-w-0 rounded-full px-2 text-sm font-semibold ${options.length > 3 ? 'flex-auto sm:flex-1' : 'flex-1'}`}
                   data-routine-start-with={option}
                 >
                   {START_WITH_LABELS[option]}

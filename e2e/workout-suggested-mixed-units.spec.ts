@@ -72,10 +72,22 @@ async function mixedUnits(browser: Browser, phone: boolean) {
     await expect(page.locator('[data-routine-preview="ready"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-routine-start-with="suggested"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
     const benchRow = page.locator('[data-routine-row="bench_press"]');
-    await expect(benchRow.locator('[data-routine-row-start]')).toContainText('105');
+    await expect(benchRow.locator('[data-routine-row-start]')).toHaveText('105 kg');
     await benchRow.getByRole('button').click();
-    await expect(benchRow.locator('[data-routine-row-reason]')).toContainText('up 4% to 105');
+    // Both units in the row and no unit chosen: every weight says its unit, lbs too; the label does not name one.
+    const details = benchRow.locator('[data-routine-row-details]');
+    await expect(details).toContainText('8 × 95 lbs');
+    await expect(details).toContainText('5 × 100 kg · 5+ left');
+    await expect(details).toContainText('Top weight');
+    await expect(details).not.toContainText('Top lbs');
+    await expect(benchRow.locator('[data-routine-row-reason]')).toHaveText('Target 2 to 4 left · 5+ on last set, up 4% to 105 kg');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // The four "Start with" keys: no word is cut ("Suggested" was, at phone width), and the slide is still in view.
+    const keys = page.locator('[data-routine-start-with]');
+    await expect(keys).toHaveCount(4);
+    const cut = await keys.evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent));
+    expect(cut, `cut keys: ${cut.join(', ')}`).toEqual([]);
+    await expect(page.locator('[data-routine-start]')).toBeInViewport({ ratio: 1 });
     if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/suggested-mixed-units-${test.info().project.name}.png`);
 
     // Start with Suggested: the warm up is still 95 lb; the working sets are the suggested 105 kg.
@@ -85,6 +97,20 @@ async function mixedUnits(browser: Browser, phone: boolean) {
     sessions.push(next.id);
     const nextSets = stored((await (await api.get(`/api/workouts/${next.id}`)).json()).session.exercises[0].sets);
     expect(nextSets).toEqual([[8, 95, 'lbs'], [5, 105, 'kg'], [5, 105, 'kg']]);
+    const readMarks = async () => ((await (await api.get(`/api/workouts/${next.id}`)).json()).session.exercises[0].sets as Array<Record<string, unknown>>).map(s => [Number(s.weight), s.weight_unit, s.suggested_weight === null || s.suggested_weight === undefined ? null : Number(s.suggested_weight)]);
+    // The suggested mark is on the two kg sets, not on the lb warm up.
+    expect(await readMarks()).toEqual([[95, 'lbs', null], [105, 'kg', 105], [105, 'kg', 105]]);
+
+    // In the live workout: two gold wells. Switching one set to lbs makes it a plain 105 lb, no longer "suggested",
+    // on the screen and on the server's copy; the other keeps its mark.
+    await page.goto(`/app/workout/${next.id}`);
+    const bench = page.locator('.ea-gym-panel', { has: page.getByRole('heading', { name: 'Bench Press' }) });
+    await expect(bench).toBeVisible({ timeout: 30_000 });
+    await expect(bench.locator('[data-set-suggested]')).toHaveCount(2);
+    await bench.locator('[data-set-suggested]').first().getByRole('button', { name: 'Toggle weight unit' }).click();
+    await expect(bench.locator('[data-set-suggested]')).toHaveCount(1);
+    await expect.poll(readMarks, { timeout: 30_000 }).toEqual([[95, 'lbs', null], [105, 'lbs', null], [105, 'kg', 105]]);
+    if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/suggested-mark-unit-${test.info().project.name}.png`);
 
     // Nothing stored was rewritten: the workout it read, and the saved routine.
     expect(await readFirst()).toEqual(firstSets);

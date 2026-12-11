@@ -92,16 +92,26 @@ export interface TopValue {
 
 const NO_VALUE: TopValue = { amount: 0, text: '—' };
 
-// In the reader's lifting unit when one is given, else as logged. lbs carries no suffix, kg does.
-const weightText = (weight: number, stored: 'lbs' | 'kg' | null, unit?: LiftUnit | null) => `${shownWeight(weight, stored, unit)}${shownUnit(stored, unit) === 'kg' ? ' kg' : ''}`;
+// In the reader's lifting unit when one is given, else as logged. lbs carries no suffix, kg does. `sayLbs`: the row holds
+// both units and no unit is chosen (bothUnits below), so lbs says its unit too: a bare number would read as either.
+const weightText = (weight: number, stored: 'lbs' | 'kg' | null, unit?: LiftUnit | null, sayLbs = false) => {
+  const shown = shownUnit(stored, unit);
+  return `${shownWeight(weight, stored, unit)}${shown === 'kg' ? ' kg' : sayLbs ? ' lbs' : ''}`;
+};
+
+/** Weights in lb AND in kg among these sets. Only matters while no lifting unit is chosen: a chosen unit converts them all. */
+export function bothUnits(sets: AnySet[]): boolean {
+  const weighted = sets.filter(s => (s.weight ?? 0) > 0);
+  return weighted.some(s => s.weightUnit === 'kg') && weighted.some(s => s.weightUnit !== 'kg');
+}
 
 /** The top value of a list of sets in the exercise's kind. */
-export function topValue(kind: ValueKind, sets: AnySet[], unit?: LiftUnit | null): TopValue {
+export function topValue(kind: ValueKind, sets: AnySet[], unit?: LiftUnit | null, sayLbs = false): TopValue {
   let best: TopValue = NO_VALUE;
   for (const s of sets) {
     if (kind === 'weight' && (s.weight ?? 0) > 0) {
       const lbs = toLbs(s.weight!, s.weightUnit);
-      if (lbs > best.amount) best = { amount: lbs, text: weightText(s.weight!, s.weightUnit, unit) };
+      if (lbs > best.amount) best = { amount: lbs, text: weightText(s.weight!, s.weightUnit, unit, sayLbs) };
     } else if (kind === 'reps' && (s.reps ?? 0) > best.amount) {
       best = { amount: s.reps!, text: String(s.reps) };
     } else if (kind === 'hold' && (s.durationSeconds ?? 0) > best.amount) {
@@ -111,17 +121,17 @@ export function topValue(kind: ValueKind, sets: AnySet[], unit?: LiftUnit | null
   return best;
 }
 
-/** The history line's label (B3): what the six small bars count. */
-export function historyLabel(kind: ValueKind, unit: 'lbs' | 'kg'): string {
-  return kind === 'reps' ? 'Top reps' : kind === 'hold' ? 'Best sec' : `Top ${unit}`;
+/** The history line's label (B3): what the six small bars count. `both`: lb and kg weights in the row, each bar says its own unit. */
+export function historyLabel(kind: ValueKind, unit: 'lbs' | 'kg' | 'both'): string {
+  return kind === 'reps' ? 'Top reps' : kind === 'hold' ? 'Best sec' : unit === 'both' ? 'Top weight' : `Top ${unit}`;
 }
 
 /** One set as a chip: "5 × 105", "12", "0:45". Null when the set carries nothing. */
-export function setChip(s: AnySet, unit?: LiftUnit | null): string | null {
+export function setChip(s: AnySet, unit?: LiftUnit | null, sayLbs = false): string | null {
   if ((s.durationSeconds ?? 0) > 0 && !((s.reps ?? 0) > 0)) return formatElapsed(s.durationSeconds!);
-  if ((s.reps ?? 0) > 0 && (s.weight ?? 0) > 0) return `${s.reps} × ${weightText(s.weight!, s.weightUnit, unit)}`;
+  if ((s.reps ?? 0) > 0 && (s.weight ?? 0) > 0) return `${s.reps} × ${weightText(s.weight!, s.weightUnit, unit, sayLbs)}`;
   if ((s.reps ?? 0) > 0) return String(s.reps);
-  if ((s.weight ?? 0) > 0) return weightText(s.weight!, s.weightUnit, unit);
+  if ((s.weight ?? 0) > 0) return weightText(s.weight!, s.weightUnit, unit, sayLbs);
   return null;
 }
 
@@ -264,6 +274,15 @@ export function suggestedFill(exercises: RoutineExercise[], last: RoutineSession
   return { exercises: filled.map((e, i) => (notes[i] && e.sets ? { ...e, sets: suggestedSets(e.sets, notes[i]!) } : e)), notes };
 }
 
+/**
+ * The suggested MARK on a workout started with "Suggested": the sets that hold the suggested weight IN ITS UNIT carry it
+ * and its reason (the gold well). The unit counts (Dec 11 2026): a 68 lb warm up is not the suggested 68 kg.
+ */
+export function markSuggested<T extends { weight: number | null; weightUnit: 'lbs' | 'kg' | null }>(sets: T[], note: ExerciseSuggestion | null | undefined): Array<T & { suggestedWeight?: number; suggestionReason?: string }> {
+  if (!note) return sets;
+  return sets.map(s => (s.weight === note.weight && (s.weightUnit ?? 'lbs') === note.unit ? { ...s, suggestedWeight: note.weight, suggestionReason: note.reason } : s));
+}
+
 /** The rows: the routine's exercises in order, then what the last session added. */
 export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[], startWith: StartWith, weightStep: number | null = null, liftUnit: LiftUnit | null = null): PreviewRow[] {
   const recent = sessions.slice(0, PREVIEW_SESSIONS);
@@ -273,36 +292,43 @@ export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[],
     const lastEntry = findIn(last, ref);
     const lastSets = sessionSets(lastEntry);
     const kind = valueKindOf(e.exerciseKey, [...planned, ...lastSets]);
-    const saved = topValue(kind, planned, liftUnit);
-    const lastTop = topValue(kind, lastSets, liftUnit);
+    // Dec 11 2026: no unit chosen and the row's weights are in lb AND kg (the saved sets, any of the sessions drawn).
+    // Then every weight in the row says its unit, lbs too, and the label is "Top weight": "Top lbs" over a "100 kg"
+    // bar, or a bare "95" beside "100 kg", read as either.
+    const sayLbs = !liftUnit && kind === 'weight' && bothUnits([...planned, ...recent.flatMap(s => sessionSets(findIn(s, ref)))]);
+    const saved = topValue(kind, planned, liftUnit, sayLbs);
+    const lastTop = topValue(kind, lastSets, liftUnit, sayLbs);
     const suggestion = isNew ? null : suggestionFor(e, last, weightStep);
     const lastOrSaved = lastSets.length > 0 ? lastSets : planned;
     const startSets = startWith === 'empty' ? [] : startWith === 'last' ? lastOrSaved : startWith === 'suggested' ? (suggestion ? suggestedSets(lastOrSaved, suggestion) : lastOrSaved) : planned;
     // The chips: each set of the last session, with its rating ("5 × 100 · 3 left") or its missed reps.
     const chips = (lastEntry?.sets ?? []).filter(setHasData).map(s => {
-      const chip = setChip({ reps: (s.reps ?? 0) > 0 ? s.reps : null, weight: (s.weight ?? 0) > 0 ? s.weight : null, weightUnit: s.weightUnit, durationSeconds: (s.durationSeconds ?? 0) > 0 ? s.durationSeconds : null }, liftUnit);
+      const chip = setChip({ reps: (s.reps ?? 0) > 0 ? s.reps : null, weight: (s.weight ?? 0) > 0 ? s.weight : null, weightUnit: s.weightUnit, durationSeconds: (s.durationSeconds ?? 0) > 0 ? s.durationSeconds : null }, liftUnit, sayLbs);
       if (chip === null) return null;
       const note = (s.missedReps ?? 0) > 0 ? missedNote(s.missedReps ?? 0) : typeof s.rir === 'number' ? ratedNote(s.rir) : null;
       return note ? `${chip} · ${note}` : chip;
     });
-    const points = recent.map(s => ({ s, top: topValue(kind, sessionSets(findIn(s, ref)), liftUnit) })).filter(p => p.top.amount > 0).reverse();
+    const points = recent.map(s => ({ s, top: topValue(kind, sessionSets(findIn(s, ref)), liftUnit, sayLbs) })).filter(p => p.top.amount > 0).reverse();
     const max = Math.max(0, ...points.map(p => p.top.amount));
-    const unit = liftUnit ? storedUnitOf(liftUnit) : ([...lastSets, ...planned].find(s => s.weightUnit)?.weightUnit ?? 'lbs');
+    const unit = liftUnit ? storedUnitOf(liftUnit) : sayLbs ? 'both' : ([...lastSets, ...planned].find(s => s.weightUnit)?.weightUnit ?? 'lbs');
     // The suggestion is worked out in the unit the set was logged in; the line says it in the reader's, as the start will load it.
     const shownSuggestion = suggestion && liftUnit ? { ...suggestion, weight: setInUnit({ weight: suggestion.weight, weightUnit: suggestion.unit }, liftUnit, weightStep ?? defaultStepFor(liftUnit)).weight ?? suggestion.weight } : suggestion;
+    // The reason names its weight as the row does: kg always says its unit, lbs only when the row holds both.
+    const suggestionUnit = suggestion ? (liftUnit ? storedUnitOf(liftUnit) : suggestion.unit) : 'lbs';
+    const reasonUnit = suggestionUnit === 'kg' ? 'kg' : sayLbs ? 'lbs' : '';
     return {
       ref,
       name: e.name,
       scheme: schemeOf(targetSets, planned.length > 0 ? planned : lastSets),
       kind,
-      start: isNew ? '—' : topValue(kind, liftUnit ? startSets.map(s => setInUnit(s, liftUnit, weightStep ?? defaultStepFor(liftUnit))) : startSets, liftUnit).text,
+      start: isNew ? '—' : topValue(kind, liftUnit ? startSets.map(s => setInUnit(s, liftUnit, weightStep ?? defaultStepFor(liftUnit))) : startSets, liftUnit, sayLbs).text,
       last: lastSets.length > 0 ? lastTop.text : null,
       lastUp: !isNew && lastTop.amount > saved.amount && saved.amount > 0,
       isNew,
       lastSets: chips.filter((c): c is string => c !== null),
       history: points.map(p => ({ id: p.s.id, day: shortDay(p.s.startedAt), amount: p.top.amount, text: p.top.text, frac: max > 0 ? p.top.amount / max : 0 })),
       historyLabel: historyLabel(kind, unit),
-      ...(shownSuggestion ? { reason: previewReason(rangeOfExercise(e), shownSuggestion) } : {}),
+      ...(shownSuggestion ? { reason: previewReason(rangeOfExercise(e), shownSuggestion, reasonUnit) } : {}),
     };
   };
   const rows = routine.exercises.map(e => row(e, e.sets ?? [], e.targetSets, false));
