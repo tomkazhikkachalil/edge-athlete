@@ -84,7 +84,8 @@ export async function resolvePins(admin: SupabaseClient, profileId: string, pins
       out.push({ pin, label: describeExercise(pin.ref, b.name).name, kindLabel: PR_LABELS[pin.recordKind], display: formatPr(pin.recordKind, value, unit) });
     } else {
       const stats = computeMetricStats(pin.ref, testRows.filter(r => r.metric_key === pin.ref));
-      if (!stats || stats.best.value === null) continue;
+      // A measurement (height, weight) has no best and was never offered a pin.
+      if (!stats || !stats.best || stats.best.value === null) continue;
       out.push({ pin, label: stats.metric.label, kindLabel: null, display: formatEntryValue(stats.best) });
     }
   }

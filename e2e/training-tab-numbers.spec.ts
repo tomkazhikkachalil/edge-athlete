@@ -65,20 +65,31 @@ async function numbers(browser: Browser, phone: boolean) {
     await expect(page.getByPlaceholder('e.g. 152.5')).toHaveValue('178', { timeout: 15_000 });
     await page.keyboard.press('Escape');
 
-    // ── A visitor: height and weight, never the age; with Body private, no card at all. ──
+    // ── A visitor: height, weight and the age as a number (Tom, Dec 10 2026). The birth date is in
+    //    nothing the visitor's browser receives. With Body private the card keeps the age alone. ──
     const v = await ctxV.newPage();
     await v.goto(`/athlete/${owner.id}?tab=training&view=body`);
     const cardV = v.locator('[data-training-body-card]');
     await expect(cardV).toBeVisible({ timeout: 40_000 });
     await expect(cardV).toContainText('5\'10"');
-    await expect(v.locator('[data-training-body-age]')).toHaveCount(0);
-    await expect(cardV).not.toContainText('Age');
+    await expect(cardV.locator('[data-training-body-age]')).toHaveText('18Age');
     expect(await v.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const url of [`/api/vitals?profileId=${owner.id}`, `/api/profile?id=${owner.id}`]) {
+      const res = await ctxV.request.get(url);
+      expect(res.ok(), await readErrorBody(res)).toBe(true);
+      const text = await res.text();
+      expect(text, url).not.toContain('2008-05-14');
+      expect(text, url).toContain('"age":18');
+    }
+    // The owner still gets their own date, for the form and the "age at this entry" notes.
+    expect(await (await api.get(`/api/vitals?profileId=${owner.id}`)).json()).toMatchObject({ athleteBirthday: '2008-05-14', currentBodyMetrics: { age: 18, dob: '2008-05-14' } });
     await admin.from('profiles').update({ vitals_privacy: { hidden: false, body: true, records: false, workouts: false } }).eq('id', owner.id);
     await v.reload();
     await expect(v.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 40_000 });
     await expect(v.getByText('Vertical Jump', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-    await expect(v.locator('[data-training-body-card]')).toHaveCount(0);
+    await expect(cardV.locator('[data-training-body-age]')).toHaveText('18Age');
+    await expect(cardV).not.toContainText('Height');
+    await expect(cardV).not.toContainText('Weight');
   } finally {
     await ctx.close();
     await ctxV.close();

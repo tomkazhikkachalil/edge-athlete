@@ -292,11 +292,14 @@ export function controlRowOfAuditField(field: string): ControlRow | null {
 export function auditFieldLabel(field: string): string | null {
   // The guardian's switch for weight suggestions (338): not a level row, but a Controls change in the same feed.
   if (field === 'weight_suggestions') return 'weight suggestions';
+  // The guardian's switch for showing the age to visitors (339): the same.
+  if (field === 'show_age') return 'age on the profile';
   const row = controlRowOfAuditField(field);
   return row ? ROW_LABEL[row].toLowerCase() : null;
 }
 export function auditValueLabel(field: string, value: string | null): string | null {
   if (field === 'weight_suggestions') return value === 'on' ? 'Allowed' : value === 'off' ? 'Off' : value ?? '—';
+  if (field === 'show_age') return value === 'on' ? 'Shown' : value === 'off' ? 'Hidden' : value ?? '—';
   if (!controlRowOfAuditField(field)) return null;
   return isControlLevel(value) ? LEVEL_LABEL[value] : value ?? '—';
 }
