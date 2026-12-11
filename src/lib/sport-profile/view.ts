@@ -34,7 +34,10 @@ function cleanCourse(value: string | null): string | null {
   if (!value) return null;
   if (COURSE_ID_RE.test(value)) return value;
   if (!value.startsWith('n:')) return null;
-  const name = value.slice(2).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+  // The same loose reading as golf-rules.ts typedCourseName (this file imports nothing; a test holds the two equal).
+  const flat = value.slice(2).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const loose = flat.replace(/[.'’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const name = (loose || flat).slice(0, 120);
   return name ? `n:${name}` : null;
 }
 
