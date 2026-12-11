@@ -245,4 +245,41 @@ describe('"Suggested" between sessions (D6, D9)', () => {
     expect(rows[1].reason).toBeUndefined();
     expect(previewRows(routine, [last], 'saved')[0].start).toBe('100');
   });
+
+  // Dec 11 2026: the 70 % warm-up cutoff compares in ONE unit. The sets of one
+  // exercise can be logged in both (the unit key on each set); comparing the
+  // raw numbers raised a 95 lb warm up to 105 kg and left a 100 kg working
+  // set behind a 225 lb one.
+  describe('lb and kg sets in one exercise', () => {
+    const kg = (reps: number, weight: number) => ({ reps, weight, weightUnit: 'kg' as const, durationSeconds: null });
+    const sessionOf = (sets: EntrySet[]): RoutineSession => ({ id: 'm', startedAt: '2026-12-06T10:00:00.000Z', exercises: [ex('Bench Press', 'bench_press', sets)] });
+
+    it('a 95 lb warm up under a 100 kg rated set (43 %) keeps its weight and its unit', () => {
+      const mixed = sessionOf([set(1, 8, 95, { completedAt: at(0) }), set(2, 5, 100, { weightUnit: 'kg', completedAt: at(60), rir: 3 }), set(3, 5, 100, { weightUnit: 'kg', completedAt: at(120), rir: 5 })]);
+      expect(suggestionFor(bench, mixed)).toMatchObject({ from: 100, unit: 'kg', weight: 105 });
+      expect(suggestedFill([bench], mixed).exercises[0].sets).toEqual([planned(8, 95), kg(5, 105), kg(5, 105)]);
+    });
+
+    it('a 100 kg working set beside a 225 lb rated set (98 %) moves to the suggested weight', () => {
+      const mixed = sessionOf([set(1, 5, 20, { weightUnit: 'kg', completedAt: at(0) }), set(2, 5, 100, { weightUnit: 'kg', completedAt: at(60) }), set(3, 5, 225, { completedAt: at(120), rir: 5 })]);
+      expect(suggestionFor(bench, mixed)).toMatchObject({ from: 225, unit: 'lbs', weight: 235 });
+      // 20 kg is 44 lb, under 70 % of 225 lb: a warm up, kept as logged.
+      expect(suggestedFill([bench], mixed).exercises[0].sets).toEqual([kg(5, 20), planned(5, 235), planned(5, 235)]);
+    });
+
+    it('the line is 70 % in pounds on both sides: 72 kg (158.7 lb) is a working set beside 225 lb, 71 kg (156.5 lb) is not', () => {
+      const at72 = sessionOf([set(1, 5, 72, { weightUnit: 'kg', completedAt: at(0) }), set(2, 5, 225, { completedAt: at(60), rir: 5 })]);
+      expect(suggestedFill([bench], at72).exercises[0].sets!.slice(0, 2)).toEqual([planned(5, 235), planned(5, 235)]);
+      const at71 = sessionOf([set(1, 5, 71, { weightUnit: 'kg', completedAt: at(0) }), set(2, 5, 225, { completedAt: at(60), rir: 5 })]);
+      expect(suggestedFill([bench], at71).exercises[0].sets!.slice(0, 2)).toEqual([kg(5, 71), planned(5, 235)]);
+    });
+
+    it('the session it read is not changed', () => {
+      const mixed = sessionOf([set(1, 8, 95, { completedAt: at(0) }), set(2, 5, 100, { weightUnit: 'kg', completedAt: at(60), rir: 5 })]);
+      const before = JSON.stringify(mixed);
+      suggestedFill([bench], mixed);
+      previewRows({ ...routine, exercises: [bench] }, [mixed], 'suggested');
+      expect(JSON.stringify(mixed)).toBe(before);
+    });
+  });
 });
