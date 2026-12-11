@@ -50,6 +50,38 @@ describe('every profiles column is either private or readable by a browser', () 
   });
 });
 
+describe('migration 341 and every later one grant exactly the browser list', () => {
+  const dir = path.join(process.cwd(), 'database', 'migrations');
+  const files = fs.readdirSync(dir).filter(f => /^\d{3}_.*\.sql$/.test(f) && Number(f.slice(0, 3)) >= 341).sort();
+  // SQL with its comments removed: the header explains the grant in words.
+  const sqlOf = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8').replace(/--[^\n]*/g, '');
+
+  it('341 takes the whole-table read from both browser roles and gives back the browser columns, no private one', () => {
+    const sql = sqlOf('341_profiles_private_columns.sql');
+    expect(sql).toMatch(/REVOKE SELECT ON public\.profiles FROM PUBLIC, anon, authenticated;/);
+    const granted = /GRANT SELECT \(([^)]+)\) ON public\.profiles TO anon, authenticated;/.exec(sql)?.[1].split(',').map(s => s.trim()) ?? [];
+    expect(granted).toEqual([...BROWSER_PROFILE_COLUMNS]);
+  });
+
+  it('every browser column is granted by 341 or a later migration; the whole table is never handed back', () => {
+    const granted = new Set<string>();
+    for (const f of files) {
+      const sql = sqlOf(f);
+      for (const m of sql.matchAll(/GRANT SELECT \(([^)]+)\) ON public\.profiles TO ([^;]+);/g)) {
+        if (/\b(anon|authenticated|PUBLIC)\b/.test(m[2])) for (const c of m[1].split(',')) granted.add(c.trim());
+      }
+      expect(/GRANT (SELECT|ALL)[^;(]* ON (TABLE )?public\.profiles TO [^;]*\b(anon|authenticated|PUBLIC)\b/.test(sql), f).toBe(false);
+    }
+    expect([...granted].sort()).toEqual([...BROWSER_PROFILE_COLUMNS].sort());
+  });
+
+  it('a locked birth date is kept against a browser write, supervised or not', () => {
+    const sql = sqlOf('341_profiles_private_columns.sql');
+    expect(sql).toMatch(/IF OLD\.supervision_state = 'supervised' OR OLD\.dob_locked THEN\s+NEW\.dob := OLD\.dob;\s+NEW\.birthday := OLD\.birthday;/);
+    expect(sql).toMatch(/ledger_head_expect_341/);
+  });
+});
+
 describe('no browser code asks the table for every column', () => {
   // The code that runs with the public key: everything that imports the browser client.
   const browserFiles = walk(path.join(process.cwd(), 'src')).filter(f => {

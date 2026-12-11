@@ -1,6 +1,8 @@
 import { test, expect, request as pwRequest, type Browser } from './helpers/test';
 import { ownContextOptions } from './helpers/workouts';
-import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
+import { createClient } from '@supabase/supabase-js';
+import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody, requireEnv } from './helpers/qa-user';
+import { BROWSER_PROFILE_SELECT, PRIVATE_PROFILE_COLUMNS } from '../src/lib/profiles/columns';
 
 // The private part of a profile (Dec 11 2026): e-mail, phone, birth date, gender, postal code,
 // nickname, recruiting notes. The shared profile a browser loads no longer carries them; the
@@ -74,4 +76,59 @@ test(NAME, async ({ browser }) => {
 test(`${NAME} @mobile`, async ({ browser }) => {
   test.setTimeout(180_000);
   await privateFields(browser, true);
+});
+
+// Migration 341: DIRECT Data API calls with the public key, no app route in between.
+test('the database refuses a private profile column to the public key and to a signed-in session, the owner included; a locked birth date cannot be rewritten', async () => {
+  test.setTimeout(120_000);
+  const admin = adminClient();
+  const { url, anonKey } = requireEnv();
+  const owner = await createQaUser({ displayName: 'Private Pia', firstName: 'Private', lastName: 'Pia' });
+  const visitor = await createQaUser({ displayName: 'Visitor Vic', firstName: 'Visitor', lastName: 'Vic' });
+  const client = () => createClient(url, anonKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const signedIn = async (u: { email: string; password: string }) => {
+    const c = client();
+    const { error } = await c.auth.signInWithPassword({ email: u.email, password: u.password });
+    expect(error, error?.message).toBeNull();
+    return c;
+  };
+  try {
+    const seeded = await admin.from('profiles').update({ visibility: 'public', dob: '2001-03-09', birthday: '2001-03-09', phone: '613-555-0142', postal_code: 'K1A 0B1', gender: 'female', nickname: 'Pip' }).eq('id', owner.id);
+    expect(seeded.error, seeded.error?.message).toBeNull();
+
+    const callers = { 'signed out': client(), visitor: await signedIn(visitor), owner: await signedIn(owner) };
+    for (const [who, c] of Object.entries(callers)) {
+      // Every private column, one by one, and the whole row: refused (42501), never an empty answer.
+      for (const column of [...PRIVATE_PROFILE_COLUMNS, '*']) {
+        const read = await c.from('profiles').select(column).eq('id', owner.id);
+        expect(read.error?.code, `${who} · ${column}`).toBe('42501');
+        expect(read.data, `${who} · ${column}`).toBeNull();
+      }
+      // Not through a filter or an order either (a filter would answer "is the date X?").
+      expect((await c.from('profiles').select('id').eq('dob', '2001-03-09')).error?.code, `${who} · filter`).toBe('42501');
+      expect((await c.from('profiles').select('id').eq('email', owner.email)).error?.code, `${who} · filter`).toBe('42501');
+      expect((await c.from('profiles').select('id').order('birthday').limit(1)).error?.code, `${who} · order`).toBe('42501');
+      // The public row still reads, with every column the app names.
+      const row = await c.from('profiles').select(BROWSER_PROFILE_SELECT).eq('id', owner.id).single();
+      expect(row.error, `${who}: ${row.error?.message}`).toBeNull();
+      const got = row.data as unknown as Record<string, unknown>;
+      expect(got.id).toBe(owner.id);
+      for (const column of PRIVATE_PROFILE_COLUMNS) expect(Object.keys(got), `${who} · ${column}`).not.toContain(column);
+    }
+
+    // The owner still writes their own row (a private column included) without reading it back.
+    const wrote = await callers.owner.from('profiles').update({ bio: 'mine', phone: '613-555-0199' }).eq('id', owner.id);
+    expect(wrote.error, wrote.error?.message).toBeNull();
+    // …and a write that asks for the row back names its columns or is refused.
+    expect((await callers.owner.from('profiles').update({ bio: 'mine again' }).eq('id', owner.id).select()).error?.code).toBe('42501');
+    expect((await admin.from('profiles').select('bio, phone').eq('id', owner.id).single()).data).toEqual({ bio: 'mine', phone: '613-555-0199' });
+
+    // A locked date on an account that is not supervised: the browser write keeps it.
+    await admin.from('profiles').update({ dob_locked: true }).eq('id', owner.id);
+    await callers.owner.from('profiles').update({ dob: '1990-01-01', birthday: '1990-01-01', bio: 'date try' }).eq('id', owner.id);
+    expect((await admin.from('profiles').select('dob, birthday, bio').eq('id', owner.id).single()).data).toEqual({ dob: '2001-03-09', birthday: '2001-03-09', bio: 'date try' });
+  } finally {
+    await deleteQaUser(owner.id);
+    await deleteQaUser(visitor.id);
+  }
 });
