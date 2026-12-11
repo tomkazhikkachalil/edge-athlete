@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { averageTone, bestAndToughest, courseKeyOf, golfCourseHistory, golfCourses, golfListed, holeAverages, parseCourseKey, traceCode, traceOfCode, type GolfHoleRow, type GolfRound } from '../sport-profile/golf-rules';
+import { parseSportView } from '../sport-profile/view';
 
 // The after-the-round spec (Dec 10 2026): courses played (A9), a course's
 // history (A10), hole averages (A11), and the round trace as it travels (A1).
@@ -23,6 +24,25 @@ describe('which course a round belongs to', () => {
     expect(courseKeyOf(ID, 'Pine Ridge')).toBe(ID);
     expect(courseKeyOf(null, '  Eagle Creek ')).toBe('n:eagle creek');
     expect(courseKeyOf(undefined, 'Eagle Creek')).toBe('n:eagle creek');
+  });
+  it('a typed name is read loosely: capitals, spaces and punctuation are not a second course; different words are (Tom, Dec 10 2026)', () => {
+    const same = ['Pine Ridge', 'pine  ridge', ' PINE RIDGE. ', 'Pine-Ridge', 'pine ridge,'];
+    expect(new Set(same.map(n => courseKeyOf(null, n)))).toEqual(new Set(['n:pine ridge']));
+    expect(courseKeyOf(null, 'St. Andrews')).toBe(courseKeyOf(null, 'st andrews'));
+    expect(courseKeyOf(null, "Devil's Paintbrush")).toBe(courseKeyOf(null, 'Devils Paintbrush'));
+    expect(courseKeyOf(null, 'Pine Ridge G.C.')).toBe('n:pine ridge gc');
+    expect(courseKeyOf(null, 'Pine Ridge GC')).not.toBe(courseKeyOf(null, 'Pine Ridge'));
+    expect(courseKeyOf(null, 'Club de Golf Héritage')).toBe('n:club de golf héritage');
+    // A name of marks only keeps its own spelling, and its address still opens.
+    expect(courseKeyOf(null, ' ?? ')).toBe('n:??');
+    expect(parseCourseKey('n:??')).toBe('n:??');
+    // The key a round gets is the key its address parses to, and the page address's own cleaner agrees.
+    for (const n of [...same, 'St. Andrews', "Devil's Paintbrush", 'Pine Ridge G.C.', 'Club de Golf Héritage', ' ?? ']) {
+      const key = courseKeyOf(null, n);
+      expect(parseCourseKey(key)).toBe(key);
+      expect(parseCourseKey(`n:${n}`)).toBe(key);
+      expect(parseSportView(new URLSearchParams({ course: `n:${n}` })).course).toBe(key);
+    }
   });
   it('the address is cleaned, never trusted', () => {
     expect(parseCourseKey(ID)).toBe(ID);
@@ -119,6 +139,11 @@ describe('the reader and the route', () => {
     expect(course).toContain('golfCourseHistory(key, at.map(r => toRound(r, holes)), seesHidden)');
     expect(course).toContain('Object.fromEntries(listed.map(r => [r.id, holes.get(r.id) ?? []]))');
     expect(course).toContain('seesHidden || r.profile_hidden_at === null');
+    // Official (Tom, Dec 10 2026): asked for the rounds this viewer may list, never a hidden one a visitor cannot see.
+    expect(course).toContain('officialRounds(admin, listed)');
+    expect(route).toContain('official: course.official');
+    const page = readFileSync(join(__dirname, '../../components/sport-profile/golf/CourseLevel.tsx'), 'utf8');
+    expect(page).toContain("ready.official.includes(r.id) ? ['Official'] : []");
   });
   it('the course answer sits behind the same gate as the rest of the sport profile', () => {
     expect(route.indexOf('sportProfileViewer(admin')).toBeLessThan(route.indexOf('parseCourseKey(request'));

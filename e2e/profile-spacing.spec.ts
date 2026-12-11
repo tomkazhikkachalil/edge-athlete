@@ -17,8 +17,9 @@ const user = () => loadQaUser('user.json');
 const probeHandle = () => `spcqa${user().id.replace(/-/g, '').slice(0, 10)}`;
 
 async function expectSpaced(page: Page, scope: string, label: string) {
-  // The controls row, not the status strip: the Sports tab hides the strip
+  // The controls row, not the status strip: every tab hides the strip
   // while no filter is on (after-the-round spec R5, Dec 10 2026).
+  await expect(page.locator(`${scope} [data-filter-status]`)).toHaveCount(0);
   await expect(page.locator(`${scope} [data-filter-controls]`)).toBeVisible({ timeout: 25_000 });
   // Let the tab's first fetch settle, so "next" is the grid or the empty
   // state rather than a spinner that is about to be replaced.

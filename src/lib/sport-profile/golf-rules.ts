@@ -245,11 +245,25 @@ export function traceOfCode(code: string | null | undefined): Array<{ strokes: n
 
 /**
  * Which course a round belongs to: the catalogue course when the round has
- * one, else the name as typed (no case, no outer spaces). A course typed two
- * ways is two courses; a catalogue course is one however it was spelled.
+ * one, else the name as typed, read loosely (typedCourseName). A catalogue
+ * course is one however it was spelled.
  */
 export function courseKeyOf(courseId: string | null | undefined, name: string): string {
-  return courseId ? courseId : `n:${name.trim().toLowerCase()}`;
+  return courseId ? courseId : `n:${typedCourseName(name)}`;
+}
+
+/**
+ * A hand-typed course name as its key (Tom, Dec 10 2026): capital letters,
+ * extra spaces and punctuation do not make a second course ("St. Andrews" =
+ * "st andrews", "Pine-Ridge" = "pine ridge"); different words still do ("Pine
+ * Ridge" ≠ "Pine Ridge GC"). Dots and apostrophes vanish, any other mark is a
+ * space. A name made of marks only keeps its own spelling. 120 characters at most.
+ * `view.ts` cleanCourse is the same rule for the address (a test holds them equal).
+ */
+export function typedCourseName(raw: string): string {
+  const flat = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const loose = flat.replace(/[.'’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return (loose || flat).slice(0, 120);
 }
 
 const COURSE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -259,7 +273,7 @@ export function parseCourseKey(value: string | null | undefined): string | null 
   if (!value) return null;
   if (COURSE_ID_RE.test(value)) return value;
   if (!value.startsWith('n:')) return null;
-  const name = value.slice(2).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 120);
+  const name = typedCourseName(value.slice(2));
   return name ? `n:${name}` : null;
 }
 
