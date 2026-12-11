@@ -8,6 +8,7 @@ import Link from 'next/link';
 import BrandBar from '@/components/BrandBar';
 import { supabase } from '@/lib/supabase';
 import { safeInternalPath } from '@/lib/safe-internal-path';
+import { homeRoute } from '@/lib/home-route';
 import WaitlistPopup from '@/components/WaitlistPopup';
 import HandleSelector from '@/components/HandleSelector';
 import OAuthButtons from '@/components/OAuthButtons';
@@ -91,23 +92,12 @@ export default function Home() {
         router.push(returnPath);
         return;
       }
-      // Parents (097) live in the family console, never the athlete
-      // wizard/profile — their first run goes straight to add-athlete
-      // (prefilled from the DOB the signup flow stored).
-      if (profile.user_type === 'parent') {
-        router.push(profile.onboarded_at ? '/app/guardian' : '/app/guardian/add-athlete');
-      } else if (profile.user_type === 'scout') {
-        // Scouts (mig 182) live in the scouting area, never the athlete wizard.
-        router.push('/app/scout');
-      } else if (profile.user_type === 'organizer') {
-        // Organizers (mig 178) never see the athlete wizard: the feed carries
-        // their orgs card; a first run with no org goes to the org door.
-        router.push(profile.onboarded_at ? '/feed' : '/club/start');
-      } else {
-        // A managed athlete never sees the adult first-run wizard (Dec 8
-        // 2026): a guardian set the account up for them.
-        router.push(profile.onboarded_at || profile.supervision_state === 'supervised' ? '/athlete' : '/onboarding');
-      }
+      // By account kind and the onboarding stamp (src/lib/home-route.ts).
+      // null = wait: the profile here may be the device's remembered copy,
+      // and a copy that says "not onboarded" may be older than the first run.
+      // The effect runs again when the fresh read lands (profileChecked).
+      const destination = homeRoute(profile, profileChecked);
+      if (destination) router.push(destination);
     } else if (user && !profile && profileChecked) {
       // Only once the profile fetch for THIS user has completed: between
       // SIGNED_IN and the fetch resolving, `user && !profile` is merely "not
