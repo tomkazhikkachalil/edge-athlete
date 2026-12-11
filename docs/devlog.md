@@ -1,5 +1,13 @@
 # Development Log
 
+## December 11, 2026 (09:20) — Migration 341 is live on production: the private profile fields are closed (`8d8bb60c`, #1755)
+
+Tom ran migration 341 in the production SQL editor; the result row matched (`341 APPLIED | false | 0 | 71 | 71 | true | 341`). #1755 (the migration file, its ledger section, the guard test on its GRANT list) then merged by hand. This closes item A of the entry below: the public key, a signed-in visitor and the owner's own browser session can no longer read `email`, `phone`, `birthday`, `dob`, `gender`, `postal_code`, `nickname` or `recruiting_profile` from `profiles`.
+
+**Proof, production.** `npm run check:schema:prod`: ledger head 341, every file on disk has run, grants clean. `profile-private-columns` in `desktop`, on `ec5ff2c5` and again on `8d8bb60c`: 2 pass, including the direct Data API test (each private column, `*`, a filter and an order refused for a signed-out caller, a visitor and the owner; a locked birth date kept). In `mobile`: `edit-profile` 9/9 and `profile-private-columns` pass. Smoke `mobile` 3 pass, 1 fail by design (`tab-bar`); smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`). `/api/health` shows `8d8bb60c`. `npm audit --omit=dev` 0, guardrails and blocklists pass.
+
+**Open.** Unchanged from the entry below: the birth date sent to view-only family seats, the guardian's controls on the activity page, the two large-width spec failures on main, no real phone. Reversal of 341: `GRANT SELECT ON public.profiles TO anon, authenticated;`.
+
 ## December 11, 2026 (02:13) — The report's bigger items A, C and B: code live on production (`ec5ff2c5`); migration 341 waits for Tom
 
 Tom's "go" on the plan for the Training report's bigger items: A now, then C, then B with the read-only rule. D (body weight and equipment units) is left as it is; E (which calendar day an activity belongs to) is parked.
