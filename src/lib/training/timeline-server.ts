@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isActivityType } from '@/lib/activities/catalog';
 import type { ActivityAudience } from '@/lib/activities/visibility';
+import { sessionSeconds } from '@/lib/workouts/dashboard';
 import type { TimelineSession } from './timeline';
 
 /** PostgREST answers 1,000 rows a request; ten requests a table is twenty-seven years of a session a day. */
@@ -69,7 +70,7 @@ export async function readTrainingTimeline(
   const isOwner = audience === 'owner';
   const [workouts, activities] = await Promise.all([
     readAll((from, to) => {
-      let q = admin.from('workout_sessions').select('id, title, started_at, duration_seconds, effort').eq('profile_id', profileId).eq('status', 'completed');
+      let q = admin.from('workout_sessions').select('id, title, started_at, ended_at, duration_seconds, timed, effort').eq('profile_id', profileId).eq('status', 'completed');
       if (!isOwner) q = q.is('profile_hidden_at', null).not('share_decided_at', 'is', null);
       return q.order('started_at', { ascending: false }).order('id', { ascending: false }).range(from, to);
     }, 'workouts'),
@@ -85,7 +86,13 @@ export async function readTrainingTimeline(
       id: r.id as string,
       kind: 'workout' as const,
       startedAt: r.started_at as string,
-      seconds: num(r.duration_seconds) ?? 0,
+      // The Overview's rule (sessionSeconds): the stored duration, else end minus start, 0 when untimed.
+      seconds: sessionSeconds({
+        timed: typeof r.timed === 'boolean' ? r.timed : null,
+        duration_seconds: num(r.duration_seconds),
+        ended_at: typeof r.ended_at === 'string' ? r.ended_at : null,
+        started_at: r.started_at as string,
+      }),
       distanceM: null,
       title: (r.title as string) || 'Workout',
       ...(typeof r.effort === 'number' ? { effort: r.effort } : {}),

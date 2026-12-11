@@ -18,6 +18,7 @@ import {
   type TimelineSession,
 } from '../training/timeline';
 import { formatDuration } from '../workouts/summary';
+import { sessionSeconds } from '../workouts/dashboard';
 
 // Training's timeline ("one wave", phase 2, Nov 2026): Year → Month → Week → Session,
 // grouped in the viewer's own calendar. Instants are built from LOCAL parts, so the
@@ -153,6 +154,21 @@ describe('training timeline', () => {
     expect(dayRangeLabel('2026-11-09', '2026-11-15')).toBe('Nov 9 – 15');
     expect(dayRangeLabel('2026-11-30', '2026-12-06')).toBe('Nov 30 – Dec 6');
     expect(dayRangeLabel('2026-11-30', '2026-11-30')).toBe('Nov 30');
+  });
+
+  it('a workout\'s time in History is the Overview\'s rule, not the stored duration alone (Dec 11 2026)', () => {
+    const reader = readFileSync(join(__dirname, '../training/timeline-server.ts'), 'utf8');
+    expect(reader).toContain("import { sessionSeconds } from '@/lib/workouts/dashboard';");
+    expect(reader).toContain('seconds: sessionSeconds({');
+    expect(reader).not.toContain('num(r.duration_seconds) ?? 0');
+    expect(reader).toContain("'id, title, started_at, ended_at, duration_seconds, timed, effort'");
+    // The rule itself, on the narrow row History reads.
+    const row = { timed: true, duration_seconds: null, started_at: '2026-12-01T15:00:00Z', ended_at: '2026-12-01T15:47:00Z' };
+    expect(sessionSeconds(row)).toBe(47 * 60);
+    expect(sessionSeconds({ ...row, duration_seconds: 0 })).toBe(47 * 60);
+    expect(sessionSeconds({ ...row, duration_seconds: 1800 })).toBe(1800);
+    expect(sessionSeconds({ ...row, timed: false })).toBe(0);
+    expect(sessionSeconds({ ...row, ended_at: null })).toBe(0);
   });
 
   it('the reader keeps History\'s row rules and the route its gate', () => {

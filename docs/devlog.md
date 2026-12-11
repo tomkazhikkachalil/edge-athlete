@@ -1,5 +1,25 @@
 # Development Log
 
+## December 11, 2026 (02:13) — The report's bigger items A, C and B: code live on production (`ec5ff2c5`); migration 341 waits for Tom
+
+Tom's "go" on the plan for the Training report's bigger items: A now, then C, then B with the read-only rule. D (body weight and equipment units) is left as it is; E (which calendar day an activity belongs to) is parked.
+
+**A. Private profile fields were readable with the public key, without a login.** Row-level security picks rows, not columns. The read policy on `profiles` passes every public profile to anyone, and the browser roles held SELECT on the whole table, so the Data API returned `dob`, `birthday`, `email`, `phone`, `gender` and `postal_code` past every route that strips them.
+- **The fix is column grants (migration 341).** Table SELECT is revoked from `anon` and `authenticated` and granted back for 71 columns. Eight are service-role only: `email`, `phone`, `birthday`, `dob`, `gender`, `postal_code`, `nickname`, `recruiting_profile`. `unit_system`, `lift_unit` and `favourite_sports` stay readable on purpose (settings read at every load).
+- **The order is reversed: the code first (#1754), then the migration.** Once a column is private the database refuses `select=*`, which the old app used for its own profile. #1754: the sign-in state names its columns (`BROWSER_PROFILE_SELECT`); the account's own private fields come from `GET /api/profile/private` through `useOwnPrivateProfile`; Account settings, Delete account, the registration wizard and Edit Profile use it, and Edit Profile opens only when they have arrived; the guardian setup step gets the child's age from the controls route; two dead whole-row methods left `athleteService.ts`.
+- 341 also keeps a locked birth date (`dob_locked`) against a browser write on an account that is no longer supervised.
+- Rule from here on: a new `profiles` column is listed as private or granted by name in its migration (`profile-columns.test.ts`).
+
+**C. One rule for how long a workout took (#1756).** History read the stored duration alone; the Overview used `sessionSeconds` (stored, else end minus start, 0 when untimed). History now calls the same function. Staging has 16 completed workouts and none where the two differ; production was not counted.
+
+**B. A guardian on their athlete's Training sees the owner's view, read-only (#1757).** The routes already answered a full guardian as the owner; the page drew it in the visitor's layout. Now: all three body tiles, the body page, a grey "Not posted" mark on a workout not yet posted, the rest time. No button: every write behind the tab's owner buttons is the caller's own account. A view-only seat and a visitor are unchanged.
+
+**Proof.** `npm run verify` exit 0 on each branch (7,689 / 7,692 / 7,690 / 7,693 tests). Staging, own port, after 341 (`341 APPLIED | false | 0 | 71 | 71 | true | 341`, `check:schema` head 341): the direct Data API test refuses every private column, `*`, a filter and an order on one, for a signed-out caller, a visitor and the owner; `edit-profile` 9/9, `family-console-v2` 8/8, `family-child`, `guardian-show-age`, smoke `mobile` 4/4 and `desktop` 17/17, `guarded-columns`, `guardian-roster`, `org-site-register`; `training-timeline`, `training-history`, `training-tab-numbers`; `training-guardian-view` in `mobile` and `desktop`, pictures looked at 375 px and large.
+
+**Production.** `/api/health` shows `ec5ff2c5`. Smoke `mobile` (on `4a54d047`) 3 pass, 1 fail by design; smoke `desktop` 15 pass, 2 fail by design (`landing`, `org-site`). `profile-private-columns` (the route and the screens), `training-guardian-view` and `training-timeline` pass in `mobile`. **Migration 341 has NOT run on production yet: the hole is open there until Tom runs it; #1755 merges after.**
+
+**Not proven / open.** `family-screen-states` timed out once at the end of an 11-minute staging sweep and passed alone. `club-signup-door` and `guardian-console` fail at large width with the family switch on, on unchanged main too; not investigated. View-only family seats still receive a child's birth date from `/api/guardian/athletes` (Tom's call). The activity's own page still shows a guardian the owner's controls. A tab opened before #1754 needs one reload after 341. No real phone.
+
 ## December 10, 2026 (23:50) — Training: the report's five small items: live on production (`254bd158`, #1752)
 
 **What.** The five small items the Training report left open. No migration.

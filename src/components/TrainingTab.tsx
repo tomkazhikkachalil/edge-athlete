@@ -139,7 +139,15 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   const { theme } = useTheme();
   // A body measurement also writes profiles.height_cm / weight_display — the
   // shared profile (Edit Profile, Settings → Account) must follow it.
-  const { refreshProfile, profile: ownProfile } = useAuth();
+  const { refreshProfile, profile: ownProfile, managedProfiles } = useAuth();
+  // A guardian on their athlete's Training (Tom, Dec 11 2026): the owner's view, READ-ONLY. The routes
+  // already answer a guardian as the owner (resolveActivityAccess), so the page shows what was sent the
+  // way the athlete sees it — and offers nothing that writes: every write behind this tab's buttons is
+  // the CALLER's own (a guardian's tap would land on the guardian's account). `managedProfiles` holds
+  // full guardian seats only, the same people the server answers as the owner; a view-only seat stays
+  // a visitor on both sides. Buttons stay on `isOwnProfile`; pins, tested maxes and Muscles on `isSelf`.
+  const guardianView = !isOwnProfile && managedProfiles.some(p => p.id === profileId);
+  const ownerView = isOwnProfile || guardianView;
   // Edit Profile's Body Metrics tab changes height / weight (and now adds the
   // timeline entry) from OUTSIDE this tab — reload when the owner's current
   // values change so the chart and Current Body Metrics follow without a reload.
@@ -366,7 +374,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // the ones the server sent a value for.
   const bodyTiles: Array<'height' | 'weight' | 'age'> = !currentBodyMetrics
     ? []
-    : isOwnProfile
+    : ownerView
       ? ['height', 'weight', 'age']
       : ([
           currentBodyMetrics.heightCm != null ? 'height' : null,
@@ -563,6 +571,12 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
                           Finish posting
                         </span>
                       )}
+                      {/* A guardian is told the same fact, with nothing to do about it here. */}
+                      {session.unposted && guardianView && (
+                        <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-surface-sunken text-secondary" data-training-not-posted={session.id}>
+                          Not posted
+                        </span>
+                      )}
                     </span>
                     <span className="text-xs text-muted whitespace-nowrap shrink-0">
                       {new Date(session.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
@@ -622,6 +636,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           key={historyScope.id}
           sessionId={historyScope.id}
           isOwnProfile={isOwnProfile}
+          guardianView={guardianView}
           onScope={openScope}
           onOpenPost={postId => setLinkedPostId(postId)}
           onEdit={id => router.push(`/app/workout/${id}`)}
@@ -638,6 +653,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       <TrainingHistory
         profileId={profileId}
         isOwnProfile={isOwnProfile}
+        guardianView={guardianView}
         initialKind={focusSection === 'activities' ? 'activities' : 'all'}
         onOpenPost={postId => setLinkedPostId(postId)}
         onEditWorkout={id => router.push(`/app/workout/${id}`)}
@@ -925,7 +941,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         <BodyDetailOverlay
           currentBodyMetrics={currentBodyMetrics}
           bodyMetrics={bodyMetrics}
-          isOwnProfile={isOwnProfile}
+          isOwnProfile={ownerView}
           onOpenPost={postId => setLinkedPostId(postId)}
           onClose={() => setShowBodyOverlay(false)}
         />

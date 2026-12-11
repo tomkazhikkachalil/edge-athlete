@@ -19,6 +19,9 @@ interface WorkoutCardProps {
   onOpenPost?: (postId: string) => void;
   /** Owner-only actions render when true. */
   isOwnProfile?: boolean;
+  /** A guardian reading their athlete's workout (Dec 11 2026): the owner's facts (rest, "not posted"),
+   *  none of the owner's actions — those write to the caller's own account. */
+  guardianView?: boolean;
   /** Reopen the workout in the review editor. */
   onEdit?: () => void;
   /** Deep-link to the share step (unshared workouts only). */
@@ -33,7 +36,7 @@ interface WorkoutCardProps {
 
 /** Expandable workout history card for the Training tab. */
 export default function WorkoutCard({
-  session, onOpenPost, isOwnProfile = false, onEdit, onShare, onDeleted, defaultExpanded = false, onOpenExercise,
+  session, onOpenPost, isOwnProfile = false, guardianView = false, onEdit, onShare, onDeleted, defaultExpanded = false, onOpenExercise,
 }: WorkoutCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -140,6 +143,11 @@ export default function WorkoutCard({
                     Finish posting
                   </span>
                 )}
+                {!session.post_id && !session.share_decided_at && guardianView && !isOwnProfile && (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-surface-sunken text-secondary" data-workout-not-posted={session.id}>
+                    Not posted
+                  </span>
+                )}
                 {session.post_id && (
                   <span
                     role="button"
@@ -165,7 +173,7 @@ export default function WorkoutCard({
                 {session.timed === false ? ' · not timed' : session.duration_seconds ? ` · ${formatDuration(session.duration_seconds)}` : ''}
                 {` · ${summary.exerciseCount} exercise${summary.exerciseCount === 1 ? '' : 's'} · ${summary.totalSets} set${summary.totalSets === 1 ? '' : 's'}`}
                 {/* Rest is personal (Tom, Oct 22 2026): the owner's diary says it; a visitor's does not. */}
-                {isOwnProfile && (summary.restSeconds ?? 0) > 0 ? ` · rest ${formatDuration(summary.restSeconds ?? 0)}` : ''}
+                {(isOwnProfile || guardianView) && (summary.restSeconds ?? 0) > 0 ? ` · rest ${formatDuration(summary.restSeconds ?? 0)}` : ''}
               </p>
               {summary.totalVolumeLbs > 0 && (
                 <p className="text-xs text-brand-fg font-semibold mt-0.5">
