@@ -94,6 +94,15 @@ test('a recording (saved, retried, a second phone\'s twin), the three audiences,
     expect(Number(post!.stats_data.distance_m)).toBeLessThan(3100);
     const { data: linked } = await admin.from('activities').select('post_id').eq('id', id).single();
     expect(linked!.post_id).toBe(post!.id);
+    // The feed switch alone (what the activity page sends) keeps the post's words (Dec 11 2026):
+    // it used to write an empty caption and no hashtags on every flip.
+    expect((await admin.from('posts').update({ hashtags: ['easy'] }).eq('id', post!.id)).error).toBeNull();
+    for (const onFeed of [false, true]) {
+      const flipped = await apiA.put('/api/posts', { data: { postId: post!.id, onFeed } });
+      expect(flipped.status(), await readErrorBody(flipped)).toBe(200);
+    }
+    const { data: words } = await admin.from('posts').select('caption, hashtags, on_feed').eq('id', post!.id).single();
+    expect(words).toEqual({ caption: 'Easy one', hashtags: ['easy'], on_feed: true });
     const twice = await apiA.post('/api/posts', { data: { postType: 'general', caption: '', stats_data: { type: 'activity', activity_id: id } } });
     expect(twice.status()).toBe(409);
     expect((await apiB.post('/api/posts', { data: { postType: 'general', caption: '', stats_data: { type: 'activity', activity_id: id } } })).status()).toBe(404);

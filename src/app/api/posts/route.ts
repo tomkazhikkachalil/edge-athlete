@@ -2061,9 +2061,9 @@ export async function PUT(request: NextRequest) {
     const body = await request.json();
     const {
       postId,
-      caption = '',
+      caption: sentCaption,
       taggedProfiles: rawTaggedProfilesPut,
-      hashtags = [],
+      hashtags: sentHashtags,
       visibility
     } = body;
 
@@ -2107,6 +2107,15 @@ export async function PUT(request: NextRequest) {
     if (!(await sessionMayManagePostContent(user.id, existingPost.profile_id))) {
       return NextResponse.json({ error: 'Unauthorized to edit this post' }, { status: 403 });
     }
+
+    // The words that were not sent stay as they are (Dec 11 2026). The feed
+    // switch on the activity page sends { postId, onFeed } alone; defaulting
+    // the caption to '' and the hashtags to [] erased both on every flip.
+    // A caption sent without hashtags still clears them, as before (the
+    // draft page's autosave).
+    const wordsSent = sentCaption !== undefined || sentHashtags !== undefined;
+    const caption = wordsSent ? (sentCaption ?? '') : (existingPost.caption ?? '');
+    const hashtags = wordsSent ? (sentHashtags ?? []) : (existingPost.hashtags ?? []);
 
     // Results-kept round (241): a person who untagged THEMSELVES stays untagged —
     // re-listing them never re-tags them (their marker is kept below) — and the
