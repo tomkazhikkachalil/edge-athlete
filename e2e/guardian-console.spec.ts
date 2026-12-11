@@ -10,8 +10,19 @@ import { apiAs, loadQaUser, readErrorBody, E2E_BASE_URL } from './helpers/qa-use
 // cleanup test even when earlier steps fail. NOTE the QA sweep only matches
 // edgeqa-* emails; a killed run can orphan the child's @minors.invalid
 // shadow user — the always-run cleanup here is the mitigation.
+//
+// The OLD console only (Dec 11 2026): with the family switch on
+// (NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2=1) /app/guardian is the Family home,
+// which has none of the old console's text, so this spec skips whole. The
+// Family home is covered by family-console-v2.spec.ts and its siblings.
+// The skip is in the setup test too, so no child is created for nothing.
+const familyV2On = process.env.NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2 === '1';
 
 test.describe.configure({ mode: 'serial' });
+
+test.beforeEach(() => {
+  test.skip(familyV2On, 'the old family console: the family switch is on in this build');
+});
 
 const stamp = Date.now().toString(36);
 const HANDLE = `eaqa_rider_${stamp}`;
