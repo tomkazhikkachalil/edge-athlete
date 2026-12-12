@@ -17,8 +17,8 @@ import type { EntryExercise } from './entries';
 import { EMPTY_ROUTINE_SET, MAX_ROUTINE_EXERCISES, MAX_TARGET_SETS, fitRoutineSets, stripRoutineWeights, type RoutineExercise, type RoutineSet, type WorkoutRoutine } from './routines';
 import { computeSummary, formatElapsed, setHasData, toLbs } from './summary';
 import { isLiftExercise, rangeOfExercise } from './live-rules';
-import { defaultStep, MAX_SUGGESTION_REPS, missedNote, previewReason, ratedNote, suggest } from './rir';
-import { defaultStepFor, setInUnit, shownUnit, shownVolume, shownWeight, storedUnitOf, type LiftUnit } from './weight-unit';
+import { MAX_SUGGESTION_REPS, missedNote, previewReason, ratedNote, suggest } from './rir';
+import { defaultStepFor, setInUnit, shownUnit, shownVolume, shownWeight, stepForSet, storedUnitOf, type LiftUnit } from './weight-unit';
 
 /** One finished workout that was started from the routine. */
 export interface RoutineSession {
@@ -236,9 +236,11 @@ export interface ExerciseSuggestion {
  * Between sessions (PRODUCT DECISION — the study did not adjust week to week
  * by formula): rules 1 to 6 on the LAST rated set of the exercise in the
  * routine's previous workout. Null: not a lift, not done then, nothing rated,
- * or that set was over 12 reps.
+ * or that set was over 12 reps. `weightStep` is a number of `liftUnit`, the
+ * athlete's lifting unit (weight-unit.ts stepForSet): a rated set in the
+ * other unit moves by that unit's default step.
  */
-export function suggestionFor(e: Pick<EntryExercise, 'exerciseKey' | 'name' | 'category'>, last: RoutineSession | undefined, weightStep: number | null = null): ExerciseSuggestion | null {
+export function suggestionFor(e: Pick<EntryExercise, 'exerciseKey' | 'name' | 'category'>, last: RoutineSession | undefined, weightStep: number | null = null, liftUnit: LiftUnit | null = null): ExerciseSuggestion | null {
   if (!isLiftExercise(e)) return null;
   const did = findIn(last, refOf(e));
   if (!did) return null;
@@ -247,7 +249,7 @@ export function suggestionFor(e: Pick<EntryExercise, 'exerciseKey' | 'name' | 'c
   const rir = typeof rated.rir === 'number' ? rated.rir : null;
   const missedReps = rated.missedReps ?? 0;
   const unit = rated.weightUnit ?? 'lbs';
-  const out = suggest({ weight: rated.weight, step: weightStep ?? defaultStep(unit), range: rangeOfExercise(e), rir, missedReps });
+  const out = suggest({ weight: rated.weight, step: stepForSet(weightStep, liftUnit, unit), range: rangeOfExercise(e), rir, missedReps });
   return { from: rated.weight, unit, weight: out.weight, percent: out.percent, rir, missedReps, reason: out.reason };
 }
 
@@ -268,9 +270,9 @@ function suggestedSets(base: RoutineSet[], s: ExerciseSuggestion): RoutineSet[] 
  * exercise's suggestion (null where there is none): the start marks the wells
  * it filled so they read as suggested.
  */
-export function suggestedFill(exercises: RoutineExercise[], last: RoutineSession | undefined, weightStep: number | null = null): { exercises: RoutineExercise[]; notes: Array<ExerciseSuggestion | null> } {
+export function suggestedFill(exercises: RoutineExercise[], last: RoutineSession | undefined, weightStep: number | null = null, liftUnit: LiftUnit | null = null): { exercises: RoutineExercise[]; notes: Array<ExerciseSuggestion | null> } {
   const filled = lastFill(exercises, last);
-  const notes = exercises.map(e => suggestionFor(e, last, weightStep));
+  const notes = exercises.map(e => suggestionFor(e, last, weightStep, liftUnit));
   return { exercises: filled.map((e, i) => (notes[i] && e.sets ? { ...e, sets: suggestedSets(e.sets, notes[i]!) } : e)), notes };
 }
 
@@ -298,7 +300,7 @@ export function previewRows(routine: WorkoutRoutine, sessions: RoutineSession[],
     const sayLbs = !liftUnit && kind === 'weight' && bothUnits([...planned, ...recent.flatMap(s => sessionSets(findIn(s, ref)))]);
     const saved = topValue(kind, planned, liftUnit, sayLbs);
     const lastTop = topValue(kind, lastSets, liftUnit, sayLbs);
-    const suggestion = isNew ? null : suggestionFor(e, last, weightStep);
+    const suggestion = isNew ? null : suggestionFor(e, last, weightStep, liftUnit);
     const lastOrSaved = lastSets.length > 0 ? lastSets : planned;
     const startSets = startWith === 'empty' ? [] : startWith === 'last' ? lastOrSaved : startWith === 'suggested' ? (suggestion ? suggestedSets(lastOrSaved, suggestion) : lastOrSaved) : planned;
     // The chips: each set of the last session, with its rating ("5 × 100 · 3 left") or its missed reps.
