@@ -1,5 +1,29 @@
 # Development Log
 
+## December 12, 2026 (04:01) — The browser checks on `d9bf9a5f`, every project the suite has; the production WebKit failures are Vercel's checkpoint (confirmed)
+
+Tom: do the checks yourself, and not only on phone. No code change. Each run's failure pages were saved before the next run started.
+
+| Project | Production smoke | Staging smoke | Three workout specs, staging |
+| --- | --- | --- | --- |
+| `desktop` (large screen) | 15 pass, 2 by design (`landing`, `org-site`) | CI | pass |
+| `mobile` (390) | 3 pass, 1 by design (`tab-bar`) | CI | pass |
+| `android` (Pixel 7) | 3 pass, 1 by design | not run | pass |
+| `brave-android` | 3 pass, 1 by design | 4 pass | pass |
+| `firefox-mobile` | 3 pass, 1 by design | 4 pass | pass |
+| `webkit-mobile` (iPhone engine) | 1 pass, 3 stopped by Vercel | 4 pass | pass |
+| `phone-320` | no smoke specs match | n/a | family console: 12 pass (4 + 8) |
+
+The three workout specs: `workout-early-score`, `weight-step-unit`, `workout-suggested-mixed-units`. Staging runs used a build of `718b295d` (the same code as `d9bf9a5f` plus docs) on my own port. Pictures from the iPhone engine, Firefox and Brave looked at.
+
+**The WebKit failures on production, confirmed.** All six saved page snapshots (three tests, each with its retry) show Vercel's own page: "Failed to verify your browser, Code 21, Vercel Security Checkpoint". Not the app. This is the Dec 12 01:23 entry's open question, answered.
+
+**What the checkpoint did next.** After the WebKit run, the three workout specs were run on production in the five other browsers. Every one failed in under two seconds: the checkpoint page was now served to the test runner's API calls too, in every browser. So the WebKit run got this machine's probes challenged for a while. Production itself stayed healthy (`/api/health` ok on `d9bf9a5f` before and after). The probes were stopped, not worked around. The earlier production passes of `workout-early-score` (01:21, `mobile` and `desktop`) stand.
+
+**Rule from this.** On production, run `webkit-mobile` LAST, or not at all: it can get every later probe from the same machine challenged. Prove the iPhone engine on staging.
+
+**Not proven.** The three workout specs on production in `android`, `brave-android`, `firefox-mobile` (blocked by the checkpoint; passed on staging). Whether a real iPhone is ever challenged. No project covers a tablet width (768) or a very wide screen (1920). A real phone in the hand is still Tom's.
+
 ## December 12, 2026 (01:23) — A set rated before the live workout has read the suggestion settings still gets its suggestion; the maintenance checklist (`d9bf9a5f`, #1772)
 
 Tom: fix the quick-tick case (found Dec 11 by the weight step spec racing the screen), then the full maintenance checklist through to production.
