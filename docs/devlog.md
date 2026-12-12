@@ -1,5 +1,9 @@
 # Development Log
 
+## December 12, 2026 (00:15) — Tom confirmed the three weight step rules (#1769)
+
+The entry below lists the weight step rules as mine and unconfirmed. Tom confirmed all three: a set in the other unit moves by that unit's default; a lifting unit change moves the step to the nearest step of the new unit; with no unit chosen the number is read in each set's unit and the options say so. No code change; the spec line in `docs/specs/workouts-and-sessions.md` now says confirmed. Still open from that entry: a set ticked before the editor has read the suggestion settings is rated with suggestions off.
+
 ## December 11, 2026 (19:58) — The suggested mark follows the unit, the mixed-unit preview row names its units, "Suggested" fits at phone width, the weight step is in the lifting unit (`72f1950f`, #1768, #1769)
 
 Tom: fix the three suggested-mark spots and the two display issues from the entry below (#1768), then the weight step's unit (#1769). No migration; no stored set is rewritten.
