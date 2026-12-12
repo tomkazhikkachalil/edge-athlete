@@ -1,5 +1,19 @@
 # Development Log
 
+## December 12, 2026 (01:23) — A set rated before the live workout has read the suggestion settings still gets its suggestion; the maintenance checklist (`d9bf9a5f`, #1772)
+
+Tom: fix the quick-tick case (found Dec 11 by the weight step spec racing the screen), then the full maintenance checklist through to production.
+
+**The bug.** A live workout reads the athlete's suggestion settings a moment after it opens, with its bests (`GET /api/workouts/prs`). Until then `applyLiveRules` runs with the defaults: suggestions off. A set ticked and rated in that moment put no suggestion in the next set, and nothing placed one later.
+
+**The fix (no migration).** The screen keeps the sets scored before the read (`earlyScores`, `live-rules.ts`: the set, the set its suggestion goes to, that set's weight and unit then) and places them when the settings land (`applyEarlyScores`). `applyLiveRules` and the late path share one helper, so the late suggestion is the same weight, unit and reason. Nothing is placed when the athlete has moved on: the scored set was unticked, the next unticked set is another one, its weight or unit changed (the typed value wins). A failed read places nothing, as before.
+
+**Proof.** `npm run verify` exit 0 (7,728 tests; typecheck, lint with no warnings, build, syntax floor). Unit: `workout-live-rules.test.ts` (placed for a rating and for missed reps, equal to the normal path, every "moved on" case, off / supervised / calibration pair / non-lift, the screen's wiring). Staging, own port: `e2e/workout-early-score.spec.ts` holds the read, scores set 1, sees no suggestion, releases, sees 105 on the screen and on the server's copy; then a typed 110 stays. Passes in `mobile`, `desktop` and `webkit-mobile`. Neighbours: `weight-step-unit`, `workout-suggested-mixed-units` at both widths; `workout-set-rows`, `workout-guardian-suggestions`, `workout-child-suggestions` at phone width. Pictures looked at, both widths. Not done: the new spec was not run against the old code; the Dec 11 failure of `weight-step-unit` was this case.
+
+**Maintenance checklist.** `npm audit --omit=dev` 0; guardrails, blocklists clean; `check:schema` and `check:schema:prod` clean (run after the smoke job, not during). `/api/health` on production shows `d9bf9a5f`; `/manifest.webmanifest` and `/sw.js` answer 200 (the home-screen app is the same site; there is no store app yet). Production smoke, one project at a time: `mobile` 3 pass, 1 by design (`tab-bar`); `android` 3 pass, 1 by design; `desktop` 15 pass, 2 by design (`landing`, `org-site`); `workout-early-score` passes on production at both widths.
+
+**Not proven.** Production `webkit-mobile` smoke: 1 pass, 3 fail (`golf-quick-entry` and `tab-bar` among them). It has the shape of Vercel's Security Checkpoint stopping headless WebKit (Nov 11, Nov 23, Dec 2), but the page snapshots were overwritten by the next run before I read them, so that is not confirmed; not rerun on production. The same four smoke tests and the new spec pass in `webkit-mobile` on staging with this build. A real iPhone on production is Tom's phone test.
+
 ## December 12, 2026 (00:15) — Tom confirmed the three weight step rules (#1769)
 
 The entry below lists the weight step rules as mine and unconfirmed. Tom confirmed all three: a set in the other unit moves by that unit's default; a lifting unit change moves the step to the nearest step of the new unit; with no unit chosen the number is read in each set's unit and the options say so. No code change; the spec line in `docs/specs/workouts-and-sessions.md` now says confirmed. Still open from that entry: a set ticked before the editor has read the suggestion settings is rated with suggestions off.
