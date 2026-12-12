@@ -39,7 +39,7 @@ import { useToast } from '../Toast';
 import { SLOW_DOWN_MESSAGE, retryAfterMs } from '@/lib/rate-limit-retry';
 import { emptyEntrySet, ensureClientIds, MAX_EXERCISES, MAX_SETS_PER_EXERCISE, type EntryExercise, type EntrySet } from '@/lib/workouts/entries';
 import { copyOfSet } from '@/lib/workouts/set-fields';
-import { applyLiveRules, isLiftExercise, rangeOfExercise } from '@/lib/workouts/live-rules';
+import { applyEarlyScores, applyLiveRules, earlyScores, isLiftExercise, rangeOfExercise, type EarlyScore } from '@/lib/workouts/live-rules';
 import { markPbs, type PbMarks } from '@/lib/workouts/pb';
 import type { LastTime } from '@/lib/workouts/last-time';
 import { MAX_SUGGESTION_REPS, type CalibrationResult } from '@/lib/workouts/rir';
@@ -192,6 +192,10 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   // Tasks C and D (Dec 9 2026): what a set must beat to light "PB", the last session's sets per exercise, the reps-left settings. Null until the read lands: no lamp is lit on a guess.
   const [liveHistory, setLiveHistory] = useState<{ marks: Record<string, PbMarks>; last: Record<string, LastTime> } | null>(null);
   const [training, setTraining] = useState<TrainingSettings>(DEFAULT_TRAINING_SETTINGS);
+  // The settings arrive a moment after the workout opens. A set scored before that is kept here (by exercise) and gets
+  // its suggestion when they land (live-rules.ts applyEarlyScores), instead of being rated with suggestions off for good.
+  const [trainingRead, setTrainingRead] = useState(false);
+  const earlyScoresRef = useRef<Map<string, EarlyScore[]>>(new Map());
   const [calibration, setCalibration] = useState<CalibrationState | null>(null);
   const liveSessionId = effectiveMode === 'live' && session ? session.id : null;
   useEffect(() => {
@@ -206,7 +210,10 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         setHistoryBests(new Map(Object.entries(data.bests ?? {})));
         // Tasks C and D: the same one read carries the PB marks, "Last time" and the reps-left settings.
         setLiveHistory({ marks: data.marks ?? {}, last: data.last ?? {} });
-        if (data.training) setTraining(data.training);
+        if (data.training) {
+          setTraining(data.training);
+          setTrainingRead(true);
+        }
       } catch {
         /* the pill is a nicety; the Finish reads the records again */
       }
@@ -486,6 +493,13 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         liftUnit: chosenLiftUnit,
         ...(cal ? { calibrating: [cal.first, cal.second] } : {}),
       });
+      if (!trainingRead) {
+        const early = earlyScores(prev, patched, isLiftExercise(patched), cal ? [cal.first, cal.second] : []);
+        if (early.length > 0) {
+          const kept = (earlyScoresRef.current.get(clientId) ?? []).filter(k => !early.some(e => e.set === k.set));
+          earlyScoresRef.current.set(clientId, [...kept, ...early]);
+        }
+      }
       if (cal) {
         const first = patched.sets[cal.first];
         const second = patched.sets[cal.second];
@@ -505,8 +519,32 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       const list = exercises.map(e => (e.clientId === clientId ? patched : e));
       mutate(liveHistory ? [...markPbs(list, liveHistory.marks)] : list);
     },
-    [exercises, effectiveMode, timers, draftId, mutate, calibration, fromRoutineId, training, chosenLiftUnit, liveHistory, saveCalibration]
+    [exercises, effectiveMode, timers, draftId, mutate, calibration, fromRoutineId, training, trainingRead, chosenLiftUnit, liveHistory, saveCalibration]
   );
+  // The settings landed: the sets scored before that get their suggestion, unless the athlete has moved on (typed in the next set, unticked).
+  useEffect(() => {
+    if (!trainingRead || earlyScoresRef.current.size === 0) return;
+    const early = earlyScoresRef.current;
+    earlyScoresRef.current = new Map();
+    const current = stateRef.current.exercises;
+    const list = current.map(e => {
+      const scores = early.get(e.clientId);
+      if (!scores) return e;
+      const cal = calibration && calibration.clientId === e.clientId && calibration.stage !== 'done' ? calibration : null;
+      return applyEarlyScores(e, scores, {
+        planned: fromRoutineId !== null,
+        isLift: isLiftExercise(e),
+        range: rangeOfExercise(e),
+        supervised: training.supervised,
+        suggestionsEnabled: training.suggestionsEnabled,
+        calibrated: training.calibrated,
+        weightStep: training.weightStep,
+        liftUnit: chosenLiftUnit,
+        ...(cal ? { calibrating: [cal.first, cal.second] } : {}),
+      });
+    });
+    if (list.some((e, i) => e !== current[i])) mutate(list);
+  }, [trainingRead, training, calibration, fromRoutineId, chosenLiftUnit, mutate]);
   /** "Calibrate" in a lift's menu: its next two unticked sets become the pair (a set is added when there is only one). */
   const startCalibration = (clientId: string) => {
     const target = exercises.find(e => e.clientId === clientId);

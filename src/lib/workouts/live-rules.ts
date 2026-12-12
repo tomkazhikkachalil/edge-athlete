@@ -15,6 +15,9 @@
  *
  * Personal bests need the whole workout and history: pb.ts `markPbs`, run by
  * the screen after this.
+ *
+ * A set scored before the screen has read the athlete's suggestion settings
+ * gets its suggestion when they arrive: `earlyScores` + `applyEarlyScores`.
  */
 
 import type { EntryExercise, EntrySet } from './entries';
@@ -95,23 +98,91 @@ export function applyLiveRules(prev: EntryExercise | undefined, next: EntryExerc
   // The set that was just rated, or just ticked short of its target.
   if (ctx.isLift) {
     for (let i = 0; i < sets.length; i++) {
-      const s = sets[i];
-      const before = prev?.sets[i];
-      if (!s.completedAt || calibrating.has(i) || s.setType === 'warmup') continue;
-      const missed = s.missedReps ?? 0;
-      const rir = typeof s.rir === 'number' ? s.rir : null;
-      const justRated = rir !== null && (before?.rir ?? null) !== rir;
-      const justMissed = missed > 0 && (!before?.completedAt || (before.missedReps ?? 0) !== missed);
-      if (!justRated && !justMissed) continue;
-      if (s.weight === null || !(s.weight > 0)) continue;
-      if (noSuggestionReason({ supervised: ctx.supervised, suggestionsEnabled: ctx.suggestionsEnabled, calibrated: ctx.calibrated, isLift: true, reps: s.reps, rir, missedReps: missed }) !== null) continue;
-      const target = sets.findIndex((t, j) => j > i && !t.completedAt && !calibrating.has(j) && t.setType !== 'warmup');
-      if (target === -1) continue;
-      const out = suggest({ weight: s.weight, step: stepForSet(ctx.weightStep, ctx.liftUnit ?? null, s.weightUnit), range: ctx.range, rir, missedReps: missed });
-      sets[target] = { ...sets[target], weight: out.weight, weightUnit: s.weightUnit ?? 'lbs', suggestedWeight: out.weight, suggestionReason: out.reason };
+      if (!justScored(prev?.sets[i], sets[i], calibrating.has(i))) continue;
+      const placed = suggestionFrom(sets, i, ctx, calibrating);
+      if (placed) sets[placed.target] = placed.set;
     }
   }
 
   const same = sets.length === next.sets.length && sets.every((s, i) => s === next.sets[i]);
   return same ? next : { ...next, sets };
+}
+
+/** Rule 5's trigger: this set was JUST rated, or just ticked short of its target. */
+function justScored(before: EntrySet | undefined, s: EntrySet, calibrating: boolean): boolean {
+  if (!s.completedAt || calibrating || s.setType === 'warmup') return false;
+  const missed = s.missedReps ?? 0;
+  const rir = typeof s.rir === 'number' ? s.rir : null;
+  const justRated = rir !== null && (before?.rir ?? null) !== rir;
+  const justMissed = missed > 0 && (!before?.completedAt || (before.missedReps ?? 0) !== missed);
+  return justRated || justMissed;
+}
+
+/** The next unticked working set after `i`: where its suggestion goes. -1 = none. */
+const targetAfter = (sets: readonly EntrySet[], i: number, calibrating: ReadonlySet<number>): number =>
+  sets.findIndex((t, j) => j > i && !t.completedAt && !calibrating.has(j) && t.setType !== 'warmup');
+
+/** Rule 5's result: the next unticked set, holding the suggestion from set `i`. Null when suggestions do not apply. */
+function suggestionFrom(sets: readonly EntrySet[], i: number, ctx: LiveRuleContext, calibrating: ReadonlySet<number>): { target: number; set: EntrySet } | null {
+  const s = sets[i];
+  const missed = s.missedReps ?? 0;
+  const rir = typeof s.rir === 'number' ? s.rir : null;
+  if (s.weight === null || !(s.weight > 0)) return null;
+  if (noSuggestionReason({ supervised: ctx.supervised, suggestionsEnabled: ctx.suggestionsEnabled, calibrated: ctx.calibrated, isLift: true, reps: s.reps, rir, missedReps: missed }) !== null) return null;
+  const target = targetAfter(sets, i, calibrating);
+  if (target === -1) return null;
+  const out = suggest({ weight: s.weight, step: stepForSet(ctx.weightStep, ctx.liftUnit ?? null, s.weightUnit), range: ctx.range, rir, missedReps: missed });
+  return { target, set: { ...sets[target], weight: out.weight, weightUnit: s.weightUnit ?? 'lbs', suggestedWeight: out.weight, suggestionReason: out.reason } };
+}
+
+/**
+ * A set scored BEFORE the screen knew the athlete's suggestion settings (they
+ * arrive a moment after a live workout opens; until then the rules run with
+ * suggestions off). `set` was scored; `next` is the set its suggestion would
+ * go to, with the weight and unit it held then.
+ */
+export interface EarlyScore {
+  set: number;
+  next: number;
+  nextWeight: number | null;
+  nextUnit: EntrySet['weightUnit'];
+}
+
+/** The sets scored in this change, for the screen to keep while the settings are not read yet. `next` = the exercise AFTER applyLiveRules. */
+export function earlyScores(prev: EntryExercise | undefined, next: EntryExercise, isLift: boolean, calibratingSets: readonly number[] = []): EarlyScore[] {
+  if (!isLift) return [];
+  const calibrating = new Set(calibratingSets);
+  const found: EarlyScore[] = [];
+  next.sets.forEach((s, i) => {
+    if (!justScored(prev?.sets[i], s, calibrating.has(i))) return;
+    const target = targetAfter(next.sets, i, calibrating);
+    if (target !== -1) found.push({ set: i, next: target, nextWeight: next.sets[target].weight, nextUnit: next.sets[target].weightUnit });
+  });
+  return found;
+}
+
+/**
+ * The settings arrived: the early scores get their suggestion now. Only when
+ * nothing moved since: the scored set is still ticked and scored, the next
+ * unticked set is the same one, and the athlete has not typed in it (the typed
+ * value wins). The SAME object when nothing is placed.
+ */
+export function applyEarlyScores(exercise: EntryExercise, early: readonly EarlyScore[], ctx: LiveRuleContext): EntryExercise {
+  if (!ctx.isLift || early.length === 0) return exercise;
+  const calibrating = new Set(ctx.calibrating ?? []);
+  let sets: EntrySet[] | null = null;
+  for (const e of [...early].sort((a, b) => a.set - b.set)) {
+    const now: readonly EntrySet[] = sets ?? exercise.sets;
+    const s = now[e.set];
+    if (!s || !s.completedAt || calibrating.has(e.set) || s.setType === 'warmup') continue;
+    if (typeof s.rir !== 'number' && !((s.missedReps ?? 0) > 0)) continue;
+    if (targetAfter(now, e.set, calibrating) !== e.next) continue;
+    const held = now[e.next];
+    if (held.weight !== e.nextWeight || (held.weightUnit ?? 'lbs') !== (e.nextUnit ?? 'lbs') || typeof held.suggestedWeight === 'number') continue;
+    const placed = suggestionFrom(now, e.set, ctx, calibrating);
+    if (!placed) continue;
+    sets = sets ?? [...exercise.sets];
+    sets[placed.target] = placed.set;
+  }
+  return sets ? { ...exercise, sets } : exercise;
 }

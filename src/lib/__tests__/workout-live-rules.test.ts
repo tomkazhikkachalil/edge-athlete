@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { emptyEntrySet, type EntryExercise, type EntrySet } from '../workouts/entries';
-import { applyLiveRules, isLiftExercise, rangeOfExercise, type LiveRuleContext } from '../workouts/live-rules';
+import { applyEarlyScores, applyLiveRules, earlyScores, isLiftExercise, rangeOfExercise, type LiveRuleContext } from '../workouts/live-rules';
 import { lastForSets, lastLabel, lastTimeByExercise } from '../workouts/last-time';
 import { CANNOT_ENABLE_TEXT, cannotEnable, DEFAULT_TRAINING_SETTINGS, guardianAllows, settingsOfRow, validateSettingsPatch, WEIGHT_SUGGESTIONS_AUDIT_FIELD } from '../workouts/training-settings';
 import { auditFieldLabel, auditValueLabel } from '../family/controls';
@@ -94,6 +94,64 @@ describe('the live rules (live-rules.ts)', () => {
     expect(out.sets[2].suggestedWeight).toBeUndefined();
     const hold = ex('Plank', 'plank', [{ ...emptyEntrySet(1), durationSeconds: 45, completedAt: at(0), rir: 2 }], 'mobility');
     expect(applyLiveRules(undefined, hold, { ...ON, isLift: false }).sets[0].rir).toBeUndefined();
+  });
+
+  // Dec 12 2026: the settings arrive a moment after a live workout opens; until then the rules run with suggestions off.
+  describe('a set scored before the settings are read', () => {
+    const OFF: LiveRuleContext = { ...ON, suggestionsEnabled: false, calibrated: false };
+    const prev = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) }), set(2, 5, 100), set(3, 5, 100)]);
+    const rated = applyLiveRules(prev, { ...prev, sets: [{ ...prev.sets[0], rir: 5 }, prev.sets[1], prev.sets[2]] }, OFF);
+    const early = earlyScores(prev, rated, true);
+
+    it('is remembered with the set its suggestion goes to, and gets the suggestion when the settings land', () => {
+      expect(rated.sets[1].suggestedWeight).toBeUndefined();
+      expect(early).toEqual([{ set: 0, next: 1, nextWeight: 100, nextUnit: 'lbs' }]);
+      const out = applyEarlyScores(rated, early, ON);
+      expect(out.sets[1]).toMatchObject({ weight: 105, weightUnit: 'lbs', suggestedWeight: 105, suggestionReason: '5+ left, up 4%' });
+      expect(out.sets[0]).toBe(rated.sets[0]);
+      expect(out.sets[2]).toBe(rated.sets[2]);
+      // The same result as a rating made with the settings known.
+      expect(out.sets[1]).toEqual(applyLiveRules(prev, { ...prev, sets: [{ ...prev.sets[0], rir: 5 }, prev.sets[1], prev.sets[2]] }, ON).sets[1]);
+    });
+
+    it('a set ticked short of its target is remembered too', () => {
+      const p = ex('Bench Press', 'bench_press', [set(1, 8, 85, { targetReps: 8 }), set(2, 8, 85, { targetReps: 8 })]);
+      const missed = applyLiveRules(p, { ...p, sets: [{ ...p.sets[0], reps: 7, completedAt: at(0) }, p.sets[1]] }, OFF);
+      const e = earlyScores(p, missed, true);
+      expect(e).toEqual([{ set: 0, next: 1, nextWeight: 85, nextUnit: 'lbs' }]);
+      expect(applyEarlyScores(missed, e, ON).sets[1]).toMatchObject({ weight: 75, suggestedWeight: 75, suggestionReason: 'Missed 1, down 12%' });
+    });
+
+    it('nothing is placed when the athlete has moved on, or when suggestions do not apply', () => {
+      const withSet = (i: number, patch: Partial<EntrySet>) => ({ ...rated, sets: rated.sets.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+      // Typed in the next set (weight or unit): the typed value wins.
+      const typed = withSet(1, { weight: 110 });
+      expect(applyEarlyScores(typed, early, ON)).toBe(typed);
+      const unit = withSet(1, { weightUnit: 'kg' });
+      expect(applyEarlyScores(unit, early, ON)).toBe(unit);
+      // The next set was ticked: the next unticked set is another one now.
+      const ticked = withSet(1, { completedAt: at(30) });
+      expect(applyEarlyScores(ticked, early, ON)).toBe(ticked);
+      // The scored set was unticked (the rules cleared its rating).
+      const unticked = applyLiveRules(rated, withSet(0, { completedAt: null }), OFF);
+      expect(applyEarlyScores(unticked, early, ON)).toBe(unticked);
+      // Suggestions off, a supervised profile, a calibration pair, not a lift, nothing remembered.
+      for (const ctx of [OFF, { ...ON, supervised: true }, { ...ON, calibrating: [0, 1] }, { ...ON, isLift: false }]) expect(applyEarlyScores(rated, early, ctx)).toBe(rated);
+      expect(applyEarlyScores(rated, [], ON)).toBe(rated);
+      // Nothing to remember: a plain edit, a non-lift, the last set, a calibration pair.
+      expect(earlyScores(rated, rated, true)).toEqual([]);
+      expect(earlyScores(prev, rated, false)).toEqual([]);
+      expect(earlyScores(prev, rated, true, [0, 1])).toEqual([]);
+      const last = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0) })]);
+      expect(earlyScores(last, { ...last, sets: [{ ...last.sets[0], rir: 5 }] }, true)).toEqual([]);
+    });
+
+    it('the screen keeps them until the settings are read, then places them once', () => {
+      const screen = root('src/components/workouts/WorkoutEditorScreen.tsx');
+      expect(screen).toMatch(/if \(!trainingRead\) \{\s*const early = earlyScores\(prev, patched, isLiftExercise\(patched\)/);
+      expect(screen).toMatch(/setTraining\(data\.training\);\s*setTrainingRead\(true\);/);
+      expect(screen).toMatch(/earlyScoresRef\.current = new Map\(\);[\s\S]{0,400}applyEarlyScores\(e, scores, \{/);
+    });
   });
 
   it('the screen runs them for a live workout only, then the personal bests; a routine start tags its warm ups and carries the target', () => {
