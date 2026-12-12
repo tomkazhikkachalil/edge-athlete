@@ -1,5 +1,27 @@
 # Development Log
 
+## December 11, 2026 (19:58) — The suggested mark follows the unit, the mixed-unit preview row names its units, "Suggested" fits at phone width, the weight step is in the lifting unit (`72f1950f`, #1768, #1769)
+
+Tom: fix the three suggested-mark spots and the two display issues from the entry below (#1768), then the weight step's unit (#1769). No migration; no stored set is rewritten.
+
+**#1768, the suggested mark.** One cause for all three: a suggestion has no unit of its own, it is in the unit the set was in.
+- Start (`POST /api/workouts`): the mark went on any set whose number equalled the suggestion's. It now goes through `markSuggested` (`routine-preview.ts`): weight and unit must both match.
+- The gold well and the save: switching a suggested set to the other unit kept the suggestion, so 105 kg read as the suggested 105 lb and the stored reason described a load 2.2 times different. `live-rules.ts` now drops the suggestion on a unit switch, as it does when the weight is typed over. The well and the stored fields follow.
+
+**#1768, the preview row with lb and kg and no unit chosen.** It said "Top lbs" over a "100 kg" bar, a bare "8 × 95" beside "5 × 100 kg", and a reason with no unit. Every weight in such a row now says its unit, the label is "Top weight", the reason names the unit. Side effect, on purpose: the reason says "kg" whenever its weight is in kg (an all-kg athlete read "to 105" before). A row in pounds only is unchanged.
+
+**#1768, phone width.** With four "Start with" keys the selected "Suggested" was cut to "Suggeste" at 375 px. Below `sm`, with four keys, the label sits over the strip and each key is as wide as its word. Three keys, and `sm` up, are unchanged.
+
+**#1769, the weight step.** `training_settings.weight_step` is a bare number. The settings named it in the lifting unit, but it was applied to every set whatever its unit and kept its number when the unit changed (10 lb became 10 kg). Rules now (mine, told to Tom, not yet confirmed): the step is in `profiles.lift_unit`; a set in the other unit moves by that unit's default, 5 lb / 2.5 kg (`stepForSet`); changing the unit moves the step to the nearest step of the new unit (`stepInNewUnit`, in `PATCH /api/settings/units`); with no unit chosen the number is read in each set's unit and every option says so ("5 lb / 5 kg"). The settings screen reads the step again once the account has taken the unit (`useLiftUnitSaves`).
+
+**Proof.** `npm run verify` exit 0 on each branch (7,720, then 7,724 tests); each new unit test fails on the old code. Staging, own port: `workout-suggested-mixed-units` (extended: the preview's texts, no key cut, the marks on the started workout, two gold wells then one after a unit switch, the server's copy) and `weight-step-unit` (the options with no unit, lb, kg; lb → kg moves 10 to 5; a 100 lb set under a 10 kg step suggests 105 lb) at both widths; `training-lift-unit`, `workout-routine-preview` at both; `workout-set-rows`, `workout-routine-weights`, `workout-child-suggestions`, `workout-guardian-suggestions` at phone width. Pictures of the preview, the live workout and the settings looked at, both widths. `npm audit --omit=dev` 0; guardrails, blocklists, `check:schema`, `check:schema:prod` clean.
+
+**Production.** `ea98eb50` (#1768): the mixed-unit spec passes at both widths. `72f1950f` (#1769): `weight-step-unit` passes at both widths. Smoke on each: `mobile` 3 pass, 1 by design (`tab-bar`); `desktop` 15 pass, 2 by design (`landing`, `org-site`).
+
+**Along the way.** GitHub's auto-merge left #1768 unmerged for about 19 minutes with every check green; merged with `scripts/merge-pr.sh` (it re-checks the checks; no migration in the PR). #1769 auto-merged normally. I ran a `git stash` by mistake during the #1768 probe and restored the working files at once; nothing lost.
+
+**Not proven / open.** Tom has not confirmed the three weight step rules. An existing step saved while no unit was chosen keeps its number when a unit is first chosen. The editor learns the suggestion settings a moment after it opens; a set ticked before that is rated with suggestions off (found by the new spec racing it; not changed).
+
 ## December 11, 2026 (18:41) — The "Suggested" start's warm-up cutoff compares in pounds; the sweep of every other weight comparison (`e2cf4b1f`, #1766)
 
 Tom: fix the warm-up cutoff, convert both sides to one unit, rewrite no stored set, add a spec with a mixed lb and kg routine, and list any other raw-number comparison before fixing those. No migration.
