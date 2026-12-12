@@ -8,7 +8,7 @@ import { exerciseExtraColumns, setExtraColumns } from '@/lib/workouts/set-fields
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
 import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
-import { lastFill, suggestedFill, type ExerciseSuggestion } from '@/lib/workouts/routine-preview';
+import { lastFill, markSuggested, suggestedFill, type ExerciseSuggestion } from '@/lib/workouts/routine-preview';
 import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
 import { readLiftUnit } from '@/lib/activities/unit-prefs-server';
 import { defaultStepFor, setInUnit } from '@/lib/workouts/weight-unit';
@@ -388,10 +388,8 @@ export async function POST(request: NextRequest) {
         // Copy-on-start: materialize the plan's exercises — each set prefilled from the routine's planned set (335), never ticked
         // 336 (Task C2): the leading warm ups are tagged at the start, from the weights the wells were given.
         const seeded = routineToEntries(plan.exercises, undefined, fill)
-          .map((e, i) => {
-            const note = suggestionNotes[i];
-            return note ? { ...e, sets: e.sets.map(s => (s.weight === note.weight ? { ...s, suggestedWeight: note.weight, suggestionReason: note.reason } : s)) } : e;
-          })
+          // The suggested mark: the sets at the suggested weight in its unit (routine-preview.ts markSuggested).
+          .map((e, i) => (suggestionNotes[i] ? { ...e, sets: markSuggested(e.sets, suggestionNotes[i]) } : e))
           .map(e => (liftUnit ? { ...e, sets: e.sets.map(s => setInUnit(s, liftUnit, loadStep)) } : e))
           .map(e => (isLiftExercise(e) ? { ...e, sets: [...autoTagSets(e.sets, { planned: true })] } : e));
         const result = await insertSessionEntries(supabase, session.id, user.id, seeded);

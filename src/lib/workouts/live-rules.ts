@@ -76,8 +76,14 @@ export function applyLiveRules(prev: EntryExercise | undefined, next: EntryExerc
       // A warm up, or not a lift: never rated.
       s = without(s, ['rir', 'missedReps']);
     }
-    // The typed value wins: a suggested weight that was typed over is no longer a suggestion.
-    if (typeof s.suggestedWeight === 'number' && before && before.weight !== s.weight && s.weight !== s.suggestedWeight) s = without(s, ['suggestedWeight', 'suggestionReason']);
+    // The typed value wins: a suggested weight that was typed over is no longer a suggestion. Nor is one switched to the
+    // other unit (Dec 11 2026): the suggestion has no unit of its own, it is in the unit the set was in, and 105 kg is
+    // not the suggested 105 lb.
+    if (typeof s.suggestedWeight === 'number' && before) {
+      const typedOver = before.weight !== s.weight && s.weight !== s.suggestedWeight;
+      const unitSwitched = (before.weightUnit ?? 'lbs') !== (s.weightUnit ?? 'lbs');
+      if (typedOver || unitSwitched) s = without(s, ['suggestedWeight', 'suggestionReason']);
+    }
     return s;
   });
 

@@ -6,7 +6,7 @@ import { applyLiveRules, isLiftExercise, rangeOfExercise, type LiveRuleContext }
 import { lastForSets, lastLabel, lastTimeByExercise } from '../workouts/last-time';
 import { CANNOT_ENABLE_TEXT, cannotEnable, DEFAULT_TRAINING_SETTINGS, guardianAllows, settingsOfRow, validateSettingsPatch, WEIGHT_SUGGESTIONS_AUDIT_FIELD } from '../workouts/training-settings';
 import { auditFieldLabel, auditValueLabel } from '../family/controls';
-import { previewRows, startWithOptions, suggestedFill, suggestionFor, type RoutineSession } from '../workouts/routine-preview';
+import { markSuggested, previewRows, startWithOptions, suggestedFill, suggestionFor, type RoutineSession } from '../workouts/routine-preview';
 import { routineToEntries, type RoutineExercise, type WorkoutRoutine } from '../workouts/routines';
 
 // The gym redesign, Tasks C and D (Dec 9 2026): what the app does to a live
@@ -69,6 +69,21 @@ describe('the live rules (live-rules.ts)', () => {
     expect(typed.sets[1].suggestedWeight).toBeUndefined();
     expect(typed.sets[1].suggestionReason).toBeUndefined();
     expect(typed.sets[1].weight).toBe(110);
+  });
+
+  // Dec 11 2026: a suggestion has no unit of its own; it is in the unit the set was in when it was made.
+  it('switching a suggested set to the other unit removes the suggestion: 105 kg is not the suggested 105 lb', () => {
+    const prev = ex('Bench Press', 'bench_press', [set(1, 5, 100, { completedAt: at(0), rir: 5 }), set(2, 5, 105, { suggestedWeight: 105, suggestionReason: '5+ left, up 4%' })]);
+    const switched = applyLiveRules(prev, { ...prev, sets: [prev.sets[0], { ...prev.sets[1], weightUnit: 'kg' }] }, ON);
+    expect(switched.sets[1].suggestedWeight).toBeUndefined();
+    expect(switched.sets[1].suggestionReason).toBeUndefined();
+    expect(switched.sets[1]).toMatchObject({ weight: 105, weightUnit: 'kg' });
+    // Switched back, it is a typed weight like any other: the suggestion does not come back by itself.
+    const back = applyLiveRules(switched, { ...switched, sets: [switched.sets[0], { ...switched.sets[1], weightUnit: 'lbs' }] }, ON);
+    expect(back.sets[1].suggestedWeight).toBeUndefined();
+    // Any other change to the set (its reps) leaves the suggestion alone.
+    const reps = applyLiveRules(prev, { ...prev, sets: [prev.sets[0], { ...prev.sets[1], reps: 6 }] }, ON);
+    expect(reps.sets[1]).toMatchObject({ suggestedWeight: 105, suggestionReason: '5+ left, up 4%' });
   });
 
   it('a calibration pair is rated but never suggested from or to; a non-lift is never rated', () => {
@@ -272,6 +287,35 @@ describe('"Suggested" between sessions (D6, D9)', () => {
       expect(suggestedFill([bench], at72).exercises[0].sets!.slice(0, 2)).toEqual([planned(5, 235), planned(5, 235)]);
       const at71 = sessionOf([set(1, 5, 71, { weightUnit: 'kg', completedAt: at(0) }), set(2, 5, 225, { completedAt: at(60), rir: 5 })]);
       expect(suggestedFill([bench], at71).exercises[0].sets!.slice(0, 2)).toEqual([kg(5, 71), planned(5, 235)]);
+    });
+
+    it('the suggested mark goes on the sets at the suggested weight IN ITS UNIT: a 68 lb warm up is not the suggested 68 kg', () => {
+      const note = { from: 100, unit: 'kg' as const, weight: 68, percent: -32, rir: null, missedReps: 6, reason: 'Missed 6, down 32%' };
+      const sets = [set(1, 8, 68), set(2, 5, 68, { weightUnit: 'kg' }), set(3, 5, 68, { weightUnit: 'kg' })];
+      const marked = markSuggested(sets, note);
+      expect(marked[0].suggestedWeight).toBeUndefined();
+      expect(marked[1]).toMatchObject({ suggestedWeight: 68, suggestionReason: 'Missed 6, down 32%' });
+      expect(marked[2]).toMatchObject({ suggestedWeight: 68, suggestionReason: 'Missed 6, down 32%' });
+      expect(markSuggested(sets, null)).toBe(sets);
+      // The route marks through this one function.
+      expect(root('src/app/api/workouts/route.ts')).toMatch(/markSuggested\(e\.sets, suggestionNotes\[i\]/);
+    });
+
+    it('the preview row with both units and no unit chosen: every weight says its unit, the label is "Top weight", the reason names the unit', () => {
+      const mixed = sessionOf([set(1, 8, 95, { completedAt: at(0) }), set(2, 5, 100, { weightUnit: 'kg', completedAt: at(60), rir: 3 }), set(3, 5, 100, { weightUnit: 'kg', completedAt: at(120), rir: 5 })]);
+      const row = previewRows({ ...routine, exercises: [bench] }, [mixed], 'suggested')[0];
+      expect(row.lastSets).toEqual(['8 × 95 lbs', '5 × 100 kg · 3 left', '5 × 100 kg · 5+ left']);
+      expect(row.historyLabel).toBe('Top weight');
+      expect(row.history.map(h => h.text)).toEqual(['100 kg']);
+      expect(row.start).toBe('105 kg');
+      expect(row.last).toBe('100 kg');
+      expect(row.reason).toBe('Target 2 to 4 left · 5+ on last set, up 4% to 105 kg');
+      // A unit chosen: everything is in it, as before.
+      const inKg = previewRows({ ...routine, exercises: [bench] }, [mixed], 'suggested', null, 'kg')[0];
+      expect(inKg.historyLabel).toBe('Top kg');
+      expect(inKg.reason).toBe('Target 2 to 4 left · 5+ on last set, up 4% to 105 kg');
+      // One unit only, nothing chosen: lbs still carries no suffix (the label says it), kg always does.
+      expect(previewRows(routine, [last], 'suggested')[0]).toMatchObject({ historyLabel: 'Top lbs', reason: 'Target 2 to 4 left · 5+ on last set, up 4% to 105', lastSets: ['10 × 45', '5 × 100 · 3 left', '5 × 100 · 5+ left'] });
     });
 
     it('the session it read is not changed', () => {

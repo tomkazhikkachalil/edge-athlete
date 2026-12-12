@@ -144,11 +144,15 @@ export function targetLine(targetReps: number | null | undefined, range: RirRang
   return typeof targetReps === 'number' && targetReps > 0 ? `${targetReps} ${targetReps === 1 ? 'rep' : 'reps'} · ${left}` : left;
 }
 
-/** The routine preview's reason line: "Target 2 to 4 left · 5+ on last set, up 4% to 105". */
-export function previewReason(range: RirRange, s: { rir: number | null; missedReps?: number; percent: number; weight: number }): string {
+/**
+ * The routine preview's reason line: "Target 2 to 4 left · 5+ on last set, up 4% to 105". `unitWord` is said after the
+ * weight when the row's weights carry their unit ("to 105 kg"); lbs alone carries none, as everywhere on that screen.
+ */
+export function previewReason(range: RirRange, s: { rir: number | null; missedReps?: number; percent: number; weight: number }, unitWord = ''): string {
   const missed = Math.max(0, s.missedReps ?? 0);
   const what = missed > 0 ? `missed ${missed} on last set` : `${rirLabel(s.rir ?? 0)} on last set`;
-  const move = s.percent === 0 ? `hold at ${s.weight}` : `${direction(s.percent)} to ${s.weight}`;
+  const weight = unitWord ? `${s.weight} ${unitWord}` : String(s.weight);
+  const move = s.percent === 0 ? `hold at ${weight}` : `${direction(s.percent)} to ${weight}`;
   return `Target ${range.min} to ${range.max} left · ${what}, ${move}`;
 }
 
