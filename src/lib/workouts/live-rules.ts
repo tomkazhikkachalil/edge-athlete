@@ -20,7 +20,8 @@
 import type { EntryExercise, EntrySet } from './entries';
 import { EXERCISE_MAP, exerciseRefOf } from '@/lib/workout-config';
 import { autoTagSets } from './set-types';
-import { defaultStep, liftClassOf, missedRepsOf, noSuggestionReason, suggest, TARGET_RANGES, type RirRange } from './rir';
+import { liftClassOf, missedRepsOf, noSuggestionReason, suggest, TARGET_RANGES, type RirRange } from './rir';
+import { stepForSet, type LiftUnit } from './weight-unit';
 
 /** A LIFT: reps and a weight. Bodyweight work, holds, cardio and mobility are not; a custom exercise is, unless it is filed as cardio or mobility. */
 export function isLiftExercise(exercise: Pick<EntryExercise, 'exerciseKey' | 'name' | 'category'>): boolean {
@@ -43,8 +44,10 @@ export interface LiveRuleContext {
   supervised: boolean;
   suggestionsEnabled: boolean;
   calibrated: boolean;
-  /** The athlete's own step; null = 5 lb / 2.5 kg. */
+  /** The athlete's own step; null = 5 lb / 2.5 kg. A number of their lifting unit (weight-unit.ts stepForSet). */
   weightStep: number | null;
+  /** The athlete's lifting unit, the unit the step is in; null or absent = not chosen. */
+  liftUnit?: LiftUnit | null;
   /** Set indexes that are a calibration pair: rated, never suggested from or to. */
   calibrating?: readonly number[];
 }
@@ -104,7 +107,7 @@ export function applyLiveRules(prev: EntryExercise | undefined, next: EntryExerc
       if (noSuggestionReason({ supervised: ctx.supervised, suggestionsEnabled: ctx.suggestionsEnabled, calibrated: ctx.calibrated, isLift: true, reps: s.reps, rir, missedReps: missed }) !== null) continue;
       const target = sets.findIndex((t, j) => j > i && !t.completedAt && !calibrating.has(j) && t.setType !== 'warmup');
       if (target === -1) continue;
-      const out = suggest({ weight: s.weight, step: ctx.weightStep ?? defaultStep(s.weightUnit), range: ctx.range, rir, missedReps: missed });
+      const out = suggest({ weight: s.weight, step: stepForSet(ctx.weightStep, ctx.liftUnit ?? null, s.weightUnit), range: ctx.range, rir, missedReps: missed });
       sets[target] = { ...sets[target], weight: out.weight, weightUnit: s.weightUnit ?? 'lbs', suggestedWeight: out.weight, suggestionReason: out.reason };
     }
   }

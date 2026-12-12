@@ -61,11 +61,25 @@ function persistLiftUnit(unit: LiftUnit): Promise<boolean> {
         credentials: 'include',
         body: JSON.stringify({ liftUnit: unit }),
       });
+      if (res.ok) {
+        // The account took it. What the server derives from the unit (the weight step, moved to the new unit) is
+        // read again by whoever shows it (useLiftUnitSaves).
+        saves += 1;
+        emit();
+      }
       return res.ok;
     } catch {
       return false;
     }
   });
+}
+
+/** How many times the ACCOUNT has taken a new lifting unit in this tab: a value to re-read on (the weight step). */
+let saves = 0;
+const readSaves = () => saves;
+const serverSaves = () => 0;
+export function useLiftUnitSaves(): number {
+  return useSyncExternalStore(subscribe, readSaves, serverSaves);
 }
 
 export interface UseLiftUnitResult {

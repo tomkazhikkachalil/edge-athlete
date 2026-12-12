@@ -11,7 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import SectionInfo from '@/components/SectionInfo';
-import { useLiftUnit } from '@/hooks/useLiftUnit';
+import { useLiftUnit, useLiftUnitSaves } from '@/hooks/useLiftUnit';
 import { CANNOT_ENABLE_TEXT, cannotEnable, WEIGHT_STEPS, type TrainingSettings } from '@/lib/workouts/training-settings';
 
 export default function WeightSuggestionsSetting() {
@@ -20,6 +20,8 @@ export default function WeightSuggestionsSetting() {
   const [message, setMessage] = useState('');
   // The step is a number of the athlete's lifting unit (340); not chosen = of the unit each set is in.
   const { unit: liftUnit } = useLiftUnit();
+  // The account took a new lifting unit: the server moved the step to the nearest step of that unit, so read it again.
+  const unitSaves = useLiftUnitSaves();
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +38,7 @@ export default function WeightSuggestionsSetting() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [unitSaves]);
 
   if (!settings) return null;
 
@@ -95,7 +97,8 @@ export default function WeightSuggestionsSetting() {
           >
             <option value="">{liftUnit === 'kg' ? 'Default (2.5 kg)' : liftUnit === 'lb' ? 'Default (5 lb)' : 'Default (5 lb / 2.5 kg)'}</option>
             {WEIGHT_STEPS.map(step => (
-              <option key={step} value={step}>{liftUnit ? `${step} ${liftUnit}` : step}</option>
+              // No lifting unit chosen: the number is read in each set's own unit, and the option says so.
+              <option key={step} value={step}>{liftUnit ? `${step} ${liftUnit}` : `${step} lb / ${step} kg`}</option>
             ))}
           </select>
         </div>

@@ -483,6 +483,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         suggestionsEnabled: training.suggestionsEnabled,
         calibrated: training.calibrated,
         weightStep: training.weightStep,
+        liftUnit: chosenLiftUnit,
         ...(cal ? { calibrating: [cal.first, cal.second] } : {}),
       });
       if (cal) {
@@ -504,7 +505,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       const list = exercises.map(e => (e.clientId === clientId ? patched : e));
       mutate(liveHistory ? [...markPbs(list, liveHistory.marks)] : list);
     },
-    [exercises, effectiveMode, timers, draftId, mutate, calibration, fromRoutineId, training, liveHistory, saveCalibration]
+    [exercises, effectiveMode, timers, draftId, mutate, calibration, fromRoutineId, training, chosenLiftUnit, liveHistory, saveCalibration]
   );
   /** "Calibrate" in a lift's menu: its next two unticked sets become the pair (a set is added when there is only one). */
   const startCalibration = (clientId: string) => {

@@ -13,9 +13,12 @@ import {
   shownUnit,
   shownVolume,
   shownWeight,
+  stepForSet,
+  stepInNewUnit,
   storedUnitOf,
   unitWord,
 } from '../workouts/weight-unit';
+import { WEIGHT_STEPS } from '../workouts/training-settings';
 import { exerciseSummaryLine, formatSetLine, formatVolume, routineProgressText, toLbs } from '../workouts/summary';
 import { lastLabel, type LastSet } from '../workouts/last-time';
 import { loggedLiftUnit, type TrainingSession } from '../training/session-math';
@@ -139,6 +142,43 @@ describe('the lifting unit: saved text is read through it, never rewritten', () 
     const kg = buildStatsSummary({ statsData: stats, liftUnit: 'kg' });
     expect(kg?.primaryLine).toBe('Deadlift 136.1 kg × 6');
     expect(kg?.secondaryLine).toContain('5,647 kg');
+  });
+});
+
+// Dec 11 2026: the weight step ("Smallest weight change") is a number of the athlete's LIFTING unit. It used to be
+// applied to every set whatever its unit, so a 10 lb step moved a kg set by 10 kg.
+describe('the weight step has a unit: the athlete\'s lifting unit', () => {
+  it('a set in the lifting unit moves by the step; a set in the other unit moves by that unit\'s default', () => {
+    expect(stepForSet(10, 'lb', 'lbs')).toBe(10);
+    expect(stepForSet(10, 'lb', null)).toBe(10); // no unit stored reads as lbs
+    expect(stepForSet(10, 'lb', 'kg')).toBe(2.5);
+    expect(stepForSet(1, 'kg', 'kg')).toBe(1);
+    expect(stepForSet(1, 'kg', 'lbs')).toBe(5);
+  });
+
+  it('no step chosen is the default of the set\'s unit; no lifting unit chosen is the number in the set\'s unit, as before', () => {
+    expect(stepForSet(null, 'lb', 'lbs')).toBe(5);
+    expect(stepForSet(null, 'lb', 'kg')).toBe(2.5);
+    expect(stepForSet(null, null, 'kg')).toBe(2.5);
+    expect(stepForSet(10, null, 'lbs')).toBe(10);
+    expect(stepForSet(10, null, 'kg')).toBe(10);
+  });
+
+  it('changing the lifting unit moves the step to the nearest step of the new unit, never the same number in another unit', () => {
+    const steps = WEIGHT_STEPS;
+    expect([1, 2.5, 5, 10].map(s => stepInNewUnit(s, 'lb', 'kg', steps))).toEqual([1, 1, 2.5, 5]);
+    expect([1, 2.5, 5, 10].map(s => stepInNewUnit(s, 'kg', 'lb', steps))).toEqual([2.5, 5, 10, 10]);
+    expect(stepInNewUnit(5, 'lb', 'lb', steps)).toBe(5);
+  });
+
+  it('the units route moves the step when the unit changes, and the settings name the unit on every option', () => {
+    const route = src('src/app/api/settings/units/route.ts');
+    expect(route).toMatch(/stepInNewUnit\(/);
+    const setting = src('src/components/training/WeightSuggestionsSetting.tsx');
+    expect(setting).toMatch(/\$\{step\} lb \/ \$\{step\} kg/);
+    // Every place a step is applied to a set goes through stepForSet.
+    expect(src('src/lib/workouts/live-rules.ts')).toMatch(/stepForSet\(ctx\.weightStep, ctx\.liftUnit \?\? null, s\.weightUnit\)/);
+    expect(src('src/lib/workouts/routine-preview.ts')).toMatch(/stepForSet\(weightStep, liftUnit, unit\)/);
   });
 });
 

@@ -310,7 +310,8 @@ export async function POST(request: NextRequest) {
           const { sessions } = await readRoutineSessions(supabase, user.id, own.id, 1);
           const training = body.startWith === 'suggested' ? await readTrainingSettings(supabase, user.id) : null;
           if (training?.suggestionsEnabled) {
-            const suggested = suggestedFill(own.exercises, sessions[0], training.weightStep);
+            // The weight step is a number of the athlete's lifting unit (weight-unit.ts stepForSet).
+            const suggested = suggestedFill(own.exercises, sessions[0], training.weightStep, await readLiftUnit(supabase, user.id));
             plan = { name: own.name, exercises: suggested.exercises };
             suggestionNotes = suggested.notes;
           } else {

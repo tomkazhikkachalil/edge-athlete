@@ -127,3 +127,30 @@ export function setInUnit<T extends { weight: number | null; weightUnit: 'lbs' |
 export function defaultStepFor(unit: LiftUnit): number {
   return unit === 'kg' ? 2.5 : 5;
 }
+
+/**
+ * The step a suggestion for ONE set is rounded to (Dec 11 2026). The athlete's
+ * weight step ("Smallest weight change") is a number of their LIFTING unit:
+ * a set in that unit moves by it, a set in the other unit moves by that
+ * unit's default (a 10 lb step must not move a kg set by 10 kg). No step
+ * chosen is the default of the set's unit. No lifting unit chosen: the number
+ * is taken in the set's own unit, which is what the settings say then
+ * ("5 lb / 5 kg").
+ */
+export function stepForSet(step: number | null, liftUnit: LiftUnit | null, setUnit: StoredWeightUnit): number {
+  const unit = liftUnitOfStored(setUnit);
+  if (step === null || !(step > 0)) return defaultStepFor(unit);
+  if (liftUnit && liftUnit !== unit) return defaultStepFor(unit);
+  return step;
+}
+
+/**
+ * The weight step when the lifting unit changes: the nearest of the steps on
+ * offer in the new unit (5 lb is 2.27 kg, so 2.5 kg), never the same number
+ * read in another unit.
+ */
+export function stepInNewUnit(step: number, from: LiftUnit, to: LiftUnit, offered: readonly number[]): number {
+  if (from === to || offered.length === 0) return step;
+  const exact = convertWeight(step, from, to);
+  return offered.reduce((best, s) => (Math.abs(s - exact) < Math.abs(best - exact) ? s : best), offered[0]);
+}
