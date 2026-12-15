@@ -1,5 +1,19 @@
 # Development Log
 
+## December 14, 2026 (21:35) — Tablet test profiles and the tablet as it is today (pictures first; no app change)
+
+Tom: tablets should follow the large-screen track; he chose pictures first, no app change until he has seen them.
+
+**What the app does today.** One switch between the two layouts: `lg`, 1024 px (the tab bar is `lg:hidden`; 158 `lg:` uses in 53 files; `useIsDesktop`; the chat dock at 1024). A tablet held sideways (1024 and up) is past it and already gets the large-screen layout. Held upright (768 to 1023) it is under it: the phone's frame.
+
+**Added (tests only).** Two Playwright projects, `tablet-landscape` (1180 x 820) and `tablet-portrait` (820 x 1180): Chromium with touch, no device emulation, limited to specs tagged `@tablet`. `desktop` now leaves `@tablet` out, so the existing tracks and the smoke set are unchanged (37 tests, as before). `e2e/tablet-screens.spec.ts` (its own account) opens ten screens (Feed, Profile, Training, Sports, Calendar, Live, Messages, Notifications, Settings, a live workout), pins which layout the tablet gets (sideways: no tab bar; upright: the tab bar) and that no screen is wider than the tablet, and takes one picture per screen with `EA_SHOTS`.
+
+**Proof.** `npm run verify` exit 0. Staging, own port: the spec passes in both projects; no screen runs off the side at either width. All 20 pictures looked at, then sent to Tom as a private review page.
+
+**What the pictures show.** Sideways: the large-screen layout on all ten screens. Upright is a mix: the phone's frame (menu button, bottom tab bar) around content that is already two columns in places (Feed, Sports, Settings). Upright and off: the live workout is one narrow centred strip with empty space both sides; Messages has no list-beside-conversation view; the Feed's side column is squeezed (names wrap, "Suggested for you" is cut).
+
+**Open, Tom decides.** Whether upright tablets move to the large-screen layout (the switch from 1024 to 768, a multi-PR program), or only the three screens above are fixed. A very wide screen (1920) still has no project.
+
 ## December 12, 2026 (04:01) — The browser checks on `d9bf9a5f`, every project the suite has; the production WebKit failures are Vercel's checkpoint (confirmed)
 
 Tom: do the checks yourself, and not only on phone. No code change. Each run's failure pages were saved before the next run started.
