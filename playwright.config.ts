@@ -54,7 +54,7 @@ export default defineConfig({
   // width; everything else keeps the desktop viewport. grep/grepInvert are
   // complementary so each spec runs in exactly one project.
   projects: [
-    { name: 'desktop', grepInvert: /@mobile/ },
+    { name: 'desktop', grepInvert: /@mobile|@tablet/ },
     {
       name: 'mobile',
       grep: /@mobile/,
@@ -137,6 +137,23 @@ export default defineConfig({
       grep: /@mobile/,
       testMatch: /family-.*\.spec\.ts/,
       use: { viewport: { width: 320, height: 568 } },
+    },
+    // The TABLET (Dec 14 2026, Tom: tablets follow the large-screen track).
+    // The app's switch between its two layouts is `lg`, 1024 px: a tablet held
+    // sideways (1180 x 820, an iPad Air) is past it and gets the large-screen
+    // layout; held upright (820 x 1180) it is under it and gets the phone
+    // layout. Two layout rulers (Chromium with touch, no device emulation),
+    // limited to the specs tagged @tablet for now: a pictures-first round, no
+    // app change. Widen the grep when tablets join the regular tracks.
+    {
+      name: 'tablet-landscape',
+      grep: /@tablet/,
+      use: { viewport: { width: 1180, height: 820 }, hasTouch: true },
+    },
+    {
+      name: 'tablet-portrait',
+      grep: /@tablet/,
+      use: { viewport: { width: 820, height: 1180 }, hasTouch: true },
     },
   ],
   // Only build/serve locally. Targeting a real deployment (E2E_BASE_URL) must
