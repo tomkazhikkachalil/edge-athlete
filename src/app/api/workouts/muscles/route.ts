@@ -5,7 +5,7 @@ import { readMuscleSessions } from '@/lib/workouts/muscle-history-server';
 
 /**
  * GET /api/workouts/muscles — the signed-in athlete's finished workouts of the
- * last 180 days, each reduced to its lifts (name, main and assist muscles, the
+ * last two years, each reduced to its lifts (name, main and assist muscles, the
  * sets that count): what Training → Muscles draws (the change note of Dec 9
  * 2026, Part 3). OWNER ONLY by construction: it takes no profile id, so it can
  * only ever read the caller's own rows. Viewer-dependent → private, no-store.

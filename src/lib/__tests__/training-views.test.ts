@@ -145,11 +145,14 @@ describe('training views', () => {
     expect(tab).toMatch(/const view: TrainingView = asked\.view === 'routines' && !ownsTab \? 'overview' : asked\.view;/);
     expect(tab).toMatch(/const show: ProgressShow \| null = view !== 'progress' \|\| \(asked\.show === 'muscles' && !ownsTab\) \? null : asked\.show;/);
     expect(tab).toMatch(/<TrainingTabs view=\{view\} onChange=\{next => guarded\(\(\) => changeView\(next\)\)\} owner=\{ownsTab\} \/>/);
+    // The owner on their own /u/<handle> is on the way to /athlete: the visitor page (and so this tab's visitor rewrite) is never drawn meanwhile.
+    const handlePage = readFileSync(join(process.cwd(), 'src/app/(app)/u/[username]/page.tsx'), 'utf8');
+    expect(handlePage).toMatch(/const leavingForOwnPage = !!user && profileData\?\.profile\?\.id === user\.id;\s+if \(loading \|\| leavingForOwnPage\) \{/);
     // A tested-max form on the page: leaving it with something typed asks first (the one discard rule).
     expect(tab).toMatch(/useDirtyClose\(\s*\(\) => formDirty\.current,/);
     expect(tab).toMatch(/onLift=\{ref => guarded\(\(\) => changeLift\(ref\)\)\}/);
     // Task B: the picker is ProgressView's; the map is handed in only for the athlete, and its key is drawn only for them.
-    expect(tab).toMatch(/muscles=\{ownsTab \? <TrainingMuscles \/> : null\}/);
+    expect(tab).toMatch(/muscles=\{ownsTab \? <TrainingMuscles profileId=\{profileId\} [^>]*\/> : null\}/);
     const progress = readFileSync(join(process.cwd(), 'src/components/training/ProgressView.tsx'), 'utf8');
     expect(progress).toMatch(/\{owner && \(\s*<button type="button" aria-pressed=\{show === 'muscles'\}/);
     expect(progress).toMatch(/data-training-only-you=""/);

@@ -1,5 +1,23 @@
 # Development Log
 
+## December 15, 2026 (02:34) — Training tab redesign, Task C: the muscle map under Progress, the Overview's "Training focus"
+
+Task B is live: #1779 merged as `3f3a2e76`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task C. No migration, no stored data changed.
+
+**What changed.** The muscle map is redrawn in the tab's cards. The range keys are the lift chart's (1M / 3M / 1Y / All; it had Week / Month / 3 months). The two figures are larger (104 px on a phone, 120 px wider) and a part of the body can be tapped: it selects its AREA, whose parts wear a gold outline. Six area keys in the body's order (Chest, Shoulders, Arms, Core, Back, Legs) select the same thing by name. One area is shown: its hard sets as a number, the change against the period before ("Up 25%", "Down 12%", "Same", "New"), each muscle as a bar with its split, the six weeks, and "Lifts that train it" with the athlete's best on each; a row opens that lift on Progress. "Least trained": the four muscles with the fewest hard sets, each with its number, and "Build a routine for these". On the Overview, for the athlete alone: "Training focus", a donut of each area's share of the last 30 days' hard sets, six named keys, the share and name in the centre, and "Body map".
+
+**Rules, each pinned by a vitest test** (`src/lib/workouts/muscle-history.ts`). `periodWindow` takes the four ranges; "All" has no period before it, so no change is said. The server reads two years (it read 180 days). `areaShares`: whole percents by the largest remainder, so the six always add up to 100. `areaLifts`: the lifts behind an area, by identity (the server now names each lift's identity). `MUSCLE_AREAS`: the ids for the address and the tab's names ("Hips and legs" is "Legs" on this tab; the recorder's picker keeps its own label).
+
+**The address.** `&show=muscles&range=…&area=chest|shoulders|arms|core|back|legs`. With no area named, the most trained one is shown and nothing is written.
+
+**Colours.** Six `--gym-area-1..6` variables inside the workout look, both themes: the only colours the redesign adds (the plan's decision 1). Each is named by its key.
+
+**Fixed on the way.** The athlete's own `/u/<handle>` sometimes stayed on `/u` instead of going to `/athlete` (one run in three of `workout-muscles-view`, first seen in Task B). Cause: while the navigation was pending, the visitor page drew the Training tab, which rewrote the address for a visitor with `replaceState`, and the navigation was lost. The handle page now draws its loading view while the owner is on the way. Four runs in a row pass that step since (two at 375, two at 1280).
+
+**Differs from the spec** (listed in the pull request too). Shading stays per muscle (four steps against the most trained muscle), not per area: the plan's decision 6. "Build a routine for these" opens a new routine; the builder that takes the muscles is Task E. The donut reads the last 30 days, not the calendar month, so it always agrees with the map's 1M (decision 4). The six weeks and the main/assist split stay in the area's detail (the spec does not list them; nothing is dropped). On a phone the donut sits above its keys in one column ("Shoulders" was cut beside it at 375 px). The muscle map stays the athlete's alone (a guardian does not get it: the read takes no profile id).
+
+**Not run.** No WebKit, Android, Brave or Firefox pass. `check:schema` (no schema change). `topLifts` is no longer drawn; it goes in Task H.
+
 ## December 15, 2026 (02:05) — Training tab redesign, Task B: Progress (the picker row, a lift over a range, Records)
 
 Tom, Dec 15: keep the tab in the workout look, and take the remaining tasks to production without stopping between them. This is Task B. No migration, no stored data changed.

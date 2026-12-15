@@ -107,6 +107,8 @@ export function trainingViewSearch(
     range?: string | null;
     /** Task B: the Records filter (progress.ts `RecordsFilter`); "all" is not written. */
     filter?: string | null;
+    /** Task C: the muscle map's selected area (`chest`, `shoulders`, `arms`, `core`, `back`, `legs`); none is not written. */
+    area?: string | null;
   }
 ): string {
   if (view === 'overview') return '?tab=training';
@@ -114,7 +116,7 @@ export function trainingViewSearch(
   const range = at?.range && at.range !== '3m' ? `&range=${encodeURIComponent(at.range)}` : '';
   if (at?.show === 'records') return `?tab=training&view=progress&show=records${at.filter && at.filter !== 'all' ? `&filter=${encodeURIComponent(at.filter)}` : ''}`;
   if (at?.show === 'body') return '?tab=training&view=progress&show=body';
-  if (at?.show) return `?tab=training&view=progress&show=${at.show}${range}`;
+  if (at?.show) return `?tab=training&view=progress&show=${at.show}${range}${at.area ? `&area=${encodeURIComponent(at.area)}` : ''}`;
   return `?tab=training&view=progress${at?.lift ? `&lift=${encodeURIComponent(at.lift)}` : ''}${range}`;
 }
 

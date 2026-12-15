@@ -19,10 +19,10 @@ import { invalidate } from '@/lib/net/query-cache';
 export const ROUTINES_HELP =
   'Start a workout from a routine and its exercises are ready with empty sets. Changes during a workout never affect the saved routine.';
 
-export default function RoutineManager() {
+export default function RoutineManager({ startNew = false }: { /** Open with a new routine (Training → Muscles → "Build a routine for these"). */ startNew?: boolean } = {}) {
   const { showError } = useToast();
   const [routines, setRoutines] = useState<WorkoutRoutine[] | null>(null);
-  const [editing, setEditing] = useState<{ routine: WorkoutRoutine | null } | null>(null);
+  const [editing, setEditing] = useState<{ routine: WorkoutRoutine | null } | null>(() => (startNew ? { routine: null } : null));
   const [deleteTarget, setDeleteTarget] = useState<WorkoutRoutine | null>(null);
   const [deleting, setDeleting] = useState(false);
 

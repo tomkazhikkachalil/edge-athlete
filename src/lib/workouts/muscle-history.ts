@@ -13,10 +13,13 @@ import type { EntryExercise } from './entries';
 import { MUSCLE_GROUPS, MUSCLE_REGIONS, type MuscleGroup } from './set-fields';
 import { hardSetCount, muscleLevel, musclesOf, type MuscleCount, type MuscleLevel } from './muscles';
 import { startOfWeek } from './week';
+import { exerciseRefOf } from '../workout-config';
 
 /** One exercise of a finished workout, as far as muscles go. */
 export interface MuscleLift {
   name: string;
+  /** The exercise's identity (Task C): what its row on the muscle map opens on Progress. */
+  ref?: string;
   main: MuscleGroup[];
   assist: MuscleGroup[];
   /** The sets that count (not a warm up, with something in them). */
@@ -36,25 +39,27 @@ export function muscleSessionOf(startedAt: string, exercises: EntryExercise[]): 
     if (sets === 0) continue;
     const tags = musclesOf(e);
     if (tags.primary.length === 0 && tags.secondary.length === 0) continue;
-    lifts.push({ name: e.name, main: [...tags.primary], assist: [...tags.secondary], sets });
+    lifts.push({ name: e.name, ref: exerciseRefOf(e.exerciseKey, e.name), main: [...tags.primary], assist: [...tags.secondary], sets });
   }
   return { startedAt, lifts };
 }
 
 // ── Periods ─────────────────────────────────────────────────────────────────
 
-export type MusclePeriod = 'week' | 'month' | 'quarter';
+/** The range keys of Progress (Training tab redesign, Task C, Dec 15 2026): the same four as a lift's chart. */
+export type MusclePeriod = '1m' | '3m' | '1y' | 'all';
 
-export const MUSCLE_PERIODS: ReadonlyArray<{ id: MusclePeriod; label: string; days: number }> = [
-  { id: 'week', label: 'Week', days: 7 },
-  { id: 'month', label: 'Month', days: 30 },
-  { id: 'quarter', label: '3 months', days: 90 },
+export const MUSCLE_PERIODS: ReadonlyArray<{ id: MusclePeriod; label: string; days: number | null }> = [
+  { id: '1m', label: '1M', days: 30 },
+  { id: '3m', label: '3M', days: 90 },
+  { id: '1y', label: '1Y', days: 365 },
+  { id: 'all', label: 'All', days: null },
 ];
 
-export const MUSCLE_PERIOD_DEFAULT: MusclePeriod = 'month';
+export const MUSCLE_PERIOD_DEFAULT: MusclePeriod = '3m';
 
-/** How far back the server reads: the longest period and the one before it. */
-export const MUSCLE_HISTORY_DAYS = 180;
+/** How far back the server reads: a year and the year before it. "All" is everything read. */
+export const MUSCLE_HISTORY_DAYS = 730;
 
 /** How many calendar weeks "By week" draws. */
 export const MUSCLE_WEEKS = 6;
@@ -68,15 +73,17 @@ export interface PeriodWindow {
   from: number;
   /** The first instant AFTER the period: the start of tomorrow. */
   to: number;
-  /** The first instant of the period before it, of the same length; it ends at `from`. */
-  prevFrom: number;
+  /** The first instant of the period before it, of the same length; it ends at `from`. Null for "All": nothing came before everything. */
+  prevFrom: number | null;
 }
 
-/** The last 7 / 30 / 90 days ending today, and the same number of days before them. */
+/** The last 30 / 90 / 365 days ending today and the same number of days before them; "All" is everything, with no period before it. */
 export function periodWindow(period: MusclePeriod, now: Date): PeriodWindow {
   const days = MUSCLE_PERIODS.find(p => p.id === period)!.days;
   const today = dayStart(now);
-  return { from: daysBefore(today, days - 1).getTime(), to: daysBefore(today, -1).getTime(), prevFrom: daysBefore(today, 2 * days - 1).getTime() };
+  const to = daysBefore(today, -1).getTime();
+  if (days === null) return { from: 0, to, prevFrom: null };
+  return { from: daysBefore(today, days - 1).getTime(), to, prevFrom: daysBefore(today, 2 * days - 1).getTime() };
 }
 
 const within = (s: MuscleSession, from: number, to: number) => {
@@ -143,12 +150,12 @@ export function regionChange(sets: number, previous: number): RegionChange {
   return { kind: pct > 0 ? 'up' : 'down', pct: Math.round(Math.abs(pct)) };
 }
 
-/** "▲ 12%" / "▼ 25%" / "Same" / "New" / "". The arrow and the word say the direction; the colour only repeats it. */
+/** "Up 12%" / "Down 25%" / "Same" / "New" / "" (the redesign's words, Dec 15 2026). The word says the direction; the colour only repeats it. */
 export function regionChangeText(change: RegionChange): string {
   if (!change) return '';
   if (change.kind === 'same') return 'Same';
   if (change.kind === 'new') return 'New';
-  return `${change.kind === 'up' ? '▲' : '▼'} ${change.pct}%`;
+  return `${change.kind === 'up' ? 'Up' : 'Down'} ${change.pct}%`;
 }
 
 export interface RegionStat {
@@ -162,14 +169,91 @@ export interface RegionStat {
   muscles: MuscleStat[];
 }
 
-/** All six regions, highest first (ties in the body's order), each against the previous period. */
-export function regionStats(stats: ReadonlyArray<MuscleStat>, previous: ReadonlyArray<MuscleStat>): RegionStat[] {
+/** All six regions, highest first (ties in the body's order), each against the previous period (`null`: there is none, so no change is said). */
+export function regionStats(stats: ReadonlyArray<MuscleStat>, previous: ReadonlyArray<MuscleStat> | null): RegionStat[] {
   const total = (list: ReadonlyArray<MuscleStat>, muscles: readonly MuscleGroup[]) => list.filter(s => muscles.includes(s.group)).reduce((n, s) => n + s.sets, 0);
-  const rows = MUSCLE_REGIONS.map(r => ({ region: r.label, sets: total(stats, r.muscles), prev: total(previous, r.muscles), muscles: stats.filter(s => r.muscles.includes(s.group)) }));
+  const rows = MUSCLE_REGIONS.map(r => ({ region: r.label, sets: total(stats, r.muscles), prev: previous ? total(previous, r.muscles) : null, muscles: stats.filter(s => r.muscles.includes(s.group)) }));
   const highest = Math.max(0, ...rows.map(r => r.sets));
   return rows
-    .map(r => ({ region: r.region, sets: r.sets, change: regionChange(r.sets, r.prev), level: muscleLevel(r.sets, highest), frac: highest > 0 ? r.sets / highest : 0, muscles: r.muscles }))
+    .map(r => ({ region: r.region, sets: r.sets, change: r.prev === null ? null : regionChange(r.sets, r.prev), level: muscleLevel(r.sets, highest), frac: highest > 0 ? r.sets / highest : 0, muscles: r.muscles }))
     .sort((a, b) => b.sets - a.sets);
+}
+
+// ── Areas, as the Training tab names them (Task C) ──────────────────────────
+
+/** An area's short id for the address (`&area=legs`) and its name on the tab: "Hips and legs" is "Legs" here. */
+export const MUSCLE_AREAS: ReadonlyArray<{ id: string; region: string; label: string }> = MUSCLE_REGIONS.map(r => ({
+  id: r.label === 'Hips and legs' ? 'legs' : r.label.toLowerCase(),
+  region: r.label,
+  label: r.label === 'Hips and legs' ? 'Legs' : r.label,
+}));
+export const areaLabel = (region: string): string => MUSCLE_AREAS.find(a => a.region === region)?.label ?? region;
+export const areaId = (region: string): string => MUSCLE_AREAS.find(a => a.region === region)?.id ?? region.toLowerCase();
+/** The region an address names, or null (unknown, absent). */
+export const regionOfAreaId = (id: string | null | undefined): string | null => MUSCLE_AREAS.find(a => a.id === id)?.region ?? null;
+/** The region a muscle belongs to: tapping a part of the body selects its area. */
+export const regionOfMuscle = (muscle: MuscleGroup): string | null => MUSCLE_REGIONS.find(r => r.muscles.includes(muscle))?.label ?? null;
+
+export interface AreaShare {
+  region: string;
+  sets: number;
+  /** A whole percent. The six add up to exactly 100 (0 each when nothing was trained). */
+  pct: number;
+}
+
+/**
+ * The donut: each area's share of the hard sets, in the body's order. Whole
+ * percents by the largest remainder, so the six always add up to 100 (a plain
+ * round can give 99 or 101). Ties in the remainder go to the larger area, then
+ * the body's order.
+ */
+export function areaShares(regions: ReadonlyArray<{ region: string; sets: number }>): AreaShare[] {
+  const ordered = MUSCLE_REGIONS.map(r => ({ region: r.label, sets: Math.max(0, regions.find(x => x.region === r.label)?.sets ?? 0) }));
+  const total = ordered.reduce((n, r) => n + r.sets, 0);
+  if (!(total > 0)) return ordered.map(r => ({ ...r, pct: 0 }));
+  const exact = ordered.map(r => (r.sets / total) * 100);
+  const pct = exact.map(Math.floor);
+  let left = 100 - pct.reduce((n, p) => n + p, 0);
+  const byRemainder = exact.map((e, i) => ({ i, rem: e - Math.floor(e), sets: ordered[i].sets })).sort((a, b) => b.rem - a.rem || b.sets - a.sets || a.i - b.i);
+  for (const r of byRemainder) {
+    if (left <= 0) break;
+    pct[r.i] += 1;
+    left -= 1;
+  }
+  return ordered.map((r, i) => ({ ...r, pct: pct[i] }));
+}
+
+export interface AreaLift {
+  /** The exercise's identity: the lift's address on Progress. */
+  ref: string;
+  name: string;
+  /** The hard sets it gave the area in the period. */
+  sets: number;
+}
+
+/** "Lifts that train it": every exercise that gave the area a hard set in [from, to), most sets first, by identity (the newest name wins). */
+export function areaLifts(sessions: ReadonlyArray<MuscleSession>, region: string, from: number, to: number, n = 5): AreaLift[] {
+  const muscles = regionMuscles(region);
+  const totals = new Map<string, AreaLift & { at: number }>();
+  for (const s of sessions) {
+    if (!within(s, from, to)) continue;
+    const at = Date.parse(s.startedAt);
+    for (const lift of s.lifts) {
+      const sets = liftSetsFor(lift, muscles);
+      if (sets === 0) continue;
+      const key = lift.ref ?? lift.name.trim().toLowerCase().replace(/\s+/g, '_');
+      const row = totals.get(key);
+      if (!row) totals.set(key, { ref: key, name: lift.name.trim(), sets, at });
+      else {
+        row.sets += sets;
+        if (at >= row.at) {
+          row.at = at;
+          row.name = lift.name.trim();
+        }
+      }
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name)).slice(0, n).map(({ ref, name, sets }) => ({ ref, name, sets }));
 }
 
 const regionMuscles = (region: string): readonly MuscleGroup[] => MUSCLE_REGIONS.find(r => r.label === region)?.muscles ?? [];

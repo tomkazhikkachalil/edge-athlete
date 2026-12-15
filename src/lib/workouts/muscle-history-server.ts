@@ -1,5 +1,5 @@
 // ── The Muscles view's reader (the change note of Dec 9 2026, Part 3) ────────
-// The athlete's own finished workouts of the last 180 days, each reduced to its
+// The athlete's own finished workouts of the last two years, each reduced to its
 // lifts (a name, its main and assist muscles, the sets that count). Owner only:
 // the route passes the signed-in user's id and nothing else. Never a clip, a
 // rest or a rating: the view counts sets per muscle and reads no more.
@@ -16,7 +16,7 @@ const MUSCLE_SESSION_SELECT =
   'id, started_at, exercises:workout_exercises ( name, exercise_key, category, position, notes, client_id, primary_muscles, secondary_muscles, sets:workout_sets ( set_number, reps, weight, weight_unit, duration_seconds, distance, distance_unit, completed_at, set_type ) )';
 
 const PAGE = 500;
-/** A ceiling, not a target: 2,000 workouts in 180 days is eleven a day. */
+/** A ceiling, not a target: 2,000 workouts in two years is nearly three a day. */
 const MAX_SESSIONS = 2000;
 
 export async function readMuscleSessions(admin: Admin, profileId: string, now: Date = new Date()): Promise<{ ok: true; sessions: MuscleSession[] } | { ok: false }> {
