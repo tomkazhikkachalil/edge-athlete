@@ -113,7 +113,8 @@ async function shell(browser: Browser, phone: boolean) {
     // Each tab writes its own address; Routines holds the three routines.
     await tabs.getByRole('tab', { name: 'Routines' }).click();
     await expect(page).toHaveURL(/tab=training&view=routines$/);
-    for (const name of ['Push Day', 'Leg Day', 'Pull Day']) await expect(page.locator('[data-training-routines]').getByText(name, { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-training-routines]')).toHaveAttribute('data-training-routines', '3', { timeout: 20_000 });
+    await expect(page.locator('[data-routine-row-name]')).toHaveText(['Pull Day', 'Leg Day', 'Push Day']);
     await shot(page, 'owner-routines');
     await tabs.getByRole('tab', { name: 'Calendar' }).click();
     await expect(page).toHaveURL(/tab=training&view=calendar$/);

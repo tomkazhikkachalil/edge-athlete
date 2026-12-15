@@ -146,13 +146,25 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     if (viewport.width >= 1024) expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
     else expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
 
-    // ── "Build a routine for these" opens a new routine on the Routines tab. ──
+    // ── "Build a routine for these" opens a new routine on the Routines tab, one exercise a muscle already in it. ──
     await screen.locator('[data-muscles-build]').click();
+    await expect(page).toHaveURL(/\?tab=training&view=routines&routine=new$/);
+    const builder = page.locator('[data-routine-builder="new"]');
+    await expect(page.locator('[data-routine-builder-title]')).toHaveText('New routine');
+    // Side delts, rear delts, biceps, forearms: the most specific catalog exercise for each, none twice.
+    const seeded = await builder.locator('[data-routine-exercise]').evaluateAll(els => els.map(el => el.getAttribute('data-routine-exercise')));
+    expect(seeded.slice(0, 1)).toEqual(['lateral_raise']);
+    expect(seeded).toContain('bicep_curl');
+    expect(new Set(seeded).size).toBe(seeded.length);
+    // Nothing here was typed by the athlete, so Back returns to the list without a question, and a
+    // routine started from the list afterwards is empty.
+    await builder.locator('[data-routine-builder-back]').click();
     await expect(page).toHaveURL(/\?tab=training&view=routines$/);
-    const editor = page.getByRole('heading', { name: 'New routine' });
-    await expect(editor).toBeVisible();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(editor).toHaveCount(0);
+    await expect(builder).toHaveCount(0);
+    await page.locator('[data-routine-new]').click();
+    await expect(builder.locator('[data-routine-empty]')).toBeVisible();
+    await page.goBack();
+    await expect(builder).toHaveCount(0);
 
     // ── The Overview's "Training focus": each area's share of the last 30 days' hard sets; the six add up to 100. ──
     await views.getByRole('tab', { name: 'Overview' }).click();

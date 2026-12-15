@@ -29,7 +29,11 @@ import TrainingTabs from './training/TrainingTabs';
 import TrainingCard, { TrainingCardError, TrainingCardSkeleton } from './training/TrainingCard';
 import StrongestLifts from './training/StrongestLifts';
 import LatestClips from './training/LatestClips';
-import RoutineManager from './workouts/RoutineManager';
+import RoutinesView from './training/RoutinesView';
+import { EXERCISE_CATALOG } from '@/lib/workout-config';
+import { MUSCLE_TAGS } from '@/lib/workouts/muscles';
+import { builderExercise, exercisesForMuscles } from '@/lib/workouts/routine-list';
+import type { RoutineExercise } from '@/lib/workouts/routines';
 import {
   isStaleTrainingQuery,
   parseTrainingAddress,
@@ -218,8 +222,8 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     return regionOfAreaId(id) ? id : null;
   };
   const [area, setArea] = useState<string | null>(() => (typeof window === 'undefined' ? null : readArea(window.location.search)));
-  // "Build a routine for these" opens a new routine on the Routines tab (the builder takes the muscles in Task E).
-  const [routineNew, setRoutineNew] = useState(false);
+  // "Build a routine for these" opens a new routine on the Routines tab with one exercise a muscle already in it (Task E).
+  const [routineSeed, setRoutineSeed] = useState<RoutineExercise[] | null>(null);
   const pins = useTrainingPins(profileId, isSelf);
   // One workout's own page (&session=<id>) or the Calendar itself. Opening a workout is a HISTORY ENTRY (pushState):
   // Back returns to where it was opened. (The Year / Month / Week levels of the old History are the month grid's now.)
@@ -293,7 +297,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     setHistoryScope({ level: 'all' });
     setCalendar(parseCalendarAddress({}, new Date()));
     setArea(null);
-    setRoutineNew(false);
+    setRoutineSeed(null);
     // The hosts mirror the tab the same way (replaceState, no navigation): shareable, refresh-stable.
     window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch(next)}`);
   };
@@ -349,10 +353,13 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     setArea(next);
     window.history.pushState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show: 'muscles', range, area: next })}`);
   };
-  /** "Build a routine for these": the Routines tab with a new routine open. */
-  const buildRoutine = () => {
+  /** "Build a routine for these": the Routines tab with a new routine open, one catalog exercise a muscle in it. */
+  const buildRoutine = (muscles: readonly string[]) => {
     changeView('routines');
-    setRoutineNew(true);
+    const picked = exercisesForMuscles(muscles, EXERCISE_CATALOG, MUSCLE_TAGS);
+    // With nothing to offer for these muscles the builder still opens, empty. The builder is a step: Back returns to the list.
+    setRoutineSeed(picked.map(p => builderExercise(p, true)));
+    window.history.pushState(null, '', `${window.location.pathname}?tab=training&view=routines&routine=new`);
   };
   /** The Records filter. In place. */
   const changeRecordsFilter = (next: RecordsFilter) => {
@@ -886,11 +893,9 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       />
       )}
 
-      {/* ══ Routines: the athlete's own, and theirs alone (the list as it is today, until Task E) ═══ */}
+      {/* ══ Routines: the athlete's own, and theirs alone (Task E: the list, the quick preview, the builder) ═══ */}
       {view === 'routines' && (
-        <TrainingCard heading="Your routines" data-training-routines="">
-          <RoutineManager startNew={routineNew} />
-        </TrainingCard>
+        <RoutinesView profileId={profileId} seed={routineSeed} onSeedUsed={() => setRoutineSeed(null)} />
       )}
 
       {/* ── Modals ───────────────────────────────────────────────────── */}

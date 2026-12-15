@@ -11,7 +11,8 @@ import {
 import { reportRouteError } from '@/lib/observability/report';
 
 /**
- * PATCH  /api/workout-routines/[id] — owner only. { name?, exercises?, weightsMode? }.
+ * PATCH  /api/workout-routines/[id] — owner only. { name?, exercises?, weightsMode?, isFavourite? }.
+ *   342: `isFavourite` (true / false) may travel alone.
  *   335: `weightsMode` is read only beside `exercises`; without it the routine keeps its mode.
  *   Exercises are a full-snapshot replace (delete + reinsert, like the
  *   session entries PUT). No stale-write guard: this is a settings surface
@@ -50,8 +51,20 @@ export async function PATCH(
     const hasExercises = body.exercises !== undefined;
     // 335: the mode travels WITH the exercises (it decides whether their weights are kept); alone it changes nothing.
     const hasMode = hasExercises && body.weightsMode !== undefined;
-    if (!hasName && !hasExercises) {
+    // 342: the favourite switch. It may travel alone (the preview's switch) or beside an edit.
+    const hasFavourite = body.isFavourite !== undefined;
+    if (hasFavourite && typeof body.isFavourite !== 'boolean') {
+      return NextResponse.json({ error: 'Invalid favourite' }, { status: 400 });
+    }
+    if (!hasName && !hasExercises && !hasFavourite) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
+    }
+    if (hasFavourite) {
+      const { error: favouriteError } = await supabase.from('workout_routines').update({ is_favourite: body.isFavourite }).eq('id', id);
+      if (favouriteError) {
+        reportRouteError('Error saving a routine favourite:', favouriteError);
+        return NextResponse.json({ error: 'Failed to save routine' }, { status: 500 });
+      }
     }
 
     // Validate the full shape once — reuse the create validator with the
