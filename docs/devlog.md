@@ -14,6 +14,8 @@ Tom saw the tablet pictures and approved fixing the three screens that were off 
 
 **Proof.** `npm run verify` exit 0 (7,728 tests). Staging, own port: `e2e/tablet-screens.spec.ts` extended (the side column with a set ticked, the split pane with a message sent, the tab bar under the composer) and passing in `tablet-portrait` and `tablet-landscape`; the messages, tab bar, workout bar, feed, suggestions and chat dock specs on `mobile` and `desktop`. New upright pictures looked at.
 
+**Live (Dec 14, 23:43).** #1776 merged, production `/api/health` on `aa478bbe`. Production probe, one project at a time: smoke on `mobile` 3 pass and on `desktop` 15 pass, the only failures the three by-design ones behind the launch gate (`tab-bar`, `landing`, `org-site`; snapshots read: the "coming soon" page, no checkpoint page); `e2e/tablet-screens.spec.ts` passes on production in `tablet-portrait`. `webkit-mobile` not run on production (Vercel's checkpoint). Correction to the staging list above: `suggestions.spec.ts` is the suggestion box, not the feed's suggested connections, and did not run locally (no admin secret on the local server); the feed row is covered by the tablet spec's pictures only.
+
 ## December 14, 2026 (21:35) — Tablet test profiles and the tablet as it is today (pictures first; no app change)
 
 Tom: tablets should follow the large-screen track; he chose pictures first, no app change until he has seen them.
