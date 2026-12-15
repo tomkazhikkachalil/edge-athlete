@@ -78,16 +78,19 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(page.locator('[data-training-progress]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
 
-  // Calendar — it holds the History list until the month grid: the month-grouped diary is the
-  // view's own list (no window over the page); expanding a session shows its set line.
+  // Calendar (Task D) — the month grid; the workout opens its own page, where an exercise's row shows its set line.
   await views.getByRole('tab', { name: 'Calendar' }).click();
   await expect(views.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/\?tab=training&view=calendar$/);
-  const diary = page.locator('[data-training-history]');
+  const diary = page.locator('[data-training-calendar]');
   const month = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   await expect(diary.getByRole('heading', { name: month })).toBeVisible();
   await diary.getByText(`QA Push ${stamp}`).first().click();
-  await expect(diary.getByText('5 reps × 185 lbs').first()).toBeVisible();
+  const workoutPage = page.locator('[data-workout-page]');
+  await workoutPage.locator('[data-post-set-line]').first().click({ timeout: 30_000 });
+  await expect(workoutPage.getByText('5 reps × 185 lbs').first()).toBeVisible();
+  await workoutPage.locator('[data-workout-back]').click();
+  await expect(diary).toBeVisible();
   await expect(page.locator('[data-training-strongest]')).toHaveCount(0);
 
   // Progress → Body & tests — the bests typed in: mm:ss formatting for the timed metric (never raw seconds).

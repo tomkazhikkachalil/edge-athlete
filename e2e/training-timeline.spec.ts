@@ -1,11 +1,12 @@
 import { test, expect, request as pwRequest } from './helpers/test';
 import { E2E_BASE_URL, adminClient, bypassHeaders, createQaUser, deleteQaUser, mintStorageState } from './helpers/qa-user';
 
-// Training's timeline ("one wave", phase 2, Nov 2026): History opens on the
-// years; Year → Month → Week → the week's sessions, each level its own address,
-// Back walks up. A visitor's counts never include a hidden or undecided workout.
+// Training's timeline ("one wave", phase 2, Nov 2026) read one narrow row a session; its Year → Month → Week
+// levels became the Calendar's month grid (Training tab redesign, Task D, Dec 15 2026). A month has its own
+// address, the old addresses land on a month, a workout opens its own page and Back returns to the month.
+// A visitor never receives a hidden or undecided workout.
 
-test('the timeline: years → a year\'s months → a month\'s weeks → a week\'s sessions, Back walks up; a visitor never counts a hidden or undecided workout @mobile', async ({ browser }) => {
+test('the timeline read and the Calendar\'s months: a month by its address, the old addresses, a workout\'s page and Back; a visitor never gets a hidden or undecided workout @mobile', async ({ browser }) => {
   test.setTimeout(240_000);
   const owner = await createQaUser({ displayName: 'Tia Timeline', firstName: 'Tia', lastName: 'Timeline' });
   const visitor = await createQaUser({ displayName: 'Vic Visitor', firstName: 'Vic', lastName: 'Visitor' });
@@ -59,90 +60,80 @@ test('the timeline: years → a year\'s months → a month\'s weeks → a week\'
     expect(hid.sessions).toHaveLength(0);
     await admin.from('profiles').update({ vitals_privacy: null }).eq('id', owner.id);
 
-    // ── The screen, at phone width, as the visitor: the years above the list.
+    // ── The screen, at phone width, as the visitor. The year / month / week levels became the Calendar's month
+    // grid (Training tab redesign, Task D, Dec 15 2026): a month by its own address, the old addresses on a month.
     const page = await ctx.newPage();
-    await page.goto(`/athlete/${owner.id}?tab=training&view=calendar`);
-    const level = (name: string) => page.locator(`[data-timeline-level="${name}"]`);
-    await expect(level('all').locator('[data-timeline-row="2025"]')).toContainText('5 sessions', { timeout: 30_000 });
-    await expect(level('all').locator('[data-timeline-row="2024"]')).toContainText('1 session');
-    await expect(page.locator('[data-training-history] [data-history-item]')).toHaveCount(7, { timeout: 20_000 });
-
-    // A year: its months, and the whole list steps aside.
-    await level('all').locator('[data-timeline-row="2025"]').click();
-    await expect(page).toHaveURL(/tab=training&view=calendar&year=2025$/);
-    await expect(level('year').locator('[data-timeline-heading]')).toHaveText('2025');
-    await expect(level('year').locator('[data-timeline-row]')).toHaveCount(3);
-    await expect(level('year').locator('[data-timeline-row="2025-11"]')).toContainText('3 sessions');
-    await expect(level('year').locator('[data-timeline-tiles]')).toContainText('2 h 30 min');
-    await expect(page.locator('[data-training-history]')).toHaveCount(0);
-
-    // A month: its weeks, counted inside the month.
-    await level('year').locator('[data-timeline-row="2025-11"]').click();
-    await expect(page).toHaveURL(/month=2025-11$/);
-    await expect(level('month').locator('[data-timeline-heading]')).toHaveText('November 2025');
-    await expect(level('month').locator('[data-timeline-row="2025-11-10"]')).toContainText('Nov 10 – 16');
-    await expect(level('month').locator('[data-timeline-row="2025-11-10"]')).toContainText('2 sessions');
-    await expect(level('month').locator('[data-timeline-row="2025-11-24"]')).toContainText('1 session');
-
-    // A week: its sessions, day by day — never the hidden or the undecided one.
-    await level('month').locator('[data-timeline-row="2025-11-10"]').click();
-    await expect(page).toHaveURL(/week=2025-11-10$/);
-    await expect(level('week').locator('[data-timeline-heading]')).toHaveText('Nov 10 – 16, 2025');
-    await expect(level('week').locator('[data-timeline-session]')).toHaveCount(2);
-    await expect(level('week').locator(`[data-timeline-session="${idOf('QA tl A')}"]`)).toContainText('Effort 6');
-    await expect(level('week').locator('[data-timeline-day]')).toHaveCount(2);
-    await expect(level('week').locator('[data-timeline-tiles]')).toContainText('1 of 2 rated');
+    const cal = page.locator('[data-training-calendar]');
+    const dots = (day: string) => cal.locator(`[data-calendar-day="${day}"] [data-calendar-dots]`);
+    await page.goto(`/athlete/${owner.id}?tab=training&view=calendar&month=2025-11`);
+    await expect(cal).toHaveAttribute('data-training-calendar', '2025-11', { timeout: 30_000 });
+    await expect(cal.locator('[data-calendar-month]')).toHaveText('November 2025');
+    // The three shared days carry a dot; the hidden (11th) and the undecided (13th) workout's days carry none.
+    for (const day of ['2025-11-10', '2025-11-12', '2025-11-30']) await expect(dots(day)).toHaveAttribute('data-calendar-dots', 'workout', { timeout: 30_000 });
+    for (const day of ['2025-11-11', '2025-11-13']) await expect(dots(day)).toHaveAttribute('data-calendar-dots', '');
+    // A past month opens on its latest day with an entry; the others are listed under it, newest first.
+    await expect(cal.locator('[data-calendar-selected]')).toHaveAttribute('data-calendar-selected', '2025-11-30');
+    await expect(cal.locator(`[data-calendar-selected] [data-calendar-workout="${idOf('QA tl C')}"]`)).toContainText('QA tl C');
+    const others = cal.locator('[data-calendar-earlier] [data-calendar-row]');
+    await expect(others).toHaveCount(2);
+    await expect(others.nth(0)).toContainText('QA tl B');
+    await expect(others.nth(1)).toContainText('QA tl A');
+    await expect(cal).not.toContainText('QA tl hidden');
+    await expect(cal).not.toContainText('QA tl undecided');
+    await expect(cal.locator('[data-training-log-past]')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    // A workout row is a door: the session's own page, read-only for the visitor — its sets, no owner actions.
-    await level('week').locator(`[data-timeline-session="${idOf('QA tl A')}"]`).click();
+    // A day is a key: the 10th's workout. Its row is a door to the workout's own page, read-only for the visitor.
+    await cal.locator('[data-calendar-day="2025-11-10"]').click();
+    await expect(page).toHaveURL(/view=calendar&month=2025-11&day=2025-11-10$/);
+    await cal.locator(`[data-calendar-selected] [data-calendar-workout="${idOf('QA tl A')}"]`).click();
     await expect(page).toHaveURL(new RegExp(`session=${idOf('QA tl A')}$`));
-    const sessionPage = level('session').locator(`[data-timeline-session-page="${idOf('QA tl A')}"]`);
+    const sessionPage = page.locator(`[data-timeline-session-page="${idOf('QA tl A')}"]`);
     await expect(sessionPage).toContainText('QA tl A', { timeout: 20_000 });
-    await expect(sessionPage).toContainText('Nov 10, 2025');
+    await expect(sessionPage.locator('[data-workout-when]')).toContainText('Nov 10, 2025');
     await expect(sessionPage.getByRole('button', { name: 'Edit' })).toHaveCount(0);
-    await expect(level('session').locator('[data-timeline-up="week"]')).toHaveText('Nov 10 – 16');
+    // The effort is the athlete's: not on the page, and not in what the visitor received.
+    await expect(sessionPage.locator('[data-workout-effort]')).toHaveCount(0);
+    expect(await (await visitorApi.get(`/api/workouts/${idOf('QA tl A')}`)).text()).not.toMatch(/"effort":\s*\d/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Back returns to the month and the day it was opened from.
     await page.goBack();
-    await expect(level('week').locator('[data-timeline-heading]')).toHaveText('Nov 10 – 16, 2025');
+    await expect(cal.locator('[data-calendar-selected]')).toHaveAttribute('data-calendar-selected', '2025-11-10', { timeout: 20_000 });
 
-    // Back walks up, level by level; the trail is the same way up by name.
-    await page.goBack();
-    await expect(level('month').locator('[data-timeline-heading]')).toHaveText('November 2025');
-    await page.goBack();
-    await expect(level('year').locator('[data-timeline-heading]')).toHaveText('2025');
-    await level('year').locator('[data-timeline-up="all"]').click();
-    await expect(level('all').locator('[data-timeline-row="2025"]')).toBeVisible();
-    await expect(page.locator('[data-training-history] [data-history-item]')).toHaveCount(7, { timeout: 20_000 });
+    // The month before, and the month after: the keys beside the heading.
+    await cal.locator('[data-calendar-next]').click();
+    await expect(page).toHaveURL(/month=2025-12$/);
+    await expect(cal.locator(`[data-calendar-workout="${idOf('QA tl D')}"]`)).toBeVisible({ timeout: 20_000 });
+    await cal.locator('[data-calendar-prev]').click();
+    await expect(cal.locator('[data-calendar-month]')).toHaveText('November 2025');
 
-    // A week's own address opens it; a week across a month end is whole here (Nov 24 – 30 holds the 30th).
+    // The old addresses land on a month: a week on the month that holds it, a year on its last month.
     await page.goto(`/athlete/${owner.id}?tab=training&view=calendar&week=2025-11-30`);
-    await expect(level('week').locator('[data-timeline-heading]')).toHaveText('Nov 24 – 30, 2025', { timeout: 30_000 });
-    await expect(level('week').locator('[data-timeline-session]')).toHaveCount(1);
-    await level('week').locator('[data-timeline-up="month"]').click();
-    await expect(level('month').locator('[data-timeline-heading]')).toHaveText('November 2025');
+    await expect(page).toHaveURL(/view=calendar&month=2025-11/, { timeout: 30_000 });
+    await expect(cal.locator('[data-calendar-month]')).toHaveText('November 2025');
+    await page.goto(`/athlete/${owner.id}?tab=training&view=calendar&year=2025`);
+    await expect(page).toHaveURL(/view=calendar&month=2025-12/, { timeout: 30_000 });
+    await expect(cal.locator('[data-calendar-month]')).toHaveText('December 2025');
 
-    // From the Overview the Calendar tab is the way to the levels, and Back returns to the Overview.
-    // (Training tab redesign, Task A, Dec 14 2026: the Overview's doors for a visitor — a recent session's
-    // row, this week's numbers, the streak's 12-week window, "See all history" — left with the shell; the
-    // 12-week window is the athlete's and a guardian's now, behind the "Workouts per week" bars.)
+    // From the Overview the Calendar tab opens this month, where the newest workout is today's.
     await page.goto(`/athlete/${owner.id}?tab=training`);
     const views = page.getByRole('tablist', { name: 'Training views' });
     await expect(views).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('[data-training-weeks-door]')).toHaveCount(0);
     await views.getByRole('tab', { name: 'Calendar' }).click();
     await expect(page).toHaveURL(/\?tab=training&view=calendar$/);
-    await expect(level('all').locator('[data-timeline-row="2025"]')).toBeVisible({ timeout: 20_000 });
+    await expect(cal.locator(`[data-calendar-workout="${idOf('QA tl now')}"]`)).toBeVisible({ timeout: 20_000 });
+    await expect(cal.locator('[data-calendar-next]')).toBeDisabled();
     // The newest workout's page, by its own address.
     await page.goto(`/athlete/${owner.id}?tab=training&view=calendar&session=${idOf('QA tl now')}`);
-    await expect(level('session').locator(`[data-timeline-session-page="${idOf('QA tl now')}"]`)).toContainText('QA tl now', { timeout: 20_000 });
+    await expect(page.locator(`[data-timeline-session-page="${idOf('QA tl now')}"]`)).toContainText('QA tl now', { timeout: 20_000 });
 
     // The hidden and the undecided workout have no page for a visitor — by address either; a blocked visitor has none at all.
     for (const title of ['QA tl hidden', 'QA tl undecided']) {
       expect((await visitorApi.get(`/api/workouts/${idOf(title)}`)).status()).toBe(404);
     }
     await page.goto(`/athlete/${owner.id}?tab=training&view=calendar&session=${idOf('QA tl hidden')}`);
-    await expect(level('session').locator('[data-timeline-empty="session"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-timeline-empty="session"]')).toBeVisible({ timeout: 30_000 });
     const open = await visitorApi.get(`/api/workouts/${idOf('QA tl A')}`);
     expect(open.status()).toBe(200);
     expect(open.headers()['cache-control']).toBe('private, no-store');

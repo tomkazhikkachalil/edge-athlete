@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { aspectHidden } from '@/lib/training-privacy';
+import { projectWorkoutForVisitor } from '@/lib/workouts/visitor-projection';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { healStoredMediaUrl, toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
@@ -107,7 +108,8 @@ export async function GET(
         }
       }
     }
-    return NextResponse.json({ session }, { headers: NO_STORE });
+    // A visitor never receives rest, effort, reps left, the planner's fields, the muscles or the notes (visitor-projection.ts).
+    return NextResponse.json({ session: isOwner ? session : projectWorkoutForVisitor(session) }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('GET /api/workouts/[id] error:', error);

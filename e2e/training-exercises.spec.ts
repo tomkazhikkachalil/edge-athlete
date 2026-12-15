@@ -111,10 +111,12 @@ test('a visitor sees an exercise\'s bests from the sessions they may open — ne
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // The best → the session it was set in → that session's exercise row → back on the exercise's page; Back returns to the session.
     await exercisePage.locator('[data-exercise-best="heaviest"] [data-exercise-best-door]').click();
-    const sessionPage = page.locator('[data-timeline-level="session"] [data-timeline-session-page]');
+    const sessionPage = page.locator('[data-timeline-session-page]');
     await expect(sessionPage).toContainText('195', { timeout: 20_000 });
     await expect(page).toHaveURL(/view=calendar&session=[0-9a-f-]{36}$/);
     await expect(page.getByText('250')).toHaveCount(0);
+    // The Workout page (Task D): an exercise's row opens to its sets, where "History" is the door to the lift.
+    await sessionPage.locator('[data-post-set-line]').filter({ hasText: 'Bench Press' }).click();
     await sessionPage.locator('[data-exercise-door="bench_press"]').click();
     await expect(page).toHaveURL(/view=progress&lift=bench_press$/);
     await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('195 lbs', { timeout: 20_000 });

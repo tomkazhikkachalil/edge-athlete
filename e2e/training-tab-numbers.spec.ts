@@ -72,15 +72,17 @@ async function numbers(browser: Browser, phone: boolean) {
       const newest = new Date(Date.now() - 3 * 3_600_000); // when the newest workout started
       return { today: key(new Date()), week: key(new Date(newest.getFullYear(), newest.getMonth(), newest.getDate() - ((newest.getDay() + 6) % 7))) };
     });
-    const asked = page.waitForRequest(r => r.url().includes('/training/history?') && r.url().includes('kind='), { timeout: 40_000 });
+    // The Calendar (Task D) asks for the reader's own month: its first day is the reader's, not UTC's.
+    const asked = page.waitForRequest(r => r.url().includes('/training/calendar?'), { timeout: 40_000 });
     await page.goto('/athlete?tab=training&view=calendar');
-    expect(new URL((await asked).url()).searchParams.get('today')).toBe(local.today);
+    expect(new URL((await asked).url()).searchParams.get('first')).toBe(`${local.today.slice(0, 7)}-01`);
+    // An old week address lands on its month; the newest workout's line writes its hour as "1 h".
     await page.goto(`/athlete?tab=training&view=calendar&week=${local.week}`);
-    const weekRow = page.locator('[data-timeline-level="week"] [data-timeline-session]').first();
+    await expect(page).toHaveURL(/view=calendar(&month=\d{4}-\d{2})?$/, { timeout: 30_000 });
+    const weekRow = page.locator('[data-calendar-workout], [data-calendar-row="workout"]').first();
     await expect(weekRow).toContainText('1 h', { timeout: 30_000 });
     await expect(weekRow).not.toContainText('60 min');
     await expect(weekRow).not.toContainText('59:59');
-    await expect(page.locator('[data-timeline-level="week"] [data-timeline-tiles]')).toContainText('1 h');
     await shot('week');
 
     // ── A typed-in max is not a session: the bench chart draws the 28 logged sessions, not 29 points. ──

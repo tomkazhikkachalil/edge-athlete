@@ -95,7 +95,8 @@ export async function readTrainingTimeline(
       }),
       distanceM: null,
       title: (r.title as string) || 'Workout',
-      ...(typeof r.effort === 'number' ? { effort: r.effort } : {}),
+      // Effort (and the load built on it) is the athlete's own: a visitor's rows carry none (Task D, Dec 15 2026).
+      ...(isOwner && typeof r.effort === 'number' ? { effort: r.effort } : {}),
     })),
     ...activities.map(r => ({
       id: r.id as string,
@@ -105,7 +106,7 @@ export async function readTrainingTimeline(
       distanceM: num(r.distance_m),
       title: (r.name as string) ?? '',
       type: isActivityType(r.activity_type) ? r.activity_type : 'other',
-      ...(typeof r.effort === 'number' ? { effort: r.effort } : {}),
+      ...(isOwner && typeof r.effort === 'number' ? { effort: r.effort } : {}),
     })),
   ].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
   return { ok: true, sessions, capped: workouts.length >= TIMELINE_MAX || activities.length >= TIMELINE_MAX };

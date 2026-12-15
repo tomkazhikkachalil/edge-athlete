@@ -239,7 +239,8 @@ export function projectActivity(row: ActivityRow, audience: ActivityAudience): A
     steps: row.steps,
     stepsSource: row.steps_source === 'estimated' || row.steps_source === 'device' ? row.steps_source : null,
     notes: row.notes,
-    effort: typeof row.effort === 'number' ? row.effort : null,
+    // Effort is the athlete's own (Training tab redesign, Task D, Dec 15 2026): no other audience receives it.
+    effort: audience === 'owner' && typeof row.effort === 'number' ? row.effort : null,
     details: answersOf(isActivityType(row.activity_type) ? row.activity_type : 'other', row),
     owner: audience === 'owner' ? { onlyMe: row.only_me, updatedAt: row.updated_at } : null,
   };

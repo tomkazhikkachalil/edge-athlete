@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { healStoredMediaUrl, toProxyUrl } from '@/lib/media/proxy-url';
 import { workoutSessions } from './dashboard';
 import type { ServerWorkoutSession } from './serialize';
+import { projectWorkoutsFor } from './visitor-projection';
 import type { TrainingSession } from '@/lib/training/session-math';
 
 export const WORKOUT_SESSION_SELECT = `
@@ -86,5 +87,6 @@ export async function listWorkoutSessions(
     console.error('[workouts] sessions read failed:', error.message);
     return { ok: false };
   }
-  return { ok: true, sessions: workoutSessions((data ?? []) as unknown as ServerWorkoutSession[]) };
+  // A visitor's week maths has no effort (so no load) and no reps left (visitor-projection.ts).
+  return { ok: true, sessions: workoutSessions(projectWorkoutsFor((data ?? []) as unknown as ServerWorkoutSession[], isOwner)) };
 }

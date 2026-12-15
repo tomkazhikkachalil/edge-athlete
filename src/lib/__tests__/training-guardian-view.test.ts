@@ -33,9 +33,10 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
     // load per week: a read, and load is built on effort, which a visitor is not shown).
     expect(tab.match(/\bownerView\b/g)?.length).toBe(4);
     expect(tab).toMatch(/return ownerView \? \(\s*<button type="button" onClick=\{\(\) => setShowActivityOverlay\(true\)\}/);
-    // The guardian flag reaches only its definition, `ownerView` and the two components that pass it to the card.
+    // The guardian flag reaches only its definition, `ownerView` and the Workout page (Task D, Dec 15 2026: the
+    // History list and its card left the tab), which draws the owner's facts and none of the owner's keys for it.
     const uses = tab.split('\n').filter(l => /\bguardianView\b/.test(l) && !l.trim().startsWith('//'));
-    expect(uses.length).toBe(4);
+    expect(uses.length).toBe(3);
     for (const l of uses) expect(/onClick|setShow|router\.push/.test(l), l).toBe(false);
   });
 
@@ -46,7 +47,12 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
     // Start, the gear and Log Past Workout are the athlete's own; a guardian is offered none of them.
     expect(tab).toMatch(/onSettings=\{isOwnProfile \? \(\) => setShowTrainingSettings\(true\) : undefined\}/);
     expect(tab).toMatch(/\{isOwnProfile && \(\s*<button\s+type="button"\s+onClick=\{\(\) => setShowStartSheet\(true\)\}/);
-    expect(tab).toMatch(/\{isOwnProfile && historyScope\.level === 'all' && \(/);
+    // Log Past Workout is the "+" on the Calendar's selected day: the athlete on their own tab only.
+    expect(tab).toContain('canLog={ownsTab}');
+    const page = src('components/training/WorkoutPage.tsx');
+    expect(page).toMatch(/\{isOwnProfile && \(\s*<button type="button" onClick=\{\(\) => setMenu\(v => !v\)\}/);
+    expect(page).toContain('{isOwnProfile && entries.length > 0 && (');
+    expect(page).toContain('!session.post_id && !session.share_decided_at && guardianView && !isOwnProfile && (');
     // The card: the owner's row of actions and the Finish-posting button never follow the guardian flag.
     expect(card).toContain('!session.post_id && !session.share_decided_at && isOwnProfile && onShare && (');
     expect(card).toMatch(/\{isOwnProfile && \(\s*\n/);

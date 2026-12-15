@@ -1,5 +1,27 @@
 # Development Log
 
+## December 15, 2026 (07:32) — Training tab redesign, Task D: the Calendar, the Workout page, and what a visitor is sent
+
+Task C is live: #1780 merged as `639c5bf5`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task D. No migration, no stored data changed.
+
+**What changed.** The Calendar tab is a month grid (it held the History list and the year / month / week levels). Each day is a key with up to three dots (Workout, Activity, Fitness test, Weigh-in), named under the grid. Under it, the selected day: its workouts as cards (title, "30 min · 3 sets · 3,530 lbs", a gold "Best", the clip), activities, tests and the weigh-in as rows; then the month's other entries, newest first. The athlete has a "+" on today and past days that opens Log Past Workout with the date filled in. A workout opens the new Workout page: the clip first, time / sets / volume, the bests set in it, the effort and the muscles worked (the athlete's side), a row per exercise that opens to its sets with the set's type in words, Edit, a menu (Edit workout, Share to Feed or Finish posting, Save as routine, Delete workout) and "Do it again", which starts a new workout from that one's exercises.
+
+**What a visitor is sent.** Until now every workout read was the whole row: rest, effort, reps left, the suggested weight and its reason, muscles, notes and the routine went out and the page hid some of them. `src/lib/workouts/visitor-projection.ts` (pure, no imports) removes them on the server, in `/api/workouts`, `/api/workouts/[id]`, `training/history` and the new calendar read; an activity's effort goes to the athlete's side only. `e2e/training-calendar.spec.ts` reads the response bodies as a visitor and looks for each forbidden key. A full guardian still reads what the athlete reads.
+
+**Rules, each pinned by a vitest test** (`src/lib/training/calendar.ts`). The month window, the Monday-first grid, the dots (order and the cap of three), the day a month opens on (today; in another month its latest day with an entry), "+" on today and before, the address (`&month=`, `&day=`; the current month and its default day write nothing), and the old addresses (`&week=` → the month of that day, `&year=` → that year's December).
+
+**Fixed on the way.** A weigh-in's value was written with its unit twice ("181 lbs lbs"), and a test with no stored words showed only its unit ("in"): `measureDisplay` adds the unit to a bare number only. Seven dates did not fit a 375 px row at 44 px each: the grid takes the card's side padding, so a date is 48 px tall and about 44 px wide. On the Workout page a long set line and the volume were cut on a phone: the lines wrap there now (the feed card keeps its one-line rows).
+
+**Differs from the spec** (listed in the pull request too). Set types are words ("Warm up", "Drop set", "To failure"), not the letters W / D / F. An old `&year=` address lands on December of that year. Exercise notes and the workout's effort are no longer sent to visitors anywhere, which also removes them from the feed card's "see sets" for a visitor; an activity's notes are left as they are. The "Training posts" grid stays under the Calendar. Other months say "Also this month". "Do it again" starts the workout directly, with no preview. A test or weigh-in row does not open anything yet (Task F). The week's totals strip for activities left with the History list.
+
+**Kept from the old list.** A finished workout still waiting for its answer says "Finish posting" on its Calendar row (a guardian reads "Not posted"), and an activity from Polar keeps the "Polar" credit its terms require.
+
+**No longer drawn** (deleted in Task H): `TrainingHistory`, `TrainingTimeline`, `SessionPage`, `ActivityWeekTotals`, and `WorkoutCard` inside the tab.
+
+**Found, not fixed.** `e2e/activities-sport-session.spec.ts` fails three of its tests on the local dev server with and without this change (checked by setting the change aside): after "Sport session" is picked the recorder stays on its spinner. It is the activity recorder, which this task does not touch. `e2e/workout-drafts.spec.ts` passes against a production build of this branch and runs out of time on the dev server, in the finish flow after its Calendar step.
+
+**A slip of mine.** One test was started without the local-server address, so the runner built the app in this folder while the dev server was running (the build-during-dev trap). Pages reloaded in a loop until the dev server was restarted. Nothing was committed in that state.
+
 ## December 15, 2026 (02:34) — Training tab redesign, Task C: the muscle map under Progress, the Overview's "Training focus"
 
 Task B is live: #1779 merged as `3f3a2e76`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task C. No migration, no stored data changed.

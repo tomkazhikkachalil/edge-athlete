@@ -62,6 +62,7 @@ import { bestsOf, newPRs, prLines, workoutUnit, type ExerciseBests, type PrHit }
 import { useLiftUnit } from '@/hooks/useLiftUnit';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { localDayKey } from '@/lib/calendar/grid';
+import { logPastDay } from '@/lib/training/calendar';
 import { refreshDrafts } from '@/hooks/useDrafts';
 import PostCard, { type PostCardPost } from '@/components/PostCard';
 import { useAuth } from '@/lib/auth';
@@ -131,7 +132,11 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const [finishing, setFinishing] = useState(false);
 
   // Manual-mode fields
-  const [manualDate, setManualDate] = useState(() => localDayKey(new Date()));
+  // The Calendar's "+" on a day opens this editor with that date filled in (`?date=YYYY-MM-DD`; a day to come, or
+  // anything that is not a day, is today — Training tab redesign, Task D, Dec 15 2026).
+  const [manualDate, setManualDate] = useState(
+    () => (mode === 'manual' && typeof window !== 'undefined' ? logPastDay(new URLSearchParams(window.location.search).get('date'), new Date()) : null) ?? localDayKey(new Date())
+  );
   const [manualDurationMin, setManualDurationMin] = useState<number | ''>('');
 
   // Post-finish state

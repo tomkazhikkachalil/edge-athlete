@@ -151,7 +151,8 @@ export async function listActivitySessions(
       distanceM: num(r.distance_m),
       sourceName: sourceName(r.source as string | null),
       ...(typeof r.sport_key === 'string' ? { sportKey: r.sport_key, sessionKind: typeof r.session_kind === 'string' ? r.session_kind : null } : {}),
-      ...(typeof r.effort === 'number' ? { effort: r.effort } : {}),
+      // Effort is the athlete's own (Task D, Dec 15 2026): no other audience's week maths carries it.
+      ...(audience === 'owner' && typeof r.effort === 'number' ? { effort: r.effort } : {}),
     })),
   };
 }

@@ -60,24 +60,27 @@ async function guardianView(browser: Browser, phone: boolean) {
 
     // Calendar: both workouts are listed; the undecided one's card says so, and carries no Edit, Share, routine or Delete.
     await page.goto(`/athlete/${child}?tab=training&view=calendar`);
-    await expect(page.locator('[data-history-item="workout"]').filter({ hasText: `QA shared legs ${n}` })).toBeVisible({ timeout: 40_000 });
+    const entry = (p: typeof page, title: string) => p.locator('[data-calendar-workout], [data-calendar-row="workout"]').filter({ hasText: title });
+    await expect(entry(page, `QA shared legs ${n}`)).toBeVisible({ timeout: 40_000 });
+    // The "+" (Log Past Workout) is the athlete's own.
     await expect(page.locator('[data-training-log-past]')).toHaveCount(0);
-    const card = page.locator('[data-history-item="workout"]').filter({ hasText: `QA undecided push ${n}` });
-    await expect(card).toBeVisible({ timeout: 40_000 });
-    await expect(card.locator(`[data-workout-not-posted="${undecided}"]`)).toHaveText('Not posted');
-    await expect(card.locator('[data-workout-finish-posting]')).toHaveCount(0);
-    await card.getByRole('button').first().click();
-    for (const label of [/^Edit/, /Share to Feed/, /Finish posting/, /Delete/, /routine/i]) await expect(card.getByRole('button', { name: label })).toHaveCount(0);
+    await expect(entry(page, `QA undecided push ${n}`)).toBeVisible({ timeout: 40_000 });
+    // Its Workout page says it is not posted, shows the owner's facts, and carries no Edit, Share, routine, Delete or "Do it again".
+    await entry(page, `QA undecided push ${n}`).click();
+    const card = page.locator('[data-workout-page]');
+    await expect(card.locator(`[data-workout-not-posted="${undecided}"]`)).toHaveText('Not posted', { timeout: 40_000 });
+    await expect(card.locator('[data-workout-finish-posting], [data-workout-edit], [data-workout-menu], [data-workout-again]')).toHaveCount(0);
+    for (const label of [/^Edit/, /Share to Feed/, /Finish posting/, /Delete/, /routine/i, /Do it again/]) await expect(card.getByRole('button', { name: label })).toHaveCount(0);
 
     // The same route by handle (/u): the same view.
-    await page.goto(`/u/qatrain${n}?tab=training&view=calendar`);
+    await page.goto(`/u/qatrain${n}?tab=training&view=calendar&session=${undecided}`);
     await expect(page.locator(`[data-workout-not-posted="${undecided}"]`)).toBeVisible({ timeout: 40_000 });
     await expect(page.locator('[data-training-start]')).toHaveCount(0);
 
     // ── A visitor: unchanged — the shared workout only, the tiles with a value only, no marker. ──
     const vPage = await visitorCtx.newPage();
     await vPage.goto(`/athlete/${child}?tab=training&view=calendar`);
-    await expect(vPage.locator('[data-history-item="workout"]').filter({ hasText: `QA shared legs ${n}` })).toBeVisible({ timeout: 40_000 });
+    await expect(entry(vPage, `QA shared legs ${n}`)).toBeVisible({ timeout: 40_000 });
     await expect(vPage.getByText(`QA undecided push ${n}`)).toHaveCount(0);
     await expect(vPage.locator('[data-workout-not-posted]')).toHaveCount(0);
     await expect(vPage.locator('[data-training-weeks-door]')).toHaveCount(0);
