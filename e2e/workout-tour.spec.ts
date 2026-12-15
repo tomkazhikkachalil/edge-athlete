@@ -266,7 +266,7 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
       await card.screenshot({ path: `${dir}/38-feed-card-sets-line-open.png` });
     });
     await attempt('training history', async () => {
-      await page.goto('/athlete?tab=training&view=history');
+      await page.goto('/athlete?tab=training&view=calendar');
       const row = page.getByText(title).first();
       await expect(row).toBeVisible({ timeout: 20_000 });
       await row.evaluate(el => el.scrollIntoView({ block: 'center' }));

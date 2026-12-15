@@ -8,7 +8,7 @@ import MediaLightbox from '@/components/media/MediaLightbox';
 import GroupDetailCard from './GroupDetailCard';
 import ExerciseMediaStrip from './ExerciseMediaStrip';
 import ExerciseName from './ExerciseName';
-import { exerciseSummaryLine, formatSetLine } from '@/lib/workouts/summary';
+import { exerciseSummaryLine, formatElapsed, formatSetLine } from '@/lib/workouts/summary';
 import { SET_TYPE_NAME, setSlots } from '@/lib/workouts/set-types';
 import { renderItems } from '@/lib/workouts/groups';
 import { exerciseMedia, exerciseMediaIdAt, workoutCollageItems } from '@/lib/workouts/collage';
@@ -42,9 +42,15 @@ interface Props {
   onOpenExercise?: (ref: string, name: string) => void;
   /** The feed post: one line per exercise that opens its sets (closed by default). */
   lines?: boolean;
+  /** Training's Workout page, the athlete's side: each set also says the reps left and the rest taken before it.
+   *  A visitor's copy carries neither (visitor-projection.ts), so the words could not be drawn for them anyway. */
+  ownerFacts?: boolean;
+  /** Training's Workout page: nothing is cut. A line's name sits above its summary, and a set's row wraps
+   *  (the post's card keeps its one-line rows). */
+  wrap?: boolean;
 }
 
-export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, lines = false }: Props) {
+export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, lines = false, ownerFacts = false, wrap = false }: Props) {
   const items = useMemo(() => workoutCollageItems(exercises), [exercises]);
   // The reader's lifting unit (340); null = each set as it was logged.
   const { unit: liftUnit } = useLiftUnit();
@@ -77,12 +83,24 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
     return (
       <div key={key} className="ea-gym-line" data-post-set-line-open={isOpen ? 'true' : 'false'}>
         <button type="button" onClick={flip} aria-expanded={isOpen} className="flex min-h-[44px] w-full items-center gap-3 py-1 text-left text-sm" data-post-set-line={key}>
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="min-w-0 truncate font-semibold">{name}</span>
-            {/* Task C3: a gold "PB" beside each exercise that set one. */}
-            {pb && <span className="ea-gym-tag shrink-0" data-tone="gold" data-post-set-line-pb="">PB</span>}
-          </span>
-          <span className="ea-mech-readout shrink-0 text-sm">{summary}</span>
+          {wrap ? (
+            <span className="min-w-0 flex-1 py-1">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 break-words font-semibold">{name}</span>
+                {pb && <span className="ea-gym-tag shrink-0" data-tone="gold" data-post-set-line-pb="">PB</span>}
+              </span>
+              <span className="ea-mech-readout block text-xs" style={{ color: 'var(--mech-label)' }}>{summary}</span>
+            </span>
+          ) : (
+            <>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="min-w-0 truncate font-semibold">{name}</span>
+                {/* Task C3: a gold "PB" beside each exercise that set one. */}
+                {pb && <span className="ea-gym-tag shrink-0" data-tone="gold" data-post-set-line-pb="">PB</span>}
+              </span>
+              <span className="ea-mech-readout shrink-0 text-sm">{summary}</span>
+            </>
+          )}
           <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
         {isOpen && <div className="pb-2">{body}</div>}
@@ -129,10 +147,13 @@ export default function WorkoutDetailItems({ exercises, tone, onOpenExercise, li
                     // Task C2: a warm up is not numbered ("Warm up"); the working sets count from 1; a drop set and a set to failure say so.
                     const working = setSlots(item.exercise.sets)[i];
                     return (
-                      <p key={set.setNumber} className="truncate text-xs leading-5 text-tertiary" data-post-set-row={set.setNumber} data-post-set-type={set.setType ?? undefined}>
+                      <p key={set.setNumber} className={`${wrap ? 'break-words' : 'truncate'} text-xs leading-5 text-tertiary`} data-post-set-row={set.setNumber} data-post-set-type={set.setType ?? undefined}>
                         <span className="text-faint">{set.setType === 'warmup' ? 'Warm up' : `Set ${working}`}</span> · {formatSetLine(set, liftUnit)}
                         {set.setType && set.setType !== 'warmup' && <span className="text-faint"> · {SET_TYPE_NAME[set.setType]}</span>}
                         {set.isPb && <span className="font-bold" style={{ color: 'var(--mech-gold-text)' }} data-post-set-pb=""> · PB</span>}
+                        {ownerFacts && typeof set.rir === 'number' && <span className="text-faint" data-set-reps-left={set.rir}> · {set.rir} left</span>}
+                        {ownerFacts && typeof set.restSeconds === 'number' && set.restSeconds > 0 && <span className="text-faint" data-set-rest={set.restSeconds}> · rest {formatElapsed(set.restSeconds)}</span>}
+                        {set.media.length > 0 && <span className="text-faint" data-set-clip=""> · {set.media.length === 1 ? 'clip' : `${set.media.length} clips`}</span>}
                       </p>
                     );
                   })}

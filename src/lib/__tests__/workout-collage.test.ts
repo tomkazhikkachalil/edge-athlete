@@ -145,7 +145,9 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     expect(items).toMatch(/exerciseMediaIdAt\(item\.exercise, i\)/);
     expect(items).not.toMatch(/data-post-set-bubbles|data-post-set-slot|SetImageStack|items-stretch/);
     // A set is a LINE in the bubble — no background, no border of its own.
-    expect(items).toMatch(/<p key=\{set\.setNumber\} className="truncate text-xs leading-5 text-tertiary" data-post-set-row=\{set\.setNumber\} data-post-set-type=\{set\.setType \?\? undefined\}>/);
+    // One line a set on the post's card (it is cut, never wrapped); Training's Workout page asks for `wrap` (Task D, Dec 15 2026).
+    expect(items).toMatch(/<p key=\{set\.setNumber\} className=\{`\$\{wrap \? 'break-words' : 'truncate'\} text-xs leading-5 text-tertiary`\} data-post-set-row=\{set\.setNumber\} data-post-set-type=\{set\.setType \?\? undefined\}>/);
+    expect(items).toContain('wrap = false');
     const strip = read('src/components/workouts/ExerciseMediaStrip.tsx');
     expect(strip).toMatch(/const SHOWN_WIDE = 3;/);
     expect(strip).toMatch(/w-16 h-16 shrink-0 rounded-lg overflow-hidden/);

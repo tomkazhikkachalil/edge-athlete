@@ -126,7 +126,9 @@ describe('an unposted finished workout is surfaced until Post, Done or Delete', 
     expect(one).not.toMatch(/Finish IS the share decision/);
     const list = read('src/app/api/workouts/route.ts');
     expect(list).toMatch(/\.eq\('status', 'completed'\)\.is\('profile_hidden_at', null\)\.not\('share_decided_at', 'is', null\)/);
-    expect(read('src/components/TrainingTab.tsx')).toMatch(/\?step=preview/);
+    // The Workout page (Training tab redesign, Task D): "Finish posting" on an undecided workout opens the preview step.
+    expect(read('src/components/training/WorkoutPage.tsx')).toMatch(/\?step=preview/);
+    expect(read('src/components/training/WorkoutPage.tsx')).toMatch(/!session\.post_id && !session\.share_decided_at && isOwnProfile && \(\s*<button[\s\S]{0,300}data-workout-finish-posting=/);
     expect(read('src/components/drafts/ReopenPromptHost.tsx')).toMatch(/\?step=summary/);
     for (const f of ['src/components/TrainingTab.tsx', 'src/components/drafts/ReopenPromptHost.tsx', 'src/lib/drafts/list.ts']) expect(read(f), f).not.toMatch(/share=1/);
     expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/data-workout-finish-posting=/);

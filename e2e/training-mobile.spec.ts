@@ -90,7 +90,7 @@ test('training @mobile: deep links reach the dashboard at phone width', async ({
     await pageB.goto(`/u/@${handle}?tab=training&view=history`);
     await expect(viewsB.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
     await expect(pageB).toHaveURL(/\?tab=training&view=calendar$/);
-    await expect(pageB.locator('[data-training-history]')).toBeVisible();
+    await expect(pageB.locator('[data-training-calendar]')).toBeVisible();
     await pageB.goto(`/athlete/${userA.id}?tab=training&view=progress&show=body`);
     await expect(pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
     await expect(pageB.locator('[data-training-progress-part="body"]')).toHaveAttribute('aria-pressed', 'true');

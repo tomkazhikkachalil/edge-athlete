@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { BODY_METRIC_CATEGORIES } from '@/lib/body-metrics-config';
-import { Plus, History, Ruler, Dumbbell, ChevronDown, Lock } from 'lucide-react';
+import { Plus, Ruler, Dumbbell, ChevronDown, Lock } from 'lucide-react';
 import AddBodyMetricModal from './AddBodyMetricModal';
 import CreatePostModal from './CreatePostModal';
 import MediaGridItem from './media/MediaGridItem';
@@ -50,10 +50,10 @@ import { isPinned, type TrainingPin } from '@/lib/training/pins';
 import StatBubbleCard from './training/StatBubbleCard';
 import MetricBubbleCard from './training/MetricBubbleCard';
 import MetricDetailOverlay from './training/MetricDetailOverlay';
-import TrainingHistory from './training/TrainingHistory';
-import TrainingTimeline from './training/TrainingTimeline';
-import SessionPage from './training/SessionPage';
+import TrainingCalendar from './training/TrainingCalendar';
+import WorkoutPage from './training/WorkoutPage';
 import { historyScopeSearch, parseHistoryScope, type HistoryScope } from '@/lib/training/timeline';
+import { calendarSearch, parseCalendarAddress, type CalendarMonth } from '@/lib/training/calendar';
 import BodyDetailOverlay from './training/BodyDetailOverlay';
 import RoundedBarChart from './training/RoundedBarChart';
 import WeeklyActivityOverlay from './training/WeeklyActivityOverlay';
@@ -221,17 +221,36 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // "Build a routine for these" opens a new routine on the Routines tab (the builder takes the muscles in Task E).
   const [routineNew, setRoutineNew] = useState(false);
   const pins = useTrainingPins(profileId, isSelf);
-  // "One wave", phase 2: where History stands — everything, a year, a month or a week (&year= / &month= / &week=).
-  // A step down or up is a HISTORY ENTRY (pushState): Back walks up the levels. History sits under Calendar.
-  const readScope = (): HistoryScope => {
-    const query = new URLSearchParams(window.location.search);
-    return parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') });
-  };
+  // One workout's own page (&session=<id>) or the Calendar itself. Opening a workout is a HISTORY ENTRY (pushState):
+  // Back returns to where it was opened. (The Year / Month / Week levels of the old History are the month grid's now.)
+  const readScope = (): HistoryScope => parseHistoryScope({ session: new URLSearchParams(window.location.search).get('session') });
   const [historyScope, setHistoryScope] = useState<HistoryScope>(() => (typeof window === 'undefined' ? { level: 'all' } : readScope()));
+  // A workout's page was opened from inside this tab (a history entry was pushed): its Back is the browser's Back.
+  const openedHere = useRef(false);
   const openScope = (scope: HistoryScope) => {
     setAddress({ view: 'calendar', show: null, lift: null });
     setHistoryScope(scope);
+    openedHere.current = true;
     window.history.pushState(null, '', `${window.location.pathname}${historyScopeSearch(scope)}`);
+  };
+  // Task D: the Calendar's month and day (&month=YYYY-MM&day=YYYY-MM-DD; the current month and no day write nothing).
+  // An old History address (&week=, &year=) names its month.
+  const readCalendar = () => {
+    const query = new URLSearchParams(window.location.search);
+    return parseCalendarAddress({ month: query.get('month'), day: query.get('day'), week: query.get('week'), year: query.get('year') }, new Date());
+  };
+  const [calendar, setCalendar] = useState<{ month: CalendarMonth; day: string | null }>(() =>
+    typeof window === 'undefined' ? { month: { year: 2026, month: 1 }, day: null } : readCalendar()
+  );
+  const changeCalendar = (month: CalendarMonth, day: string | null) => {
+    setCalendar({ month, day });
+    window.history.replaceState(null, '', `${window.location.pathname}${calendarSearch(month, day, new Date())}`);
+  };
+  /** A workout page's Back: where it was opened from; a page opened by its link goes to the Calendar. */
+  const leaveWorkout = () => {
+    if (openedHere.current) return window.history.back();
+    setHistoryScope({ level: 'all' });
+    window.history.replaceState(null, '', `${window.location.pathname}${calendarSearch(calendar.month, calendar.day, new Date())}`);
   };
   // Back / Forward land on an address this tab wrote: read the place and the level from it again.
   useEffect(() => {
@@ -242,7 +261,8 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       setRange(parseProgressRange(query.get('range')));
       setRecordsFilter(parseRecordsFilter(query.get('filter')));
       setArea(regionOfAreaId(query.get('area')) ? query.get('area') : null);
-      setHistoryScope(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }));
+      setHistoryScope(parseHistoryScope({ session: query.get('session') }));
+      setCalendar(parseCalendarAddress({ month: query.get('month'), day: query.get('day'), week: query.get('week'), year: query.get('year') }, new Date()));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -255,18 +275,23 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     if (tab !== 'training' && tab !== 'activities' && tab !== 'vitals') return;
     const owner = initialAuthCheckComplete ? ownsTab : true;
     const q = trainingQueryOf(window.location.search, null);
-    if (!isStaleTrainingQuery(q, owner)) return;
-    const at = parseTrainingAddress(q, owner);
     const query = new URLSearchParams(window.location.search);
+    // The old History's levels (&week=, &year=) are stale under the Calendar too: they name a month now.
+    const oldLevel = query.get('session') === null && (query.get('week') !== null || query.get('year') !== null);
+    if (!isStaleTrainingQuery(q, owner) && !oldLevel) return;
+    const at = parseTrainingAddress(q, owner);
+    const session = parseHistoryScope({ session: query.get('session') });
+    const month = parseCalendarAddress({ month: query.get('month'), day: query.get('day'), week: query.get('week'), year: query.get('year') }, new Date());
     const search =
       at.view === 'calendar'
-        ? historyScopeSearch(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }))
+        ? session.level === 'session' ? historyScopeSearch(session) : calendarSearch(month.month, month.day, new Date())
         : trainingViewSearch(at.view, { show: at.show, lift: at.lift, range: parseProgressRange(query.get('range')), filter: parseRecordsFilter(query.get('filter')), area: at.show === 'muscles' ? readArea(window.location.search) : null });
     window.history.replaceState(null, '', `${window.location.pathname}${search}`);
   }, [initialAuthCheckComplete, ownsTab]);
   const changeView = (next: TrainingView) => {
     setAddress({ view: next, show: null, lift: null });
     setHistoryScope({ level: 'all' });
+    setCalendar(parseCalendarAddress({}, new Date()));
     setArea(null);
     setRoutineNew(false);
     // The hosts mirror the tab the same way (replaceState, no navigation): shareable, refresh-stable.
@@ -616,50 +641,39 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       </>
       )}
 
-      {/* ══ Calendar: every workout, every activity (the History list, until the month grid of Task D) ═══ */}
+      {/* ══ Calendar (Task D): the month grid, the selected day, "Earlier this month"; a workout opens its own page.
+             Log Past Workout is the "+" on the selected day (the athlete's own tab only). ═══ */}
       {view === 'calendar' && (
       <>
-      {/* Log Past Workout lives here (it moves onto the selected day with the month grid). */}
-      {isOwnProfile && historyScope.level === 'all' && (
-        <button
-          type="button"
-          onClick={() => router.push('/app/workout/new')}
-          className="ea-gym-key inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-sm font-semibold"
-          data-training-log-past=""
-        >
-          <History className="h-4 w-4" aria-hidden="true" />
-          Log Past Workout
-        </button>
-      )}
       {historyScope.level === 'session' ? (
-        <SessionPage
+        <WorkoutPage
           key={historyScope.id}
           sessionId={historyScope.id}
           isOwnProfile={isOwnProfile}
           guardianView={guardianView}
-          onScope={openScope}
+          onBack={leaveWorkout}
           onOpenPost={postId => setLinkedPostId(postId)}
-          onEdit={id => router.push(`/app/workout/${id}`)}
-          onShare={id => router.push(`/app/workout/${id}?step=preview`)}
           onChanged={() => fetchDataRef.current()}
           onOpenExercise={openLiftPage}
         />
       ) : (
-        <TrainingTimeline profileId={profileId} isOwnProfile={isOwnProfile} scope={historyScope} onScope={openScope} unit={unit} />
+        <TrainingCalendar
+          profileId={profileId}
+          canLog={ownsTab}
+          firstName={firstName}
+          month={calendar.month}
+          day={calendar.day}
+          onMonth={month => changeCalendar(month, null)}
+          onDay={day => changeCalendar(calendar.month, day)}
+          onOpenWorkout={id => openScope({ level: 'session', id })}
+          onLogPast={day => router.push(`/app/workout/new?date=${day}`)}
+          reloadKey={cardEpoch}
+          unit={unit}
+        />
       )}
-      {/* A year, a month or a week is its own level: the whole list and the posted items belong to History's top. */}
-      {historyScope.level === 'all' && (
+      {/* The posted items belong to the Calendar itself, not to one workout's page. */}
+      {historyScope.level !== 'session' && (
       <>
-      <TrainingHistory
-        profileId={profileId}
-        isOwnProfile={isOwnProfile}
-        guardianView={guardianView}
-        initialKind={focusSection === 'activities' ? 'activities' : 'all'}
-        onOpenPost={postId => setLinkedPostId(postId)}
-        onEditWorkout={id => router.push(`/app/workout/${id}`)}
-        onShareWorkout={id => router.push(`/app/workout/${id}?step=preview`)}
-        onChanged={() => fetchDataRef.current()}
-      />
 
       {/* ── The posted training items (Convention 50: training posts are Training's — the Media tab
              never holds them). A workout or an activity has its row above; this is what was POSTED. ── */}
@@ -884,7 +898,14 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         <WeeklyActivityOverlay
           sessions={sessions}
           onClose={() => setShowActivityOverlay(false)}
-          onOpenWeek={week => { setShowActivityOverlay(false); openScope({ level: 'week', week }); }}
+          onOpenWeek={week => {
+            setShowActivityOverlay(false);
+            // A week opens the Calendar on its Monday.
+            setAddress({ view: 'calendar', show: null, lift: null });
+            setHistoryScope({ level: 'all' });
+            const at = parseCalendarAddress({ day: week }, new Date());
+            changeCalendar(at.month, at.day);
+          }}
         />
       )}
       <AddBodyMetricModal

@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeCursor } from '@/lib/activities/read-server';
 import { ACTIVITY_COLUMNS, projectActivity, type ActivityAudience, type ActivityRow, type ActivityView } from '@/lib/activities/visibility';
 import { proxyWorkoutMedia, sortNestedWorkouts, WORKOUT_SESSION_SELECT } from '@/lib/workouts/read-server';
+import { projectWorkoutsFor } from '@/lib/workouts/visitor-projection';
 import type { ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { HISTORY_PAGE, mergeHistoryPage, type HistoryKind } from './history';
 
@@ -48,7 +49,8 @@ async function readWorkouts(admin: SupabaseClient, profileId: string, isOwner: b
   const rows = (data ?? []) as unknown as ServerWorkoutSession[];
   sortNestedWorkouts(rows as unknown as Parameters<typeof sortNestedWorkouts>[0]);
   proxyWorkoutMedia(rows as unknown as Parameters<typeof proxyWorkoutMedia>[0], profileId);
-  return rows.map(session => ({ kind: 'workout' as const, id: session.id, startedAt: session.started_at, session }));
+  // A visitor never receives rest, effort, reps left, the planner's fields, the muscles or the notes (visitor-projection.ts).
+  return projectWorkoutsFor(rows, isOwner).map(session => ({ kind: 'workout' as const, id: session.id, startedAt: session.started_at, session }));
 }
 
 async function readActivities(admin: SupabaseClient, profileId: string, audience: ActivityAudience, cursor: HistoryCursor | null): Promise<HistoryEntry[] | null> {

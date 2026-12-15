@@ -128,7 +128,8 @@ describe('training timeline', () => {
     const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function', route.indexOf('export async function GET') + 10));
     expect(get).toContain('resolveActivityAccess(supabase, currentUserId, session.profile_id)');
     expect(get).not.toContain(".from('follows')");
-    expect(get).toContain("{ session }, { headers: NO_STORE }");
+    // Task D (Dec 15 2026): a visitor's copy is projected (no rest, effort, reps left, muscles or notes).
+    expect(get).toContain("{ session: isOwner ? session : projectWorkoutForVisitor(session) }, { headers: NO_STORE }");
     expect(get).toContain("session.status !== 'completed' || session.profile_hidden_at || !session.share_decided_at");
   });
 

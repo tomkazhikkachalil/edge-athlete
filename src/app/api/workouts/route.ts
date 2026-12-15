@@ -7,7 +7,8 @@ import { validateEntriesPayload, type EntryExercise } from '@/lib/workouts/entri
 import { exerciseExtraColumns, setExtraColumns } from '@/lib/workouts/set-fields';
 import { healEntriesMedia } from '@/lib/workouts/entries-heal-server';
 import { exerciseRefOf } from '@/lib/workout-config';
-import { ROUTINE_FILLS, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
+import { ROUTINE_FILLS, entriesToRoutineExercises, routineToEntries, serverToRoutine, type RoutineFill, type ServerRoutineRow } from '@/lib/workouts/routines';
+import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { lastFill, markSuggested, suggestedFill, type ExerciseSuggestion } from '@/lib/workouts/routine-preview';
 import { readTrainingSettings } from '@/lib/workouts/training-settings-server';
 import { readLiftUnit } from '@/lib/activities/unit-prefs-server';
@@ -21,6 +22,7 @@ import {
 } from '@/lib/calendar/event-routine';
 import { reportRouteError } from '@/lib/observability/report';
 import { proxyWorkoutMedia, sortNestedWorkouts, WORKOUT_SESSION_SELECT } from '@/lib/workouts/read-server';
+import { projectWorkoutsFor } from '@/lib/workouts/visitor-projection';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
 
 /**
@@ -214,7 +216,8 @@ async function readWorkouts(request: NextRequest): Promise<NextResponse | Respon
     sortNested((sessions ?? []) as unknown as SessionRow[]);
     // Proxy workout-set media bytes — the one reader's rule (workouts/read-server.ts), shared with Training's History.
     proxyWorkoutMedia((sessions ?? []) as unknown as Parameters<typeof proxyWorkoutMedia>[0], profileId);
-    return NextResponse.json({ sessions: sessions || [] });
+    // A visitor never receives rest, effort, reps left, the planner's fields, the muscles or the notes (visitor-projection.ts).
+    return NextResponse.json({ sessions: projectWorkoutsFor(sessions || [], isOwner) });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('GET /api/workouts error:', error);
@@ -244,6 +247,9 @@ export async function POST(request: NextRequest) {
           { error: 'Provide routineId or eventId, not both' },
           { status: 400 }
         );
+      }
+      if (body.fromSessionId !== undefined && (body.routineId !== undefined || body.eventId !== undefined)) {
+        return NextResponse.json({ error: 'Provide one of routineId, eventId or fromSessionId' }, { status: 400 });
       }
       // 335: "Start with" — what the wells are prefilled with for THIS workout. It never changes the routine.
       // 'saved' | 'empty' read the routine's own sets; 'last' takes the sets of the routine's previous workout (B3).
@@ -318,6 +324,25 @@ export async function POST(request: NextRequest) {
             plan = { name: own.name, exercises: lastFill(own.exercises, sessions[0]) };
           }
         }
+      }
+
+      // "Do it again" (Training tab redesign, Task D, Dec 15 2026): the athlete's own finished workout as the plan —
+      // the same exercises in the same order, each set prefilled with what was done then ("Start with: Last").
+      // Nothing is stored for it: the plan is read from that workout and copied on start, like a routine's.
+      if (body.fromSessionId !== undefined) {
+        if (typeof body.fromSessionId !== 'string' || !isUuid(body.fromSessionId)) {
+          return NextResponse.json({ error: 'Invalid workout' }, { status: 400 });
+        }
+        const { data: past } = await supabase.from('workout_sessions').select(SESSION_SELECT).eq('id', body.fromSessionId).maybeSingle();
+        const pastRow = past as unknown as (ServerWorkoutSession & { profile_id: string }) | null;
+        // Someone else's workout answers as no workout at all.
+        if (!pastRow || pastRow.profile_id !== user.id || pastRow.status !== 'completed') {
+          return NextResponse.json({ error: 'Workout not found' }, { status: 404 });
+        }
+        sortNested([pastRow] as unknown as SessionRow[]);
+        const exercises = entriesToRoutineExercises(serverToEntries(pastRow), 'weights');
+        if (exercises.length === 0) return NextResponse.json({ error: 'That workout has no exercises' }, { status: 400 });
+        plan = { name: pastRow.title || 'Workout', exercises };
       }
 
       // Scheduled workout: any non-declined guest (or the organizer) starts

@@ -136,7 +136,9 @@ describe('training views', () => {
     for (const v of TRAINING_VIEWS) expect(tab).toContain(`view === '${v.id}' && (`);
     // An old or a forbidden address is rewritten in place, once the viewer is known.
     expect(tab).toMatch(/const owner = initialAuthCheckComplete \? ownsTab : true;/);
-    expect(tab).toMatch(/if \(!isStaleTrainingQuery\(q, owner\)\) return;/);
+    // Task D: the old History's levels (&week=, &year=) are rewritten to the Calendar's month as well.
+    expect(tab).toMatch(/if \(!isStaleTrainingQuery\(q, owner\) && !oldLevel\) return;/);
+    expect(tab).toContain("session.level === 'session' ? historyScopeSearch(session) : calendarSearch(month.month, month.day, new Date())");
   });
 
   it('the owner-only places are the athlete\'s alone on the screen too, and the muscle read takes no profile id', () => {

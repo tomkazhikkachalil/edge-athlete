@@ -58,7 +58,8 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
     await pageB.goto(`/u/${handle}?tab=activities`);
     await expect(pageB.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 20_000 });
     await expect(pageB.locator('[data-activity-item]')).toHaveCount(2, { timeout: 20_000 });
-    await expect(pageB.locator('[data-activities-totals]')).toBeVisible();
+    // (The week's totals strip left with the History list, Task D, Dec 15 2026: the month grid marks the days.)
+    await expect(pageB.locator('[data-training-calendar] [data-calendar-dot="activity"]').first()).toBeVisible();
     await expect(pageB.locator('[data-activities-import-link]')).toHaveCount(0);
     // There is no separate Activities tab any more.
     await expect(pageB.getByRole('navigation', { name: 'Profile sections' }).getByRole('button', { name: 'Activities' })).toHaveCount(0);
@@ -120,7 +121,9 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
     await expect(pageB.locator('[data-training-private="workouts"]')).toContainText('keeps workouts private', { timeout: 20_000 });
     await expect(pageB.locator('[data-training-streak], [data-training-days], [data-training-weeks]')).toHaveCount(0);
     await pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Calendar' }).click();
-    await expect(pageB.locator('[data-training-history-empty="hidden"]')).toBeVisible({ timeout: 20_000 });
+    // The Calendar says it in the reader's words, in place of the month.
+    await expect(pageB.locator('[data-training-private="workouts"]')).toContainText('keeps workouts private', { timeout: 20_000 });
+    await expect(pageB.locator('[data-training-calendar]')).toHaveCount(0);
     await expect(pageB.locator('[data-activity-item]')).toHaveCount(0);
     await admin.from('profiles').update({ vitals_privacy: null }).eq('id', a.id);
 

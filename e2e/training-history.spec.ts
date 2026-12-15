@@ -87,37 +87,67 @@ test('History pages past twenty, groups by month, filters by kind; a visitor nev
     expect((await walk(ownerApi)).ids).toHaveLength(25);
     await admin.from('profiles').update({ vitals_privacy: null }).eq('id', owner.id);
 
-    // ── The screen, at phone width: the view's own address, twenty rows, months, Load more, the filter.
+    // ── The screen, at phone width: the view's own address, the month, each workout on its day.
     const page = await ctx.newPage();
     await page.goto('/athlete?tab=training&view=calendar');
     // The undecided workout is this owner's draft: the reopen prompt offers it once per device and covers the page until answered.
     await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click({ timeout: 30_000 });
-    const history = page.locator('[data-training-history]');
-    await expect(history).toBeVisible({ timeout: 30_000 });
-    await expect(history.locator('[data-history-item]')).toHaveCount(20, { timeout: 20_000 });
-    expect(await history.locator('[data-history-month]').count()).toBeGreaterThanOrEqual(2);
-    await expect(history.locator('[data-history-month]').first().getByRole('heading').first()).toHaveText(new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
-    await history.locator('[data-training-history-more]').click();
-    await expect(history.locator('[data-history-item]')).toHaveCount(25, { timeout: 20_000 });
-    await expect(history.locator('[data-training-history-more]')).toHaveCount(0);
+    // The list (twenty rows, Load more, the kind filter) became the Calendar's month grid (Training tab
+    // redesign, Task D, Dec 15 2026): a month is read whole, so nothing is paged on the screen.
+    const cal = page.locator('[data-training-calendar]');
+    await expect(cal).toBeVisible({ timeout: 30_000 });
+    await expect(cal.locator('[data-calendar-month]')).toHaveText(new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
+    await expect(cal.locator('[data-calendar-day] [data-calendar-dot="workout"]').first()).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    // The owner's undecided workout says so on its row.
-    await expect(history.locator(`[data-workout-finish-posting="${undecidedId}"]`).first()).toBeVisible();
+    // Every one of the 25 has its day: this month's and the two before it hold them all, each once.
+    const local = (iso: string) => page.evaluate(v => {
+      const d = new Date(v);
+      const p = (n: number) => String(n).padStart(2, '0');
+      return { month: `${d.getFullYear()}-${p(d.getMonth() + 1)}`, day: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+    }, iso);
+    const startOf = async (id: string) => (await admin.from('workout_sessions').select('started_at').eq('id', id).single()).data!.started_at as string;
+    // The owner's undecided workout is on its day, and its page says so; the hidden one is the owner's to see too.
+    const undecidedDay = await local(await startOf(undecidedId));
+    await page.goto(`/athlete?tab=training&view=calendar&month=${undecidedDay.month}&day=${undecidedDay.day}`);
+    const undecidedEntry = cal.locator('[data-calendar-selected]').locator('[data-calendar-workout], [data-calendar-row="workout"]').filter({ hasText: 'QA undecided' });
+    await expect(undecidedEntry).toBeVisible({ timeout: 30_000 });
+    await undecidedEntry.click();
+    await expect(page.locator(`[data-workout-page] [data-workout-finish-posting="${undecidedId}"]`)).toBeVisible({ timeout: 30_000 });
+    await page.goBack();
+    const hiddenDay = await local(await startOf(hiddenId));
+    await page.goto(`/athlete?tab=training&view=calendar&month=${hiddenDay.month}&day=${hiddenDay.day}`);
+    await expect(cal.locator('[data-calendar-selected]')).toContainText('QA hidden', { timeout: 30_000 });
 
-    await history.locator('[data-history-kind="activities"]').click();
-    await expect(history.locator('[data-training-history-empty="activities"]')).toBeVisible({ timeout: 20_000 });
-    await expect(history.locator('[data-history-item]')).toHaveCount(0);
-    await history.locator('[data-history-kind="workouts"]').click();
-    await expect(history.locator('[data-history-item="workout"]')).toHaveCount(20, { timeout: 20_000 });
+    // The month's read, as the visitor: neither of the two, in any month; private, never stored.
+    const monthOf = async (api: typeof visitorApi, month: string) => {
+      const [y, m] = month.split('-').map(Number);
+      const w = await page.evaluate(([yy, mm]) => {
+        const p = (n: number) => String(n).padStart(2, '0');
+        const last = new Date(yy, mm, 0).getDate();
+        return { from: new Date(yy, mm - 1, 1).toISOString(), to: new Date(yy, mm, 1).toISOString(), first: `${yy}-${p(mm)}-01`, last: `${yy}-${p(mm)}-${p(last)}` };
+      }, [y, m] as const);
+      const res = await api.get(`/api/profile/${owner.id}/training/calendar?from=${encodeURIComponent(w.from)}&to=${encodeURIComponent(w.to)}&first=${w.first}&last=${w.last}`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['cache-control']).toBe('private, no-store');
+      return ((await res.json()) as { entries: Array<{ kind: string; id: string }> }).entries.filter(e => e.kind === 'workout').map(e => e.id);
+    };
+    for (const month of new Set([undecidedDay.month, hiddenDay.month])) {
+      const theirs = await monthOf(visitorApi, month);
+      expect(theirs).not.toContain(hiddenId);
+      expect(theirs).not.toContain(undecidedId);
+      expect(theirs.length).toBeGreaterThan(0);
+    }
+    expect(await monthOf(ownerApi, undecidedDay.month)).toContain(undecidedId);
+    expect(await monthOf(ownerApi, hiddenDay.month)).toContain(hiddenId);
+    expect((await visitorApi.get(`/api/profile/${owner.id}/training/calendar?from=nonsense&to=nonsense&first=x&last=y`)).status()).toBe(400);
 
-    // Leaving for the Overview and coming back by the Calendar tab lands on the list's first page again.
-    // (The Overview's latest-sessions card, the old door back here, left with the Task A shell, Dec 14 2026.)
+    // Leaving for the Overview and coming back by the Calendar tab lands on this month again.
     const views = page.getByRole('tablist', { name: 'Training views' });
     await views.getByRole('tab', { name: 'Overview' }).click();
-    await expect(page.locator('[data-training-history]')).toHaveCount(0);
+    await expect(cal).toHaveCount(0);
     await views.getByRole('tab', { name: 'Calendar' }).click();
     await expect(page).toHaveURL(/\?tab=training&view=calendar$/);
-    await expect(page.locator('[data-training-history] [data-history-item]')).toHaveCount(20, { timeout: 20_000 });
+    await expect(cal.locator('[data-calendar-month]')).toHaveText(new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
   } finally {
     await ctx.close();
     await ownerApi.dispose();
