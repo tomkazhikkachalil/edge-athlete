@@ -28,9 +28,11 @@ function MessagesContent() {
 
   const activeId = searchParams.get('c');
   // The phone thread shell follows the visual viewport (Oct 14 2026); the
-  // list screen keeps the --vvh model above. Inert from lg (the split pane).
+  // list screen keeps the --vvh model above. Inert from md (the split pane).
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const isDesktop = useIsDesktop();
+  // The split pane starts at 768 px (Dec 14 2026): an upright tablet has the
+  // room for the list beside the thread. Below it, the phone's one-pane flow.
+  const isDesktop = useIsDesktop('(min-width: 768px)');
   // Enabled only once the shell can be in the DOM (auth resolved, a thread
   // open): the hook's effect re-runs on `enabled`, and the shell renders
   // below the auth-loading branch — enabled earlier, the effect found no
@@ -67,10 +69,10 @@ function MessagesContent() {
         {/* Conversation list — full width on mobile when no active chat, sidebar on desktop.
             A flex column with min-h-0 so the list keeps its own scroll and the
             Quick messages row stays pinned at the bottom instead of being
-            pushed off-screen. Note lg:flex (not lg:block) for the same reason. */}
+            pushed off-screen. Note md:flex (not md:block) for the same reason. */}
         <div className={`
           flex-shrink-0 border-r border-border flex flex-col min-h-0
-          ${activeId ? 'hidden lg:flex lg:w-80' : 'w-full lg:w-80'}
+          ${activeId ? 'hidden md:flex md:w-72 lg:w-80' : 'w-full md:w-72 lg:w-80'}
         `}>
           <ManagedBanner className="m-3 mb-0" />
           <div className="flex-1 min-h-0">
@@ -100,7 +102,7 @@ function MessagesContent() {
             />
           </div>
         ) : (
-          <div className="hidden lg:flex flex-1 items-center justify-center bg-surface-muted">
+          <div className="hidden md:flex flex-1 items-center justify-center bg-surface-muted">
             <div className="text-center">
               <div className="w-16 h-16 bg-gray-200 dark:bg-stone-800 rounded-full flex items-center justify-center mx-auto mb-4">
                 <FaIcon icon={faMessage} className="text-decor text-2xl" />
@@ -126,11 +128,11 @@ function MessagesContent() {
   );
 }
 
-/** The app header — hidden below lg while a thread is open (the thread has its own: Back, the name, the menu). */
+/** The app header — hidden below md while a thread is open (the thread has its own: Back, the name, the menu). */
 function ThreadAwareHeader() {
   const searchParams = useSearchParams();
   return (
-    <div className={searchParams.get('c') ? 'hidden lg:block' : ''}>
+    <div className={searchParams.get('c') ? 'hidden md:block' : ''}>
       <AppHeader showSearch={false} />
     </div>
   );

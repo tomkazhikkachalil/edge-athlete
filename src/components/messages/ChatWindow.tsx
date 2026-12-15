@@ -706,7 +706,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         {onBack && (
           <button
             onClick={onBack}
-            className="shrink-0 flex min-w-[44px] min-h-[44px] -my-2 -ml-3 items-center justify-center text-tertiary hover:text-primary active:text-primary lg:hidden"
+            className="shrink-0 flex min-w-[44px] min-h-[44px] -my-2 -ml-3 items-center justify-center text-tertiary hover:text-primary active:text-primary md:hidden"
             aria-label="Back"
           >
             <FaIcon icon={faArrowLeft} className="text-lg" />

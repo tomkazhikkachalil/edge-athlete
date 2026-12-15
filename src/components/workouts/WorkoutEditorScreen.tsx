@@ -165,7 +165,9 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const [timed, setTimed] = useState<boolean>(session ? isTimed(session) : true);
   const [clock, setClock] = useState<{ pausedSeconds: number; pausedAt: string | null }>({ pausedSeconds: session?.paused_seconds ?? 0, pausedAt: session?.paused_at ?? null });
   const [timerHidden, setTimerHidden] = useState<boolean>(() => readTimerHidden());
-  const isDesktop = useIsDesktop();
+  // From 768 px (Dec 14 2026): an upright tablet gets the two columns too — in the phone's single 448 px strip
+  // nearly half of its width sat empty. At 768 the sets column is still wider than a phone's whole screen.
+  const isDesktop = useIsDesktop('(min-width: 768px)');
   // Rounds as a swipe (Oct 13 2026): how every group on this device shows its rounds.
   const [groupView, setGroupView] = useState<GroupView>(() => readGroupView());
   const changeGroupView = (next: GroupView) => {
@@ -1257,7 +1259,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   return (
     <>
     <div className="ea-mech ea-gym min-h-screen" data-workout-editor-layout={sideLayout ? 'side' : 'bar'}>
-    <div className={`mx-auto px-4 ${sideLayout ? 'grid max-w-5xl grid-cols-[minmax(0,1fr)_300px] items-start gap-6 pb-12' : `max-w-md ${effectiveMode === 'live' ? 'ea-bar-clearance' : 'pb-28'}`}`}>
+    <div className={`mx-auto px-4 ${sideLayout ? 'grid max-w-5xl grid-cols-[minmax(0,1fr)_280px] items-start gap-4 pb-12 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : `max-w-md ${effectiveMode === 'live' ? 'ea-bar-clearance' : 'pb-28'}`}`}>
       <div className="min-w-0">
       {/* Sticky header: the title and the menu; the clock and Finish under them (in the side panel on a large screen). */}
       <div className="sticky top-0 z-10 pt-4 pb-3 mb-4" style={{ backgroundColor: 'var(--mech-page)', boxShadow: '0 1px 0 var(--gym-ring)' }}>
@@ -1419,7 +1421,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       </div>
 
       {live && (
-        /* One place in the tree at every width (the keys keep their state when the window is resized across 1024 px):
+        /* One place in the tree at every width (the keys keep their state when the window is resized across 768 px):
            a pinned bar on a phone, the right column's panel on a large screen. */
         <div className={sideLayout ? 'sticky top-4 pt-4' : 'contents'}>
           <WorkoutControls

@@ -8,6 +8,10 @@ import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageSta
 //     layout, no bottom tab bar;
 //   - held upright (820 x 1180) it is under the switch: the phone layout, with
 //     the bottom tab bar.
+// Three screens use the upright tablet's width from 768 px (Dec 14 2026, the
+// switch itself stays at 1024): the live workout has its side column, Messages
+// is a split pane (the list beside the thread, the tab bar kept), and the
+// feed's post actions stay on one line.
 // For each main screen this pins which layout the tablet gets, and that
 // nothing runs off the side of the screen. With EA_SHOTS set it takes one
 // picture per screen (a QA account, no real athlete).
@@ -33,6 +37,7 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
   const viewport = project.use.viewport as { width: number; height: number };
   const large = viewport.width >= 1024;
   const owner = await createQaUser({ displayName: 'Tab Taylor', firstName: 'Tab', lastName: 'Taylor' });
+  const peer = await createQaUser({ displayName: 'Pat Peer', firstName: 'Pat', lastName: 'Peer' });
   const state = await mintStorageState(owner);
   const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState: state, extraHTTPHeaders: bypassHeaders() });
   const ctx = await browser.newContext({ viewport, hasTouch: true, storageState: state, extraHTTPHeaders: bypassHeaders() });
@@ -74,7 +79,48 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
     expect(put.ok(), await readErrorBody(put)).toBe(true);
     await page.goto(`/app/workout/${workout}`);
     await expect(page.locator('.ea-gym-panel', { has: page.getByRole('heading', { name: 'Bench Press' }) })).toBeVisible({ timeout: 30_000 });
+    // Both ways up: the side column (the clock, Rest, Stopwatch and Finish beside the sets), no pinned bar.
+    await expect(page.locator('[data-workout-editor-layout]')).toHaveAttribute('data-workout-editor-layout', 'side');
+    await expect(page.locator('[data-workout-controls-layout]')).toHaveAttribute('data-workout-controls-layout', 'side');
+    const panel = (await page.locator('.ea-gym-panel', { has: page.getByRole('heading', { name: 'Bench Press' }) }).boundingBox())!;
+    const controls = (await page.locator('[data-workout-controls-layout]').boundingBox())!;
+    expect(controls.x, 'the controls sit to the right of the sets').toBeGreaterThanOrEqual(panel.x + panel.width);
+    // It still works: a set ticks.
+    await page.getByRole('button', { name: 'Mark set complete' }).first().click();
+    await expect(page.locator('[data-set-done]')).toHaveCount(1, { timeout: 15_000 });
     await check('workout');
+    // The workout goes before the thread: left in progress, its reopen prompt and resume pill cover the next screen.
+    await api.delete(`/api/workouts/${workout}`);
+    workout = null;
+
+    // Messages with a thread open: a split pane both ways up. The list stays beside the thread, the app header
+    // stays, the thread has no Back, and upright the tab bar stays (the thread no longer owns the bottom edge).
+    const conv = await api.post('/api/messages', { data: { type: 'direct', participantId: peer.id } });
+    expect(conv.ok(), await readErrorBody(conv)).toBe(true);
+    const conversationId = (await conv.json()).conversationId as string;
+    const sent = await api.post(`/api/messages/${conversationId}/messages`, { data: { type: 'text', content: 'qa-tablet-hello' } });
+    expect(sent.ok(), await readErrorBody(sent)).toBe(true);
+    await page.goto(`/messages?c=${conversationId}`);
+    const shell = page.locator('[data-thread-shell]');
+    await expect(shell).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-thread-list]').getByText('qa-tablet-hello', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('banner').first()).toBeVisible();
+    await expect(page.getByPlaceholder('Search conversations…')).toBeVisible();
+    await expect(shell.getByRole('button', { name: 'Back' })).toBeHidden();
+    const shellBox = (await shell.boundingBox())!;
+    expect(shellBox.x, 'the thread sits beside the list').toBeGreaterThan(200);
+    if (!large) {
+      const bar = page.locator('[data-tab-bar]');
+      await expect(bar, 'upright: the tab bar stays with a thread open').toBeVisible();
+      const barBox = (await bar.boundingBox())!;
+      expect(shellBox.y + shellBox.height, 'the composer ends above the tab bar').toBeLessThanOrEqual(barBox.y + 1);
+    }
+    // It still works: a message sends from the split pane.
+    const field = page.locator('[data-composer]').locator('textarea').first();
+    await field.fill('qa-tablet-reply');
+    await field.press('Enter');
+    await expect(page.locator('[data-thread-list]').getByText('qa-tablet-reply', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await check('thread');
 
     expect(wide, 'screens wider than the tablet').toEqual([]);
   } finally {
@@ -82,5 +128,6 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
     await ctx.close();
     await api.dispose();
     await deleteQaUser(owner.id);
+    await deleteQaUser(peer.id);
   }
 });
