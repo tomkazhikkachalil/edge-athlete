@@ -260,7 +260,12 @@ export default function PublicProfilePage() {
     }
   }, [user, profileData, router]);
 
-  if (loading) {
+  // The owner is on their way to /athlete (the effect above): draw nothing of the visitor page meanwhile.
+  // Drawn, the Training tab rewrote the address for a visitor (`show=muscles` dropped) with `replaceState`
+  // while the navigation was pending, and the navigation was lost: the owner stayed on /u (found Dec 15 2026,
+  // one run in three of workout-muscles-view).
+  const leavingForOwnPage = !!user && profileData?.profile?.id === user.id;
+  if (loading || leavingForOwnPage) {
     // The same view as u/[username]/loading.tsx — one hand-off (PR I, Nov 4 2026).
     return <RouteLoading message="Loading profile..." />;
   }

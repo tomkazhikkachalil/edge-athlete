@@ -1769,6 +1769,14 @@ html:has(.org-scope[data-theme="dark"]) body {
   --gym-muscle-2: #8b5cf6;
   --gym-muscle-3: #4c1d95;
   --gym-muscle-glow: rgb(76 29 149 / 0.35);
+  /* Training tab redesign, Task C (Dec 15 2026): the donut's six areas (chest, shoulders, arms, core, back, legs). The only colours the
+     redesign adds; each is named by its chip too, never by colour alone. */
+  --gym-area-1: #7c3aed;
+  --gym-area-2: #b47d00;
+  --gym-area-3: #0f8f7d;
+  --gym-area-4: #1d5fbf;
+  --gym-area-5: #c2255c;
+  --gym-area-6: #5b6475;
   --gym-switch-ring: inset 0 0 0 1.5px var(--ink);
   background-color: var(--mech-page);
 }
@@ -1824,6 +1832,12 @@ html:has(.org-scope[data-theme="dark"]) body {
   --gym-muscle-2: #7c3aed;
   --gym-muscle-3: #cbbcff;
   --gym-muscle-glow: rgb(203 188 255 / 0.55);
+  --gym-area-1: #a78bfa;
+  --gym-area-2: #e8b84a;
+  --gym-area-3: #4fd1b8;
+  --gym-area-4: #6fb1ff;
+  --gym-area-5: #f783ac;
+  --gym-area-6: #a3acbd;
 }
 /* The small label's spacing is the redesign's (0.12em). */
 .ea-gym .ea-mech-micro { letter-spacing: 0.12em; }
@@ -1874,6 +1888,9 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-gym-muscle[data-state="assisted"][data-level="1"] { fill: transparent; stroke: var(--gym-muscle-1-line); }
 .ea-gym-muscle[data-state="assisted"][data-level="2"] { fill: transparent; stroke: var(--gym-muscle-2); }
 .ea-gym-muscle[data-state="assisted"][data-level="3"] { fill: transparent; stroke: var(--gym-muscle-3); filter: none; }
+/* Task C: the selected area's plates wear a gold outline (over a fill or an assisted outline alike). */
+.ea-gym-muscle[data-selected] { stroke: var(--mech-gold); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.ea-gym-muscle[data-pick] { cursor: pointer; }
 .ea-gym-muscle-line { border-top: 1px solid var(--gym-ring); }
 /* The workout on a post (Dec 9 2026): ONE surface — the post card's own. The gym scope gives it colours, never a second background. */
 .ea-mech.ea-gym[data-post-workout-card] { background-color: transparent; }

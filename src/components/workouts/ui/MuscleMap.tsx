@@ -68,13 +68,31 @@ const BACK: Plate[] = [
  * ever helped) is an outline, `untrained` is a faint fill. The drawing scales
  * with its width (`.ea-gym-figure`); the outline stays 1.5 px at every size.
  */
-function Figure({ plates, label, levels, states }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number>; states: Record<MuscleGroup, PlateState> }) {
+function Figure({ plates, label, levels, states, selected, onPick }: { plates: Plate[]; label: string; levels: Record<MuscleGroup, number>; states: Record<MuscleGroup, PlateState>; selected?: ReadonlySet<MuscleGroup>; onPick?: (muscle: MuscleGroup) => void }) {
   return (
     <div className="flex flex-col items-center gap-1">
+      {/* The figure stays out of the reading order: where a plate can be picked, the same choice is a named key beside it. */}
       <svg viewBox={`0 0 ${W} ${H}`} className="ea-gym-figure" aria-hidden="true" focusable="false">
-        {plates.map((p, i) => (
-          <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} rx={p.r ?? 4} className="ea-gym-muscle" data-level={p.m ? levels[p.m] : 0} data-state={p.m ? states[p.m] : 'untrained'} data-muscle={p.m ?? undefined} />
-        ))}
+        {plates.map((p, i) => {
+          const m = p.m;
+          return (
+            <rect
+              key={i}
+              x={p.x}
+              y={p.y}
+              width={p.w}
+              height={p.h}
+              rx={p.r ?? 4}
+              className="ea-gym-muscle"
+              data-level={m ? levels[m] : 0}
+              data-state={m ? states[m] : 'untrained'}
+              data-muscle={m ?? undefined}
+              data-selected={m && selected?.has(m) ? '' : undefined}
+              data-pick={m && onPick ? '' : undefined}
+              onClick={m && onPick ? () => onPick(m) : undefined}
+            />
+          );
+        })}
       </svg>
       <span className="ea-mech-micro">{label}</span>
     </div>
@@ -85,13 +103,13 @@ function Figure({ plates, label, levels, states }: { plates: Plate[]; label: str
  * The two figures, front and back, for any list of counts. `size` is one
  * figure's width in px; `wide` is its width from 640 px up (default: the same).
  */
-export function MuscleFigures({ counts, size = W, wide, gap = 8 }: { counts: ReadonlyArray<MuscleCount>; size?: number; wide?: number; gap?: number }) {
+export function MuscleFigures({ counts, size = W, wide, gap = 8, selected, onPick }: { counts: ReadonlyArray<MuscleCount>; size?: number; wide?: number; gap?: number; /** Task C: these plates wear the gold outline. */ selected?: ReadonlySet<MuscleGroup>; /** Task C: a plate is tapped. */ onPick?: (muscle: MuscleGroup) => void }) {
   const levels = muscleLevels(counts);
   const states = plateStates(counts);
   return (
     <div className="flex shrink-0" style={{ gap, '--gym-figure-w': `${size}px`, '--gym-figure-w-wide': `${wide ?? size}px` } as CSSProperties} data-muscle-figures={size}>
-      <Figure plates={FRONT} label="Front" levels={levels} states={states} />
-      <Figure plates={BACK} label="Back" levels={levels} states={states} />
+      <Figure plates={FRONT} label="Front" levels={levels} states={states} selected={selected} onPick={onPick} />
+      <Figure plates={BACK} label="Back" levels={levels} states={states} selected={selected} onPick={onPick} />
     </div>
   );
 }

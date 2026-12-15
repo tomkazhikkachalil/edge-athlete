@@ -333,3 +333,17 @@ Rules live in `src/lib/training/progress.ts` (pure, no imports), pinned by `src/
 - **Records** (`&show=records`, `&filter=lifts|tests|month`) lists one card per lift (its headline best, the day it was first reached) and one per fitness test (its best value). "This month" is the reader's calendar month. A lift's card shows a clip only when the workout that set the best holds a clip of that lift. A lift's card opens the lift; a test's card opens the test's window.
 - **Privacy.** Bests private: "{First name} keeps personal bests private" and no lift is drawn. Workouts private: the bests stand; no chart, range, sessions, clips, or dates on records (`bestAt` and `bestSession` are null in the response).
 - **Unsaved input.** A tested-max form sits on the page; leaving the lift, the part or the tab with something typed asks "Discard changes?" first.
+
+### Task C: the muscle map and Training focus (Dec 15 2026)
+
+Rules live in `src/lib/workouts/muscle-history.ts`, pinned by `src/lib/__tests__/workout-muscle-history.test.ts`.
+
+- **Who.** The athlete alone, on the map and on the donut. The read (`GET /api/workouts/muscles`) takes no profile id.
+- **Range.** 1M, 3M, 1Y, All = the last 30, 90, 365 days ending today, or everything read (two years). The change compares with the same number of days before. "All" says no change.
+- **Hard set.** As before: not a warm-up, with something in it; 1 for a main muscle, 0.5 for an assist.
+- **Areas.** Chest, Shoulders, Arms, Core, Back, Legs (`&area=chest|shoulders|arms|core|back|legs`). Tapping a part of the body or an area key selects the area; its parts wear a gold outline. With none named, the most trained area is shown.
+- **Shade.** Per muscle, four steps against the most trained muscle; a muscle that only assisted is an outline.
+- **Change words.** "Up N%", "Down N%", "Same" (under 3% either way), "New" (from nothing), nothing when both periods are empty.
+- **Lifts that train it.** Up to five lifts that gave the area hard sets in the range, most first, each with the athlete's headline best; a row opens the lift on Progress.
+- **Least trained.** The four muscles with the fewest hard sets (never one of the three most trained), each with its number.
+- **Training focus (Overview).** Each area's share of the hard sets of the last 30 days, as whole percents that add up to exactly 100 (largest remainder). Hidden when nothing was trained. "Body map" opens the muscle map on the selected area.

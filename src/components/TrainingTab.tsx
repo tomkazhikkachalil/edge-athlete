@@ -40,6 +40,8 @@ import {
   type TrainingView,
 } from '@/lib/training/views';
 import ProgressView from './training/ProgressView';
+import OverviewDonut from './training/OverviewDonut';
+import { regionOfAreaId } from '@/lib/workouts/muscle-history';
 import { parseProgressRange, parseRecordsFilter, type ProgressRange, type RecordsFilter } from '@/lib/training/progress';
 import TrainingMuscles from './training/TrainingMuscles';
 import PinnedBests from './training/PinnedBests';
@@ -210,6 +212,14 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   const readFilter = () => parseRecordsFilter(new URLSearchParams(window.location.search).get('filter'));
   const [range, setRange] = useState<ProgressRange>(() => (typeof window === 'undefined' ? '3m' : readRange()));
   const [recordsFilter, setRecordsFilter] = useState<RecordsFilter>(() => (typeof window === 'undefined' ? 'all' : readFilter()));
+  // Task C: the muscle map's selected area (&area=legs). None named = the most trained one is shown.
+  const readArea = (search: string) => {
+    const id = new URLSearchParams(search).get('area');
+    return regionOfAreaId(id) ? id : null;
+  };
+  const [area, setArea] = useState<string | null>(() => (typeof window === 'undefined' ? null : readArea(window.location.search)));
+  // "Build a routine for these" opens a new routine on the Routines tab (the builder takes the muscles in Task E).
+  const [routineNew, setRoutineNew] = useState(false);
   const pins = useTrainingPins(profileId, isSelf);
   // "One wave", phase 2: where History stands — everything, a year, a month or a week (&year= / &month= / &week=).
   // A step down or up is a HISTORY ENTRY (pushState): Back walks up the levels. History sits under Calendar.
@@ -231,6 +241,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       setAddress(parseTrainingAddress(trainingQueryOf(window.location.search, null), true));
       setRange(parseProgressRange(query.get('range')));
       setRecordsFilter(parseRecordsFilter(query.get('filter')));
+      setArea(regionOfAreaId(query.get('area')) ? query.get('area') : null);
       setHistoryScope(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }));
     };
     window.addEventListener('popstate', onPop);
@@ -250,12 +261,14 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     const search =
       at.view === 'calendar'
         ? historyScopeSearch(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }))
-        : trainingViewSearch(at.view, { show: at.show, lift: at.lift, range: parseProgressRange(query.get('range')), filter: parseRecordsFilter(query.get('filter')) });
+        : trainingViewSearch(at.view, { show: at.show, lift: at.lift, range: parseProgressRange(query.get('range')), filter: parseRecordsFilter(query.get('filter')), area: at.show === 'muscles' ? readArea(window.location.search) : null });
     window.history.replaceState(null, '', `${window.location.pathname}${search}`);
   }, [initialAuthCheckComplete, ownsTab]);
   const changeView = (next: TrainingView) => {
     setAddress({ view: next, show: null, lift: null });
     setHistoryScope({ level: 'all' });
+    setArea(null);
+    setRoutineNew(false);
     // The hosts mirror the tab the same way (replaceState, no navigation): shareable, refresh-stable.
     window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch(next)}`);
   };
@@ -264,6 +277,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     setAddress({ view: 'progress', show: next, lift: null });
     setHistoryScope({ level: 'all' });
     if (next === 'records') setRecordsFilter('all');
+    setArea(null);
     const search = trainingViewSearch('progress', { show: next, range });
     if (next === 'records') window.history.pushState(null, '', `${window.location.pathname}${search}`);
     else window.history.replaceState(null, '', `${window.location.pathname}${search}`);
@@ -296,7 +310,24 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   /** The range of a lift's chart: 1M, 3M, 1Y, All. In place. */
   const changeRange = (next: ProgressRange) => {
     setRange(next);
-    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show, lift, range: next })}`);
+    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show, lift, range: next, area })}`);
+  };
+  /** The muscle map's selected area. In place. */
+  const changeArea = (next: string | null) => {
+    setArea(next);
+    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show: 'muscles', range, area: next })}`);
+  };
+  /** The Overview's "Body map": a step to the muscle map (a history entry: Back returns to the Overview), on the area the donut had selected. */
+  const openBodyMap = (next: string | null) => {
+    setAddress({ view: 'progress', show: 'muscles', lift: null });
+    setHistoryScope({ level: 'all' });
+    setArea(next);
+    window.history.pushState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show: 'muscles', range, area: next })}`);
+  };
+  /** "Build a routine for these": the Routines tab with a new routine open. */
+  const buildRoutine = () => {
+    changeView('routines');
+    setRoutineNew(true);
   };
   /** The Records filter. In place. */
   const changeRecordsFilter = (next: RecordsFilter) => {
@@ -538,6 +569,9 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       {view === 'overview' && (
       <>
       {/* The four heaviest lifts; a row opens that lift on Progress. Absent for a visitor who may not see bests. */}
+      {/* Training focus: each body area's share of the last 30 days' hard sets. The athlete's alone (the read takes no profile id). */}
+      {ownsTab && <OverviewDonut reloadKey={cardEpoch} onBodyMap={openBodyMap} />}
+
       <StrongestLifts profileId={profileId} reloadKey={cardEpoch} onOpen={openLiftPage} />
 
       {/* The athlete's pins stay until the old views are removed (Task H): nothing an athlete pinned is lost on the way. */}
@@ -720,7 +754,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         pins={isSelf ? pins.mine : undefined}
         onTogglePin={pins.toggle}
         // Hard sets per muscle over a period — the athlete's alone (redrawn in Task C).
-        muscles={ownsTab ? <TrainingMuscles /> : null}
+        muscles={ownsTab ? <TrainingMuscles profileId={profileId} range={range} onRange={changeRange} area={area} onArea={changeArea} onOpenLift={openLiftPage} onBuildRoutine={buildRoutine} /> : null}
         // Height and weight, and every test (redrawn in Task F).
         body={
 
@@ -841,7 +875,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       {/* ══ Routines: the athlete's own, and theirs alone (the list as it is today, until Task E) ═══ */}
       {view === 'routines' && (
         <TrainingCard heading="Your routines" data-training-routines="">
-          <RoutineManager />
+          <RoutineManager startNew={routineNew} />
         </TrainingCard>
       )}
 

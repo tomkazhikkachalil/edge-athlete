@@ -134,7 +134,7 @@ describe('counting (E2)', () => {
     ]);
     // Drawn: every plate carries its state, the outline keeps its width at any size, and the two themes' untrained fill is faint.
     const map = root('src/components/workouts/ui/MuscleMap.tsx');
-    expect(map).toMatch(/data-state=\{p\.m \? states\[p\.m\] : 'untrained'\}/);
+    expect(map).toMatch(/data-state=\{m \? states\[m\] : 'untrained'\}/);
     const css = root('src/app/globals.css');
     expect(css).toMatch(/\.ea-gym-muscle\[data-state="assisted"\] \{ fill: transparent; stroke-width: 1\.5px; vector-effect: non-scaling-stroke; filter: none; \}/);
     expect(css).toMatch(/--gym-muscle-0: rgb\(163 159 180 \/ 0\.12\);/);
