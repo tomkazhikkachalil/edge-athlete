@@ -1,5 +1,19 @@
 # Development Log
 
+## December 14, 2026 (23:21) — The upright tablet: three screens use its width (the layout switch stays at 1024)
+
+Tom saw the tablet pictures and approved fixing the three screens that were off upright, as long as nothing breaks. The app's one layout switch (`lg`, 1024 px) is untouched; only these three screens change, and only between 768 and 1023 px.
+
+- **Live workout.** The side column (clock, Rest, Stopwatch, Finish beside the sets) starts at 768 px (`useIsDesktop('(min-width: 768px)')`); the column is 280 px under 1024, 300 from it. Before: the phone's 448 px strip with the rest of the screen empty.
+- **Messages.** A split pane from 768 px: the list (288 px) beside the thread, the app header kept, no Back in the thread. The phone thread shell (`.ea-thread-shell`, `useThreadViewport`) is inert from 768. `TabBar` passes no conversation param from 768, so the tab bar stays with a thread open. The chat dock and Minimize stay at 1024.
+- **Feed.** In the two-column band the post's action row steps its gap and padding down to 16 px (Save had dropped to a second line), and the compact suggestion row tightens (40 px avatar, 8 px gap and padding, the dismiss key pulled in) so a name keeps one line.
+
+**Not changed:** the phone (under 768) and the large screen (1024 and up) render exactly as before; `showsTabBar` and the resume pill's rule are untouched.
+
+**Found, not fixed (listed for Tom):** with a workout in progress, the resume pill sits over the thread's composer under 1024 px (phone and upright tablet). `pillShows` calls `showsTabBar(pathname)` without the conversation param, although its comment says a thread's composer goes without the pill. It was so before this round.
+
+**Proof.** `npm run verify` exit 0 (7,728 tests). Staging, own port: `e2e/tablet-screens.spec.ts` extended (the side column with a set ticked, the split pane with a message sent, the tab bar under the composer) and passing in `tablet-portrait` and `tablet-landscape`; the messages, tab bar, workout bar, feed, suggestions and chat dock specs on `mobile` and `desktop`. New upright pictures looked at.
+
 ## December 14, 2026 (21:35) — Tablet test profiles and the tablet as it is today (pictures first; no app change)
 
 Tom: tablets should follow the large-screen track; he chose pictures first, no app change until he has seen them.

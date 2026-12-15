@@ -1346,9 +1346,12 @@ function PostCard({
         // as `sm:gap-6`, never a `sm:` variant of `gap-base`: the rhythm classes are plain CSS
         // and Tailwind never generates their variants, so the row had NO gap
         // from sm up and the like count touched the comment icon (Tom, Oct 4
-        // 2026). `gap-3` is the phone's floor between neighbours.
-        <div className="ea-post-actions px-3 sm:px-6 py-micro border-t border-border-subtle">
-          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start sm:gap-6">
+        // 2026). `gap-3` is the phone's floor between neighbours. Between md
+        // and lg the feed is two columns and the card is ~440 px wide: the gap
+        // and the padding step down to 16 px there, or Save dropped to a line
+        // of its own under the views count (an upright tablet, Dec 14 2026).
+        <div className="ea-post-actions px-3 sm:px-6 md:px-4 lg:px-6 py-micro border-t border-border-subtle">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start sm:gap-6 md:gap-4 lg:gap-6">
             <button
               onClick={handleLike}
               disabled={actingAs}

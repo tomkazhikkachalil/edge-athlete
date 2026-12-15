@@ -184,7 +184,9 @@ export default function ConnectionSuggestions({
         {visibleSuggestions.map(suggestion => (
           <div
             key={suggestion.suggested_id}
-            className="flex flex-wrap items-center gap-3 p-3 bg-surface-muted rounded-lg hover:bg-surface-sunken transition-colors min-h-[72px]"
+            // The compact card in the feed's side column is ~300 px wide on an upright tablet (768–1023 px): the row
+            // and the avatar tighten there so a name keeps one line (Dec 14 2026). The phone and lg are unchanged.
+            className={`flex flex-wrap items-center gap-3 p-3 bg-surface-muted rounded-lg hover:bg-surface-sunken transition-colors min-h-[72px] ${compact ? 'md:gap-2 md:p-2 lg:gap-3 lg:p-3' : ''}`}
           >
             {/* Avatar */}
             <button
@@ -202,12 +204,12 @@ export default function ConnectionSuggestions({
                 <LazyImage
                   src={suggestion.suggested_avatar}
                   alt={suggestion.suggested_name}
-                  className="w-12 h-12 rounded-full object-cover"
+                  className={`w-12 h-12 rounded-full object-cover ${compact ? 'md:w-10 md:h-10 lg:w-12 lg:h-12' : ''}`}
                   width={48}
                   height={48}
                 />
               ) : (
-                <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-purple-600 rounded-full flex items-center justify-center">
+                <div className={`w-12 h-12 bg-gradient-to-br from-violet-500 to-purple-600 rounded-full flex items-center justify-center ${compact ? 'md:w-10 md:h-10 lg:w-12 lg:h-12' : ''}`}>
                   <span className="text-white text-sm font-semibold">
                     {getInitials(suggestion.suggested_name)}
                   </span>
@@ -276,7 +278,7 @@ export default function ConnectionSuggestions({
               />
               <button
                 onClick={() => handleDismiss(suggestion.suggested_id)}
-                className="text-xs text-muted hover:text-secondary min-w-[44px] min-h-[44px] flex items-center justify-center"
+                className={`text-xs text-muted hover:text-secondary min-w-[44px] min-h-[44px] flex items-center justify-center ${compact ? 'md:-mx-1.5 lg:mx-0' : ''}`}
                 aria-label="Dismiss suggestion"
               >
                 <FaIcon icon={faXmark} />

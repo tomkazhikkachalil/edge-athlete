@@ -2772,8 +2772,9 @@ html:not([data-theme="dark"]) .dark-theme-only {
    minus the chrome that overlaps it; `top:`, never a transform (a transformed
    ancestor would re-root the fixed GIF sheet and the media editor). The
    safe-area insets live here; the bottom one goes with the keyboard open
-   (it covers the home indicator). Inert from `lg` — the split pane. */
-@media (max-width: 1023px) {
+   (it covers the home indicator). Inert from `md` — the split pane starts
+   at 768 px (Dec 14 2026). */
+@media (max-width: 767px) {
   .ea-thread-shell {
     position: fixed;
     left: 0;

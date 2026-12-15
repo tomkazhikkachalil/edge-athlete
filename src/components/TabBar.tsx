@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useLiveNow } from '@/hooks/useLiveNow';
 import { useAuth } from '@/lib/auth';
 import { activeNavPath } from '@/lib/nav-active';
@@ -31,7 +32,10 @@ export default function TabBar() {
   const searchParams = useSearchParams();
   const liveCount = useLiveNow(!!user);
   const ref = useRef<HTMLElement | null>(null);
-  const visible = initialAuthCheckComplete && !!user && showsTabBar(pathname, searchParams.get('c'));
+  // From 768 px /messages is a split pane (Dec 14 2026): the thread sits beside
+  // the list and no longer owns the bottom edge, so the bar stays.
+  const splitPane = useIsDesktop('(min-width: 768px)');
+  const visible = initialAuthCheckComplete && !!user && showsTabBar(pathname, splitPane ? null : searchParams.get('c'));
 
   useLayoutEffect(() => {
     const root = document.documentElement;
