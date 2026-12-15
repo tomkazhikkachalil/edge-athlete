@@ -114,7 +114,9 @@ describe('the second system is gone', () => {
   it('a lift is not a second record in Body & tests or in the metric modal', () => {
     const tab = src('components/TrainingTab.tsx');
     expect(tab).toContain("entry.metric_category !== 'strength'");
-    expect(tab).toContain("BODY_METRIC_CATEGORIES.filter(category => category.key !== 'strength')");
+    // The tab's own list of test categories left with the old Body block (Training tab redesign, Task F, Dec 15 2026):
+    // the tests card on Progress is drawn from the filtered rows above, so a strength row cannot reach it.
+    expect(tab).not.toContain('BODY_METRIC_CATEGORIES');
     expect(src('components/AddBodyMetricModal.tsx')).toContain("BODY_METRIC_CATEGORIES.filter(cat => cat.key !== 'strength')");
   });
 });

@@ -199,7 +199,7 @@ describe('the reps-left settings (training_settings, 336)', () => {
   it('defaults: off, uncalibrated; a supervised profile reads as off whatever the row says', () => {
     expect(settingsOfRow(null, false)).toEqual(DEFAULT_TRAINING_SETTINGS);
     const row = { suggestions_enabled: true, rir_calibrated: true, rir_calibration_error: 1, rir_calibration_session: 's', weight_step: '2.5' };
-    expect(settingsOfRow(row, false)).toEqual({ suggestionsEnabled: true, calibrated: true, calibrationError: 1, calibrationSession: 's', weightStep: 2.5, supervised: false });
+    expect(settingsOfRow(row, false)).toEqual({ suggestionsEnabled: true, calibrated: true, calibrationError: 1, calibrationSession: 's', weightStep: 2.5, supervised: false, weightOnCharts: false });
     expect(settingsOfRow(row, true).suggestionsEnabled).toBe(false);
     // On without a passed calibration is not on.
     expect(settingsOfRow({ suggestions_enabled: true, rir_calibrated: false }, false).suggestionsEnabled).toBe(false);

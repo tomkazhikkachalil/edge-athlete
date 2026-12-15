@@ -23,9 +23,11 @@ export interface TrainingSettings {
   weightStep: number | null;
   /** A guardian manages this profile AND has not allowed suggestions: suggestions and calibration are off. */
   supervised: boolean;
+  /** 345: the lift charts on Progress also draw body weight as a dashed line. */
+  weightOnCharts: boolean;
 }
 
-export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { suggestionsEnabled: false, calibrated: false, calibrationError: null, calibrationSession: null, weightStep: null, supervised: false };
+export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { suggestionsEnabled: false, calibrated: false, calibrationError: null, calibrationSession: null, weightStep: null, supervised: false, weightOnCharts: false };
 
 export interface TrainingSettingsRow {
   suggestions_enabled?: boolean | null;
@@ -35,6 +37,8 @@ export interface TrainingSettingsRow {
   weight_step?: number | string | null;
   /** 338: a guardian allows suggestions for this supervised profile. Only `true` allows. */
   guardian_allows?: boolean | null;
+  /** 345: body weight on the lift charts. Only `true` is on. */
+  weight_on_charts?: boolean | null;
 }
 
 /** The guardian's switch as stored: only a saved `true` allows. */
@@ -54,13 +58,14 @@ export function settingsOfRow(row: TrainingSettingsRow | null | undefined, super
     calibrationSession: row?.rir_calibration_session ?? null,
     weightStep: step !== null && Number.isFinite(step) && step > 0 ? step : null,
     supervised,
+    weightOnCharts: row?.weight_on_charts === true,
   };
 }
 
 /** The steps offered in settings. */
 export const WEIGHT_STEPS = [1, 2.5, 5, 10] as const;
 
-export type SettingsPatch = { suggestionsEnabled?: boolean; weightStep?: number | null };
+export type SettingsPatch = { suggestionsEnabled?: boolean; weightStep?: number | null; weightOnCharts?: boolean };
 
 /** What a PATCH body asks for, checked. */
 export function validateSettingsPatch(raw: unknown): { ok: true; patch: SettingsPatch } | { ok: false; error: string } {
@@ -75,7 +80,11 @@ export function validateSettingsPatch(raw: unknown): { ok: true; patch: Settings
     if (b.weightStep !== null && !(typeof b.weightStep === 'number' && Number.isFinite(b.weightStep) && b.weightStep > 0 && b.weightStep <= 100)) return { ok: false, error: 'The weight step must be above 0 and at most 100' };
     patch.weightStep = b.weightStep as number | null;
   }
-  if (patch.suggestionsEnabled === undefined && patch.weightStep === undefined) return { ok: false, error: 'Nothing to change' };
+  if (b.weightOnCharts !== undefined) {
+    if (typeof b.weightOnCharts !== 'boolean') return { ok: false, error: 'weightOnCharts must be true or false' };
+    patch.weightOnCharts = b.weightOnCharts;
+  }
+  if (patch.suggestionsEnabled === undefined && patch.weightStep === undefined && patch.weightOnCharts === undefined) return { ok: false, error: 'Nothing to change' };
   return { ok: true, patch };
 }
 

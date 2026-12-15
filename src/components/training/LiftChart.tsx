@@ -23,8 +23,41 @@ const PAD_X = 14;
 const PAD_TOP = 16;
 const PAD_BOTTOM = 12;
 
-export default function LiftChart({ points, topIndex, label, onOpen }: { points: readonly LiftChartPoint[]; topIndex: number; label: string; onOpen?: (id: string) => void }) {
+export default function LiftChart({
+  points,
+  topIndex,
+  label,
+  onOpen,
+  second,
+}: {
+  points: readonly LiftChartPoint[];
+  topIndex: number;
+  label: string;
+  onOpen?: (id: string) => void;
+  /** A dashed second line, one value a point (null where there is none): body weight ("Show weight on lift charts"). On its own scale. */
+  second?: ReadonlyArray<number | null>;
+}) {
   if (points.length === 0) return null;
+  // The second line has its own scale (it is another quantity): what it shows is its shape against the lift's.
+  const seconds = (second ?? []).filter((v): v is number => v !== null);
+  const sMin = Math.min(...seconds);
+  const sMax = Math.max(...seconds);
+  let pen = false;
+  const dashed =
+    second && seconds.length > 1 && points.length > 1
+      ? second
+          .map((v, i) => {
+            if (v === null) {
+              pen = false;
+              return '';
+            }
+            const at = `${(PAD_X + (i * (W - 2 * PAD_X)) / (points.length - 1)).toFixed(1)} ${(sMax === sMin ? H / 2 : PAD_TOP + (1 - (v - sMin) / (sMax - sMin)) * (H - PAD_TOP - PAD_BOTTOM)).toFixed(1)}`;
+            const cmd = `${pen ? 'L' : 'M'}${at}`;
+            pen = true;
+            return cmd;
+          })
+          .join(' ')
+      : '';
   const values = points.map(p => p.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -43,6 +76,7 @@ export default function LiftChart({ points, topIndex, label, onOpen }: { points:
             <path d={line} fill="none" stroke="var(--gym-primary)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </>
         )}
+        {dashed && <path d={dashed} fill="none" stroke="var(--mech-label)" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" data-lift-chart-weight="" />}
       </svg>
       {points.map((p, i) => {
         const best = i === topIndex;

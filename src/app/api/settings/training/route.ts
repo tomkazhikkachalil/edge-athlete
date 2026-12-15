@@ -74,6 +74,7 @@ export async function PATCH(request: NextRequest) {
     const ok = await writeTrainingSettings(admin, user.id, {
       ...(validated.patch.suggestionsEnabled !== undefined ? { suggestions_enabled: validated.patch.suggestionsEnabled } : {}),
       ...(validated.patch.weightStep !== undefined ? { weight_step: validated.patch.weightStep } : {}),
+      ...(validated.patch.weightOnCharts !== undefined ? { weight_on_charts: validated.patch.weightOnCharts } : {}),
     });
     if (!ok) return NextResponse.json({ error: 'Failed to save settings' }, { status: 500, headers: NO_STORE });
     return NextResponse.json({ settings: await readTrainingSettings(admin, user.id) }, { headers: NO_STORE });

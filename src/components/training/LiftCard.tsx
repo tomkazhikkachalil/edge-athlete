@@ -25,6 +25,7 @@ import type { BodyArea } from '@/lib/workout-config';
 import TestedMaxForm from './TestedMaxForm';
 import PinToggle from './PinToggle';
 import LiftChart from './LiftChart';
+import { formatBodyWeight, weightAtSessions, type WeighIn } from '@/lib/training/body';
 import TrainingCard, { TrainingCardError, TrainingCardSkeleton, useCardLoad } from './TrainingCard';
 
 interface Detail {
@@ -68,9 +69,11 @@ interface LiftCardProps {
   onOpenSession: (sessionId: string) => void;
   /** The form holds something unsaved (the tab asks before leaving). */
   onDirtyChange?: (dirty: boolean) => void;
+  /** "Show weight on lift charts" is on: the athlete's weigh-ins, drawn as a dashed second line. */
+  bodyWeight?: readonly WeighIn[];
 }
 
-export default function LiftCard({ profileId, exerciseRef, fallbackName, range, onRange, reloadKey, onChanged, pins, onTogglePin, onOpenSession, onDirtyChange }: LiftCardProps) {
+export default function LiftCard({ profileId, exerciseRef, fallbackName, range, onRange, reloadKey, onChanged, pins, onTogglePin, onOpenSession, onDirtyChange, bodyWeight }: LiftCardProps) {
   const { user } = useAuth();
   // A tested max is the athlete's own entry — offered to the athlete, never to a guardian or a visitor.
   const isSelf = user?.id === profileId;
@@ -105,6 +108,9 @@ export default function LiftCard({ profileId, exerciseRef, fallbackName, range, 
   const view = chartKind ? liftInRange(allPoints, p => p.bests[chartKind]!, range, now) : null;
   const words = PROGRESS_RANGES.find(r => r.id === range)!.words;
   const latest = view && view.points.length > 0 ? view.points[view.points.length - 1] : null;
+  // Body weight under the lift: the weigh-in that held on each session's day. Drawn only when two points have one.
+  const weightAt = bodyWeight && bodyWeight.length > 0 && view ? weightAtSessions(bodyWeight, view.points.map(p => p.startedAt)) : null;
+  const weightLine = weightAt && weightAt.filter(v => v !== null).length > 1 ? weightAt : null;
   const pair = clipsLoad.load.status === 'ready' && !clipsLoad.load.data.hidden ? thenAndNow(clipsLoad.load.data.clips ?? [], range, now) : null;
   const valueAt = (sessionId: string) => {
     const p = allPoints.find(q => q.sessionId === sessionId);
@@ -167,7 +173,14 @@ export default function LiftCard({ profileId, exerciseRef, fallbackName, range, 
               points={view.points.map(p => ({ id: p.sessionId, value: p.bests[chartKind]!, day: shortDay(p.startedAt), text: formatPr(chartKind, p.bests[chartKind]!, unit) }))}
               topIndex={view.topIndex}
               onOpen={onOpenSession}
+              second={weightLine ?? undefined}
             />
+            {weightLine && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs" style={{ color: 'var(--mech-label)' }} data-lift-weight-key="">
+                <span className="inline-block w-5 border-t-2 border-dashed" style={{ borderColor: 'var(--mech-label)' }} aria-hidden="true" />
+                Body weight, {formatBodyWeight(bodyWeight![bodyWeight!.length - 1].value, bodyWeight![bodyWeight!.length - 1].unit)} now
+              </p>
+            )}
             <div className="mt-1 flex justify-between text-xs" style={{ color: 'var(--mech-label)' }} aria-hidden="true">
               <span>{shortDay(view.points[0].startedAt)}</span>
               {view.points.length > 1 && <span>{shortDay(latest!.startedAt)}</span>}

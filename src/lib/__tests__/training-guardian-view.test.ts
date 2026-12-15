@@ -31,7 +31,12 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
   it('`ownerView` gates reads only: nothing that writes is opened by it', () => {
     // Four uses: its definition, the body tiles, the body page, and the weeks' window (time, volume and
     // load per week: a read, and load is built on effort, which a visitor is not shown).
-    expect(tab.match(/\bownerView\b/g)?.length).toBe(4);
+    // Task F (Dec 15 2026) adds three more, all reads: the goals card is drawn (its keys are `canEdit={ownsTab}`),
+    // the body view's owner side, and the weigh-ins handed to it. "Weigh in", the photos and the chart switch
+    // are `isSelf={ownsTab}` inside the body view.
+    expect(tab.match(/\bownerView\b/g)?.length).toBe(7);
+    expect(tab).toContain('goals={ownerView ? <GoalsCard profileId={profileId} canEdit={ownsTab} reloadKey={cardEpoch} /> : null}');
+    expect(tab).toMatch(/<BodyView\s+isSelf=\{ownsTab\}\s+ownerSide=\{ownerView\}/);
     expect(tab).toMatch(/return ownerView \? \(\s*<button type="button" onClick=\{\(\) => setShowActivityOverlay\(true\)\}/);
     // The guardian flag reaches only its definition, `ownerView` and the Workout page (Task D, Dec 15 2026: the
     // History list and its card left the tab), which draws the owner's facts and none of the owner's keys for it.
