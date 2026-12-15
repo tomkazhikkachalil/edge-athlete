@@ -64,7 +64,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       // (and no "rose lately", which says when).
       return NextResponse.json(
         {
-          exercises: sessionsHidden ? exercises.map(e => ({ ...e, lastAt: null, sessions: null })) : exercises,
+          exercises: sessionsHidden ? exercises.map(e => ({ ...e, lastAt: null, sessions: null, bestAt: null, bestSession: null })) : exercises,
           strongest: sessionsHidden ? strongest.map(l => ({ ...l, gain: null })) : strongest,
           sessionsHidden,
           unit,

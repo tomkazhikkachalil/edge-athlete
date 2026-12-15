@@ -65,3 +65,34 @@ export function latestClips(sessions: readonly ClipSession[], n: number = LATEST
   }
   return out.slice(0, Math.max(0, n));
 }
+
+/** One exercise row of one workout, as the lift-clip reader hands it over. */
+export interface LiftClipRow {
+  sessionId: string;
+  startedAt: string;
+  /** The exercise's identity (exercise-identity.ts) and its name as logged. */
+  ref: string;
+  name: string;
+  sets: ReadonlyArray<{ setNumber: number; media: readonly ClipMedia[] | null | undefined }>;
+}
+
+/** A lift's clip in one workout: `TrainingClip` plus the lift's identity. */
+export interface LiftClip extends TrainingClip {
+  ref: string;
+}
+
+/**
+ * Task B (Dec 15 2026): ONE clip per lift per workout — the first attached, in
+ * set order — newest workout first. "Then and now" takes a lift's first and
+ * latest; a Records card takes the clip of the workout its best was set in.
+ */
+export function liftClips(rows: readonly LiftClipRow[]): LiftClip[] {
+  const out = new Map<string, LiftClip>();
+  for (const row of rows) {
+    const key = `${row.sessionId}:${row.ref}`;
+    if (out.has(key)) continue;
+    const [first] = latestClips([{ id: row.sessionId, startedAt: row.startedAt, exercises: [{ name: row.name, position: 0, sets: row.sets }] }], 1);
+    if (first) out.set(key, { ...first, ref: row.ref });
+  }
+  return [...out.values()].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+}

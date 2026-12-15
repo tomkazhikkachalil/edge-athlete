@@ -35,9 +35,13 @@ test('training @mobile: deep links reach the dashboard at phone width', async ({
     await expect(views.getByRole('tab', { name })).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} overflows the phone`).toBe(true);
   }
-  // Progress's three parts (the old Exercises, Muscles and Body & tests views) fit the phone too.
+  // Progress's parts (the muscle map, the body, and Records) fit the phone too.
   await views.getByRole('tab', { name: 'Progress' }).click();
-  for (const part of ['muscles', 'body', 'lifts']) {
+  await page.goto('/athlete?tab=training&view=progress&show=records');
+  await expect(page.locator('[data-training-records]')).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Records overflows the phone').toBe(true);
+  await page.locator('[data-records-back]').click();
+  for (const part of ['muscles', 'body']) {
     await page.locator(`[data-training-progress-part="${part}"]`).click();
     await expect(page.locator(`[data-training-progress-part="${part}"]`)).toHaveAttribute('aria-pressed', 'true');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Progress ${part} overflows the phone`).toBe(true);

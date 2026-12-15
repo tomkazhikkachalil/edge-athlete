@@ -1,5 +1,29 @@
 # Development Log
 
+## December 15, 2026 (02:05) — Training tab redesign, Task B: Progress (the picker row, a lift over a range, Records)
+
+Tom, Dec 15: keep the tab in the workout look, and take the remaining tasks to production without stopping between them. This is Task B. No migration, no stored data changed.
+
+**What changed.** Progress is one screen now. A picker row scrolls sideways: Muscles (the athlete alone), every lift ordered by how often it is trained, Body. A lift shows in place (it was a window over a list): its name, the heaviest set in the range as a large number with its unit, the change since the first session in the range ("+35 lbs"), a line with one point per session, and the range keys 1M / 3M / 1Y / All. A point is a 44 px button that opens that workout; the best point is gold. Under it: "Then and now" (the first and the latest session in range with a clip of this lift), the all-time bests with their pins, "Add a tested max", every session, then "Fitness tests" (a tile per test) with "All records". Records is a grid of every personal best: one card per lift, one per test, filters All / Lifts / Tests / This month; a lift's card opens the lift, a test's card opens the test's window.
+
+**Rules, each pinned by a vitest test.** `src/lib/training/progress.ts` (pure, no imports): the ranges (30 / 90 / 365 days / all), `liftInRange` (the sessions in range, the heaviest, the first session to reach it, the change = latest minus first), `orderLifts`, `thenAndNow`, `filterRecords`. `summarizeExercises` gains `bestAt` and `bestSession` (the first session to reach the headline best; no session for a tested max). `liftClips` (one clip per lift per workout, the first in set order).
+
+**The address.** `&range=1m|1y|all` (3M is not written) and `&show=records&filter=lifts|tests|month`. Records is a history entry, so Back returns to the lift.
+
+**The server.** `GET /api/profile/[id]/training/clips?by=lift[&exercise=<ref>]`: the same gate and the same workouts switch as the Overview's clips; a visitor's clips come only from sessions that visitor may open; an `exercise` that is not letters, digits and underscores is a 404. With workouts private the bests route sends no `bestAt` and no `bestSession`.
+
+**Privacy on the screen.** Bests private: "{First name} keeps personal bests private", and no lift is drawn. Workouts private: the bests stand; no chart, no range, no sessions, no clips, no dates on Records.
+
+**Unsaved input.** The tested-max form used to sit in a window whose close asked first. It sits on the page now, so the tab asks ("Discard changes?") before leaving the lift, the part or the tab with something typed.
+
+**Differs from the spec** (listed in the pull request too). "Then and now" labels carry the unit ("Oct 31 · 150 lbs"; the design drew a bare number, the spec's own units rule wins). A Records card shows a clip only when the workout that set the best holds a clip of that lift (the design's "Clip" tag on every card has nothing behind it otherwise). The Records grid is three columns on a phone and up to six on a wide screen. A lift with no weight charts its reps, then its hold. A tested max is not a chart point. The large number is 32 px, the largest size in the app's type scale (the design drew 40). Goals are Task F. The Body part still holds the old body and tests block until Task F. The pin button is the app's 40 px circle with its 44 px hit area, as everywhere.
+
+**Proof.** Staging, own port 3217, Chromium, one project at a time. New `training-progress.spec.ts` passes at 375 and 1280 (owner, visitor, workouts private, bests private; light and dark pictures looked at). Updated and passing: `training` and `training-tab-numbers` (1280); `training-exercises`, `-lift-unit`, `-pins`, `-shell`, `-mobile`, `-guardian-view`, `workout-prs`, `workout-muscles-view` (375); `tablet-screens` in both tablet profiles. Guardrails, blocklists and `npm audit --omit=dev` (0) pass. `npm run verify` exit 0 (766 files, 7,768 tests).
+
+**Found on the way.** `workout-muscles-view` failed once and passed on the rerun: the owner's `/u/<handle>?view=muscles` stayed on `/u` with the address rewritten for a visitor, instead of redirecting to `/athlete`. Not reproduced; the step is the same as in Task A. Worth a look in Task G (the visitor pass).
+
+**Not run.** No WebKit, Android, Brave or Firefox pass. `guardian-show-age` and `polar` (they skip on this build). `check:schema` (no schema change). `TrainingExercises.tsx` and `ExerciseDetailOverlay.tsx` are no longer drawn; they are deleted in Task H with their tests.
+
 ## December 15, 2026 (00:47) — Training tab redesign, Task A: the shell (four tabs, the profile card, Start workout, the Overview)
 
 Tom's spec, `docs/specs/training-tab-redesign.md` (added here), nine tasks. Task 0 (the audit and plan) was approved Dec 14; this is Task A only. No migration, no stored data changed.

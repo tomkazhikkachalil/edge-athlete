@@ -157,7 +157,8 @@ describe('the Overview\'s readers', () => {
     expect(route).toMatch(/aspectHidden\(await fetchTrainingPrivacy\(admin, profileId\), 'workouts', isOwner\)/);
     expect(route).toMatch(/\{ clips: \[\], isOwner: false, hidden: true \}/);
     expect(route).toMatch(/readLatestClips\(admin, profileId, \{ visitor: !isOwner \}\)/);
-    expect(route.match(/headers: NO_STORE/g)?.length).toBe(6);
+    // Six answers, and the three of the per-lift read (Task B): every one uncached.
+    expect(route.match(/headers: NO_STORE/g)?.length).toBe(9);
     expect(route).toMatch(/if \(error instanceof Response\) return error;/);
   });
 

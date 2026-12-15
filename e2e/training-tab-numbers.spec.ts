@@ -86,7 +86,7 @@ async function numbers(browser: Browser, phone: boolean) {
     // ── A typed-in max is not a session: the bench chart draws the 28 logged sessions, not 29 points. ──
     const typed = await api.post('/api/vitals', { data: { metric_key: 'bench_press', metric_category: 'strength', metric_label: 'Bench Press', value: 300, value_display: '300 lbs', unit: 'lbs', recorded_at: day(2), source: 'tested_max' } });
     expect(typed.ok(), await readErrorBody(typed)).toBe(true);
-    await page.goto('/athlete?tab=training&view=progress&lift=bench_press');
+    await page.goto('/athlete?tab=training&view=progress&lift=bench_press&range=all');
     const bench300 = page.locator('[data-exercise-detail="bench_press"]');
     await expect(bench300.locator('[data-exercise-best="heaviest"]')).toContainText('300 lbs', { timeout: 30_000 });
     await expect(bench300.locator('[data-exercise-session]')).toHaveCount(WEEKS + 1); // the typed-in max keeps its line in the list

@@ -31,6 +31,9 @@ export interface ExerciseSummary {
   /** When it was last trained, and in how many sessions. */
   lastAt: string;
   sessions: number;
+  /** Task B (Records): when the headline best was SET — the first session to reach it — and that session (null for a tested max, which is no workout). */
+  bestAt: string | null;
+  bestSession: string | null;
 }
 
 /**
@@ -74,12 +77,24 @@ export function summarizeExercises(sessions: readonly ExerciseSession[]): Exerci
       seen.set(ref, { lastAt: later ? s.startedAt : prev!.lastAt, sessions: (prev?.sessions ?? 0) + (s.tested ? 0 : 1), name: later ? b.name : prev!.name });
     }
   }
+  // The first session (oldest first) whose own value is the headline best: the one that set it.
+  const oldestFirst = [...perSession].sort((a, b) => Date.parse(a.s.startedAt) - Date.parse(b.s.startedAt));
   const out: ExerciseSummary[] = [];
   for (const [ref, bests] of all) {
     const headline = headlineOf(bests);
     const meta = seen.get(ref);
     if (!headline || !meta) continue;
-    out.push({ ref, ...describeExercise(ref, meta.name), bests, headline, lastAt: meta.lastAt, sessions: meta.sessions });
+    const setIn = oldestFirst.find(p => p.bests.get(ref)?.[headline.kind] === headline.value) ?? null;
+    out.push({
+      ref,
+      ...describeExercise(ref, meta.name),
+      bests,
+      headline,
+      lastAt: meta.lastAt,
+      sessions: meta.sessions,
+      bestAt: setIn ? setIn.s.startedAt : null,
+      bestSession: setIn && !setIn.s.tested ? setIn.s.id : null,
+    });
   }
   return out.sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
 }

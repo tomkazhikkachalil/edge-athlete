@@ -13,7 +13,10 @@
 //   &lift=<ref>      one lift (an exercise identity)
 //   &show=muscles    the muscle map — the athlete's alone
 //   &show=body       the body and the tests
-// A lift and a `show` never share an address: `show` wins.
+//   &show=records    every personal best (Task B), with &filter=lifts|tests|month
+// A lift and a `show` never share an address: `show` wins. A lift and the
+// muscle map also carry &range=1m|1y|all (3M, the default, is not written);
+// the range and the filter are read by progress.ts, never here.
 //
 // Every address the five old views wrote still lands (`legacy` below): a link
 // in a message, a bookmark and the app's own older screens keep working.
@@ -33,7 +36,7 @@ export function trainingViewsFor(owner: boolean): ReadonlyArray<{ id: TrainingVi
 }
 
 /** What Progress shows besides one lift. Muscles is the athlete's alone. */
-export type ProgressShow = 'muscles' | 'body';
+export type ProgressShow = 'muscles' | 'body' | 'records';
 
 export interface TrainingAddress {
   view: TrainingView;
@@ -75,7 +78,8 @@ const OVERVIEW: TrainingAddress = { view: 'overview', show: null, lift: null };
 export function parseTrainingAddress(q: TrainingQuery, owner = false): TrainingAddress {
   const view = q.view ?? '';
   if (view === 'progress' || view === 'exercises') {
-    const show: ProgressShow | null = view === 'progress' && q.show === 'body' ? 'body' : view === 'progress' && q.show === 'muscles' && owner ? 'muscles' : null;
+    const show: ProgressShow | null =
+      view !== 'progress' ? null : q.show === 'body' ? 'body' : q.show === 'records' ? 'records' : q.show === 'muscles' && owner ? 'muscles' : null;
     // A `show` the viewer may not have (or a word that is none) drops with its lift: the plain Progress.
     const asked = view === 'progress' ? q.show : null;
     const lift = show || asked ? null : parseExerciseParam(view === 'progress' ? q.lift : q.exercise);
@@ -94,11 +98,24 @@ export function parseTrainingAddress(q: TrainingQuery, owner = false): TrainingA
  * address every old link already has). Calendar's levels (a month, a week, a
  * session) are written by timeline.ts `historyScopeSearch`.
  */
-export function trainingViewSearch(view: TrainingView, at?: { show?: ProgressShow | null; lift?: string | null }): string {
+export function trainingViewSearch(
+  view: TrainingView,
+  at?: {
+    show?: ProgressShow | null;
+    lift?: string | null;
+    /** Task B: the chart's range (progress.ts `ProgressRange`); the default, 3M, is not written. A lift's and the muscle map's. */
+    range?: string | null;
+    /** Task B: the Records filter (progress.ts `RecordsFilter`); "all" is not written. */
+    filter?: string | null;
+  }
+): string {
   if (view === 'overview') return '?tab=training';
   if (view !== 'progress') return `?tab=training&view=${view}`;
-  if (at?.show) return `?tab=training&view=progress&show=${at.show}`;
-  return `?tab=training&view=progress${at?.lift ? `&lift=${encodeURIComponent(at.lift)}` : ''}`;
+  const range = at?.range && at.range !== '3m' ? `&range=${encodeURIComponent(at.range)}` : '';
+  if (at?.show === 'records') return `?tab=training&view=progress&show=records${at.filter && at.filter !== 'all' ? `&filter=${encodeURIComponent(at.filter)}` : ''}`;
+  if (at?.show === 'body') return '?tab=training&view=progress&show=body';
+  if (at?.show) return `?tab=training&view=progress&show=${at.show}${range}`;
+  return `?tab=training&view=progress${at?.lift ? `&lift=${encodeURIComponent(at.lift)}` : ''}${range}`;
 }
 
 /** The address as this file writes it. */
