@@ -100,9 +100,11 @@ interface ProfileMediaTabsProps {
   initialSport?: string | null;
   /** Fires on hub chip flips — callers mirror the sport into the URL. */
   onSportChange?: (sportKey: string | null) => void;
+  /** The athlete's name as the page shows it: the Training tab's profile card. */
+  athleteName?: string;
 }
 
-export default function ProfileMediaTabs({ profileId, currentUserId, isOwnProfile = false, onCountsChange, initialTab, onTabChange, skillCards, initialSport, onSportChange }: ProfileMediaTabsProps) {
+export default function ProfileMediaTabs({ profileId, currentUserId, isOwnProfile = false, onCountsChange, initialTab, onTabChange, skillCards, initialSport, onSportChange, athleteName }: ProfileMediaTabsProps) {
   const [activeTab, setActiveTab] = useState<TabType>(() => parseProfileTab(initialTab));
   // Videos (296): the tab's own fetch reports its count; no badge until it has loaded.
   const [videosCount, setVideosCount] = useState<number | undefined>(undefined);
@@ -560,6 +562,7 @@ export default function ProfileMediaTabs({ profileId, currentUserId, isOwnProfil
           currentUserId={currentUserId}
           isOwnProfile={isOwnProfile}
           focusSection={initialTab === ACTIVITIES_TAB_ALIAS ? 'activities' : undefined}
+          athleteName={athleteName}
         />
       )}
 

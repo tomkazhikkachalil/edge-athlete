@@ -79,7 +79,7 @@ export default function TrainingMuscles() {
 
   if (load.status === 'loading' || load.status === 'error' || !view || !sessions) {
     return (
-      <div className="ea-mech ea-gym rounded-2xl p-3 sm:p-4" data-training-muscles={load.status}>
+      <div data-training-muscles={load.status}>
         {switcher}
         <p className="py-10 text-center text-sm" style={{ color: 'var(--mech-label)' }} role={load.status === 'error' ? 'alert' : 'status'}>
           {load.status === 'error' ? 'Your muscles could not be loaded. Open this view again to retry.' : 'Loading…'}
@@ -92,7 +92,8 @@ export default function TrainingMuscles() {
   const open = chosen === undefined ? view.regions[0]?.region ?? null : chosen;
 
   return (
-    <div className="ea-mech ea-gym rounded-2xl p-3 sm:p-4" style={{ color: 'var(--mech-text)' }} data-training-muscles="ready">
+    // The frame and its padding are the Training tab's own (Task A, Dec 14 2026: the whole tab wears the workout look).
+    <div data-training-muscles="ready">
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         {/* ── Left on a wide screen: the period and the overview ── */}
         <div className="min-w-0 space-y-3">

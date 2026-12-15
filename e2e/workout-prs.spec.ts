@@ -84,8 +84,8 @@ test('a workout beating last week shows its new PRs (and none for a first-ever l
     await page.locator('[data-workout-effort] [data-effort="8"]').click();
     await expect.poll(async () => (await (await api.get(`/api/workouts/${id}`)).json()).session.effort, { timeout: 15_000 }).toBe(8);
 
-    // Training lists every exercise's records — the Exercises view, by its own address.
-    await page.goto('/athlete?tab=training&view=exercises');
+    // Training lists every exercise's records — Progress's lifts, by its own address.
+    await page.goto('/athlete?tab=training&view=progress');
     const list = page.locator('[data-training-exercises]');
     await expect(list.locator('[data-exercise-row="bench_press"] [data-exercise-headline="heaviest"]')).toHaveText('195 lbs', { timeout: 30_000 });
     await expect(list.locator('[data-exercise-row="deadlift"] [data-exercise-headline="heaviest"]')).toHaveText('315 lbs');

@@ -50,7 +50,8 @@ describe('the Workout starts from /app/workout/start', () => {
     expect(training).toMatch(/onActivity=\{\(\) => \{ setShowStartSheet\(false\); router\.push\('\/activities\/record'\); \}\}/);
     // The one Start: no separate Record Activity pill, no direct start door.
     expect(training).not.toMatch(/Record Activity\s*<\/button>|Start Workout\s*<\/button>|Start Your First Workout/);
-    expect((training.match(/data-training-start=""/g) ?? []).length).toBe(2);
+    // One gold button (Training tab redesign, Task A, Dec 14 2026: the empty Overview's second Start left with its card).
+    expect((training.match(/data-training-start=""/g) ?? []).length).toBe(1);
   });
   it('the screen writes nothing before Start: no fetch of its own but the hook\'s; the CTA is fixed; the clock choice is remembered', () => {
     const screen = code('src/components/workouts/WorkoutStartScreen.tsx');

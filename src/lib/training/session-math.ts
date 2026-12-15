@@ -170,6 +170,25 @@ export function sessionsActiveDays(sessions: readonly TrainingSession[], now: Da
 }
 
 /**
+ * The current week's seven days, Monday first: true where the day holds a
+ * session (a workout or an activity). The profile card's day tiles (Training
+ * tab redesign, Task A, Dec 14 2026) — the same days `sessionsActiveDays`
+ * counts, one by one.
+ */
+export function sessionsWeekDays(sessions: readonly Pick<TrainingSession, 'startedAt'>[], now: Date = new Date()): boolean[] {
+  const monday = startOfWeek(now);
+  const days = [false, false, false, false, false, false, false];
+  for (const s of sessions) {
+    const d = new Date(s.startedAt);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    // Whole calendar days from Monday, by date and never by hours (the clock change).
+    const index = Math.round((start.getTime() - monday.getTime()) / 86_400_000);
+    if (index >= 0 && index < 7 && startOfWeek(d).getTime() === monday.getTime()) days[index] = true;
+  }
+  return days;
+}
+
+/**
  * The last `weeks` Monday-anchored weeks (oldest first, current week last).
  * Empty weeks render honestly as zeros. Week boundaries step by calendar
  * date, not fixed milliseconds, so DST shifts can't smear a bucket.

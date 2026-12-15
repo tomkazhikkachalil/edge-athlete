@@ -60,36 +60,40 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await page.goto('/athlete');
   await page.getByRole('button', { name: /training/i }).first().click();
 
-  // Hero: 1 workout this week, exact volume math, streak >= 1, PB spotlight.
-  await expect(page.getByText('Sessions this week', { exact: false })).toBeVisible({ timeout: 15_000 });
-  const volume = 5 * 185 + 3 * 205; // 1540
-  await expect(page.getByText(`${volume.toLocaleString('en-US')} lbs`).first()).toBeVisible();
-  await expect(page.getByText('Latest personal best')).toBeVisible();
-  await expect(page.getByText('Mile Run · 5:48')).toBeVisible();
-
-  // Four views (Training redesign PR 3, Nov 11 2026): the Overview is the landing one,
-  // and what belongs to another view is not on it.
+  // The shell (Training tab redesign, Task A, Dec 14 2026): the profile card with a streak >= 1, the
+  // strongest lifts, and the week's exact volume math in the weeks' own window.
+  // (The hero's "Sessions this week" and "Latest personal best" lines left with the Task A shell; the
+  // mile's 5:48 is asserted under Progress → Body & tests below.)
   const views = page.getByRole('tablist', { name: 'Training views' });
+  await expect(views).toBeVisible({ timeout: 15_000 });
+  expect(Number(await page.locator('[data-training-profile-card] [data-training-streak]').getAttribute('data-training-streak'))).toBeGreaterThanOrEqual(1);
+  await expect(page.locator('[data-strong-lift="bench_press"]')).toContainText('Bench Press', { timeout: 15_000 });
+  const volume = 5 * 185 + 3 * 205; // 1540
+  await page.locator('[data-training-weeks-door]').click();
+  await expect(page.getByText(`${volume.toLocaleString('en-US')} lbs`).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Four tabs: the Overview is the landing one, and what belongs to another tab is not on it.
   await expect(views.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-training-exercises]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
 
-  // History — the Recent sessions card is its door: the month-grouped diary is the
+  // Calendar — it holds the History list until the month grid: the month-grouped diary is the
   // view's own list (no window over the page); expanding a session shows its set line.
-  // (Since "one wave" phase 2 each row of the card is a door to its session; "See all history" opens History.)
-  await page.locator('[data-training-see-history]').click();
-  await expect(views.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(/\?tab=training&view=history$/);
+  await views.getByRole('tab', { name: 'Calendar' }).click();
+  await expect(views.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/\?tab=training&view=calendar$/);
   const diary = page.locator('[data-training-history]');
   const month = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   await expect(diary.getByRole('heading', { name: month })).toBeVisible();
   await diary.getByText(`QA Push ${stamp}`).first().click();
   await expect(diary.getByText('5 reps × 185 lbs').first()).toBeVisible();
-  await expect(page.getByText('Sessions this week')).toHaveCount(0);
+  await expect(page.locator('[data-training-strongest]')).toHaveCount(0);
 
-  // Body & tests — the bests typed in: mm:ss formatting for the timed metric (never raw seconds).
-  await views.getByRole('tab', { name: 'Body & tests' }).click();
-  await expect(page).toHaveURL(/\?tab=training&view=body$/);
+  // Progress → Body & tests — the bests typed in: mm:ss formatting for the timed metric (never raw seconds).
+  await views.getByRole('tab', { name: 'Progress' }).click();
+  await page.locator('[data-training-progress-part="body"]').click();
+  await expect(page).toHaveURL(/\?tab=training&view=progress&show=body$/);
   await expect(page.getByText('5:48').first()).toBeVisible();
   // exact: a random QA-title timestamp can contain "348" as a substring
   await expect(page.getByText('348', { exact: true })).toHaveCount(0);
@@ -104,17 +108,17 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(page.locator('svg[aria-label*="1-Mile Run"]')).toBeVisible();
   await page.getByRole('dialog', { name: '1-Mile Run' }).getByRole('button', { name: 'Close' }).click();
 
-  // Exercises — one row per exercise with its ONE headline best; the row opens the exercise's own
+  // Progress → Lifts — one row per exercise with its ONE headline best; the row opens the exercise's own
   // page (bests, sessions), and the page has its own address.
-  await views.getByRole('tab', { name: 'Exercises' }).click();
-  await expect(page).toHaveURL(/\?tab=training&view=exercises$/);
+  await page.locator('[data-training-progress-part="lifts"]').click();
+  await expect(page).toHaveURL(/\?tab=training&view=progress$/);
   const bench = page.locator('[data-exercise-row="bench_press"]');
   await expect(bench).toContainText('Bench Press', { timeout: 15_000 });
   // The two bench numbers typed in (185 in 2025, 225 in Aug 2026) are TESTED MAXES: they count beside the logged 205.
   await expect(bench.locator('[data-exercise-headline="heaviest"]')).toHaveText('225 lbs');
   await expect(page.locator('[data-exercise-area="chest"]')).toBeVisible();
   await bench.click();
-  await expect(page).toHaveURL(/\?tab=training&view=exercises&exercise=bench_press$/);
+  await expect(page).toHaveURL(/\?tab=training&view=progress&lift=bench_press$/);
   const exercisePage = page.locator('[data-exercise-detail="bench_press"]');
   await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('225 lbs', { timeout: 15_000 });
   await expect(exercisePage.locator('[data-exercise-best="e1rm"]')).toBeVisible();
@@ -152,30 +156,37 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await page.reload();
   await expect(page.locator('[data-exercise-detail="bench_press"] [data-exercise-best="heaviest"]')).toContainText('225 lbs', { timeout: 20_000 });
   await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
-  await expect(page).toHaveURL(/\?tab=training&view=exercises$/);
+  await expect(page).toHaveURL(/\?tab=training&view=progress$/);
   await expect(page.locator('[data-exercise-row="bench_press"]')).toBeVisible();
   await page.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/\?tab=training$/);
-  await expect(page.getByText('Sessions this week', { exact: false })).toBeVisible();
+  await expect(page.locator('[data-strong-lift="bench_press"]')).toBeVisible({ timeout: 15_000 });
 
-  // Visitor (user B): read-only dashboard — hero visible, no owner actions.
+  // Visitor (user B): read-only — the card and the strongest lifts visible, no owner actions.
   await adminClient().from('profiles').update({ visibility: 'public' }).eq('id', userA.id);
   const ctxB = await browser.newContext({ storageState: 'e2e/.auth/state-b.json' });
   try {
     const pageB = await ctxB.newPage();
     await pageB.goto(`/athlete/${userA.id}`);
     await pageB.getByRole('button', { name: /training/i }).first().click();
-    await expect(pageB.getByText('Latest personal best')).toBeVisible({ timeout: 15_000 });
-    await expect(pageB.getByText('Mile Run · 5:48')).toBeVisible();
+    const viewsB = pageB.getByRole('tablist', { name: 'Training views' });
+    await expect(viewsB).toBeVisible({ timeout: 15_000 });
+    await expect(pageB.locator('[data-strong-lift="bench_press"]')).toBeVisible({ timeout: 15_000 });
     await expect(pageB.locator('[data-training-start]')).toHaveCount(0);
-    await expect(pageB.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
-    // …on every view: the visitor has the same four, and no owner action on any.
-    for (const name of ['History', 'Exercises', 'Body & tests']) {
-      await pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name }).click();
-      await expect(pageB.locator('[data-training-start]')).toHaveCount(0);
+    await expect(pageB.locator('[data-training-settings]')).toHaveCount(0);
+    // …on every tab: the visitor has three (no Routines), and no owner action on any.
+    await expect(viewsB.getByRole('tab')).toHaveText(['Overview', 'Progress', 'Calendar']);
+    for (const name of ['Calendar', 'Progress']) {
+      await viewsB.getByRole('tab', { name }).click();
+      await expect(pageB.locator('[data-training-start], [data-training-log-past]')).toHaveCount(0);
       await expect(pageB.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
       await expect(pageB.getByRole('button', { name: 'Log Training' })).toHaveCount(0);
     }
+    // The body and the tests are shared (the mile, mm:ss); the muscle map is not offered.
+    await expect(pageB.locator('[data-training-progress-part="muscles"]')).toHaveCount(0);
+    await pageB.locator('[data-training-progress-part="body"]').click();
+    await expect(pageB.getByText('5:48').first()).toBeVisible({ timeout: 15_000 });
+    await expect(pageB.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
 
     // Training privacy: the owner hides the section via the real settings API;
     // the visitor gets a lock card and zero data, while the owner still sees
@@ -196,12 +207,15 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
       }
       await pageB.reload();
       await pageB.getByRole('button', { name: /training/i }).first().click();
-      await expect(pageB.getByText('Your training is private')).toBeVisible({ timeout: 15_000 });
-      await expect(pageB.getByText('Mile Run · 5:48')).toHaveCount(0);
+      // One card, in the reader's words; no tabs and no numbers.
+      await expect(pageB.locator('[data-training-private="all"]')).toContainText('keeps training private', { timeout: 15_000 });
+      await expect(pageB.getByText('Your training is private')).toHaveCount(0);
+      await expect(pageB.getByRole('tablist', { name: 'Training views' })).toHaveCount(0);
+      await expect(pageB.locator('[data-strong-lift], [data-training-streak]')).toHaveCount(0);
 
       await page.reload();
       await page.getByRole('button', { name: /training/i }).first().click();
-      await expect(page.getByText('Mile Run · 5:48')).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('[data-strong-lift="bench_press"]')).toBeVisible({ timeout: 15_000 });
     }
   } finally {
     await ctxB.close();

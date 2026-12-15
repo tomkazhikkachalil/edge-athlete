@@ -22,24 +22,31 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
   it('what is read follows the owner\'s side: body tiles, the body page, the not-posted mark, rest', () => {
     expect(tab).toMatch(/: ownerView\s+\? \['height', 'weight', 'age'\]/);
     expect(tab).toMatch(/<BodyDetailOverlay[\s\S]{0,160}isOwnProfile=\{ownerView\}/);
-    expect(tab).toContain('{session.unposted && guardianView && (');
+    // The not-posted mark is the workout card's (the Overview's "Recent sessions" rows left with the
+    // Training tab redesign, Task A, Dec 14 2026; the Calendar's list still draws every workout as a card).
+    expect(card).toContain('{!session.post_id && !session.share_decided_at && guardianView && !isOwnProfile && (');
     expect(card).toContain('(isOwnProfile || guardianView) && (summary.restSeconds ?? 0) > 0');
   });
 
-  it('`ownerView` gates nothing else: no button, sheet or modal is opened by it', () => {
-    // Three uses: its definition, the body tiles, the body page.
-    expect(tab.match(/\bownerView\b/g)?.length).toBe(3);
-    // The guardian flag reaches only the two marks and the two components that pass it to the card.
+  it('`ownerView` gates reads only: nothing that writes is opened by it', () => {
+    // Four uses: its definition, the body tiles, the body page, and the weeks' window (time, volume and
+    // load per week: a read, and load is built on effort, which a visitor is not shown).
+    expect(tab.match(/\bownerView\b/g)?.length).toBe(4);
+    expect(tab).toMatch(/return ownerView \? \(\s*<button type="button" onClick=\{\(\) => setShowActivityOverlay\(true\)\}/);
+    // The guardian flag reaches only its definition, `ownerView` and the two components that pass it to the card.
     const uses = tab.split('\n').filter(l => /\bguardianView\b/.test(l) && !l.trim().startsWith('//'));
-    expect(uses.length).toBe(5);
+    expect(uses.length).toBe(4);
     for (const l of uses) expect(/onClick|setShow|router\.push/.test(l), l).toBe(false);
   });
 
   it('the buttons stay the athlete\'s own', () => {
     expect(tab).toContain('useStartWorkout(isOwnProfile)');
-    expect(tab).toContain('const ownsMuscles = !!isOwnProfile && isSelf;');
+    expect(tab).toContain('const ownsTab = !!isOwnProfile && isSelf;');
     expect(tab).toContain('useTrainingPins(profileId, isSelf)');
-    expect(tab).toMatch(/session\.unposted && isOwnProfile && \(/);
+    // Start, the gear and Log Past Workout are the athlete's own; a guardian is offered none of them.
+    expect(tab).toMatch(/onSettings=\{isOwnProfile \? \(\) => setShowTrainingSettings\(true\) : undefined\}/);
+    expect(tab).toMatch(/\{isOwnProfile && \(\s*<button\s+type="button"\s+onClick=\{\(\) => setShowStartSheet\(true\)\}/);
+    expect(tab).toMatch(/\{isOwnProfile && historyScope\.level === 'all' && \(/);
     // The card: the owner's row of actions and the Finish-posting button never follow the guardian flag.
     expect(card).toContain('!session.post_id && !session.share_decided_at && isOwnProfile && onShare && (');
     expect(card).toMatch(/\{isOwnProfile && \(\s*\n/);

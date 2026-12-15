@@ -54,9 +54,12 @@ test('a soccer practice: saved with its sport, read back as "Soccer · Practice"
     await expect(page.locator('[data-activity-details]')).toHaveText('Soccer · Practice · 60 min played');
     await expect(page.locator('[data-activity-tile="distance"]')).toHaveCount(0);
 
-    // Training's week counts it, wearing its sport.
+    // Training's week counts it (a day of the profile card is filled) and Calendar lists it.
+    // (The "Soccer · Practice" line was the Overview's Recent sessions row, which left with the Task A shell, Dec 14 2026.)
     await page.goto('/athlete?tab=training');
-    await expect(page.locator('[data-training-recent-sessions] [data-session-sport="soccer"]').first()).toHaveText('Soccer · Practice', { timeout: 30_000 });
+    await expect(page.locator('[data-training-profile-card] [data-training-days]')).toHaveAttribute('data-training-days', /1/, { timeout: 30_000 });
+    await page.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Calendar' }).click();
+    await expect(page.locator(`[data-activity-item="${id}"]`)).toBeVisible({ timeout: 30_000 });
 
     // The next session starts on soccer practice — the minutes do not carry over.
     await sessionToFinish(page);

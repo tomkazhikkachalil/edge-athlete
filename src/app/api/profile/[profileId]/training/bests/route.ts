@@ -6,14 +6,14 @@ import { resolveActivityAccess } from '@/lib/activities/read-server';
 import { aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { readBestsSources } from '@/lib/workouts/bests-server';
-import { describeExercise, exerciseTimeline, sessionBests, summarizeExercises } from '@/lib/workouts/exercise-list';
+import { describeExercise, exerciseTimeline, sessionBests, strongestLifts, summarizeExercises } from '@/lib/workouts/exercise-list';
 import { foldBests, workoutUnit } from '@/lib/workouts/prs';
 
 /**
  * GET /api/profile/[profileId]/training/bests — Training's Exercises view
  * (Training redesign PR 5, Nov 11 2026): every exercise the athlete has
  * trained with its all-time bests, derived from the sets on read.
- *   → { exercises: [{ ref, name, area, bests, headline, lastAt, sessions }], unit, isOwner }
+ *   → { exercises: [{ ref, name, area, bests, headline, lastAt, sessions }], strongest: [{ ref, name, heaviest, gain }], unit, isOwner }
  *
  * ?exercise=<ref> answers ONE exercise instead — its bests and its sessions,
  * newest first, each with its sets and the kinds it set a record in:
@@ -58,8 +58,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const sessionsHidden = privacy ? aspectHidden(privacy, 'workouts', isOwner) : false;
     if (ref === null) {
       const exercises = summarizeExercises(read.sessions);
-      // With the sessions private, when and how often an exercise was trained is private too: the bests alone.
-      return NextResponse.json({ exercises: sessionsHidden ? exercises.map(e => ({ ...e, lastAt: null, sessions: null })) : exercises, sessionsHidden, unit, isOwner }, { headers: NO_STORE });
+      // The Overview's "Strongest lifts" (Training tab redesign, Task A): the same bests, the four heaviest.
+      const strongest = strongestLifts(read.sessions, Date.now());
+      // With the sessions private, when and how often an exercise was trained is private too: the bests alone
+      // (and no "rose lately", which says when).
+      return NextResponse.json(
+        {
+          exercises: sessionsHidden ? exercises.map(e => ({ ...e, lastAt: null, sessions: null })) : exercises,
+          strongest: sessionsHidden ? strongest.map(l => ({ ...l, gain: null })) : strongest,
+          sessionsHidden,
+          unit,
+          isOwner,
+        },
+        { headers: NO_STORE }
+      );
     }
 
     const timeline = exerciseTimeline(read.sessions, ref);

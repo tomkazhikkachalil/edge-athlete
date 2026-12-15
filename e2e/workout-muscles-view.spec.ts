@@ -38,18 +38,20 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     expect((await anon.get('/api/workouts/muscles')).status()).toBe(401);
 
     // ── Nothing logged yet: the figures with every plate untrained, and one line. ──
-    await page.goto('/athlete?tab=training&view=muscles');
+    // (Training tab redesign, Task A, Dec 14 2026: Muscles is a part of the Progress tab, the athlete's alone.)
+    await page.goto('/athlete?tab=training&view=progress&show=muscles');
     const views = page.getByRole('tablist', { name: 'Training views' });
-    await expect(views.getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Muscles', 'Body & tests'], { timeout: 30_000 });
-    await expect(views.getByRole('tab', { name: 'Muscles' })).toHaveAttribute('aria-selected', 'true');
+    await expect(views.getByRole('tab')).toHaveText(['Overview', 'Progress', 'Calendar', 'Routines'], { timeout: 30_000 });
+    await expect(views.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-training-progress-part="muscles"]')).toHaveAttribute('aria-pressed', 'true');
     const screen = page.locator('[data-training-muscles="ready"]');
     await expect(screen).toBeVisible({ timeout: 20_000 });
     await expect(screen.locator('[data-muscles-empty]')).toHaveText('No workouts in this period');
     await expect(screen.locator('rect[data-muscle]:not([data-state="untrained"])')).toHaveCount(0);
-    // Private to the athlete, said beside the heading; the view is not a page, so no back arrow; Start stays where it is.
+    // Private to the athlete, said beside its key; the view is not a page, so no back arrow; Start stays where it is.
+    // ("Log Past Workout" is on the Calendar tab since the Task A shell, not above every view.)
     await expect(page.locator('[data-training-only-you]')).toHaveText('Only you');
     await expect(page.locator('[data-training-start]')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Log Past Workout/ })).toBeVisible();
     // All six regions are listed, even at 0.
     await expect(screen.locator('[data-muscles-region]')).toHaveCount(6);
 
@@ -128,26 +130,29 @@ async function musclesView(browser: Browser, viewport: { width: number; height: 
     // /u/<handle> is the public page: it only draws a public profile, whoever is looking.
     await adminClient().from('profiles').update({ visibility: 'public' }).eq('id', owner.id);
     await page.goto(`/u/@${handle}?tab=training&view=muscles`);
-    await expect(page).toHaveURL(/\/athlete\?tab=training&view=muscles$/, { timeout: 30_000 });
-    await expect(views.getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Muscles', 'Body & tests'], { timeout: 30_000 });
-    await expect(views.getByRole('tab', { name: 'Muscles' })).toHaveAttribute('aria-selected', 'true');
+    // The old address travels through the redirect and is rewritten to its new home.
+    await expect(page).toHaveURL(/\/athlete\?tab=training&view=progress&show=muscles$/, { timeout: 30_000 });
+    await expect(views.getByRole('tab')).toHaveText(['Overview', 'Progress', 'Calendar', 'Routines'], { timeout: 30_000 });
+    await expect(views.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
     await expect(screen).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-training-only-you]')).toHaveText('Only you');
     await expect(region('Chest').locator('[data-muscles-region-sets]')).toHaveText('10');
     await expect(page.locator('[data-training-start]')).toBeVisible();
 
-    // ── Anyone else: no Muscles tab, and its address is the Overview — on either route. ──
+    // ── Anyone else: no Muscles key, and its address (old or new) is the plain Progress — on either route. ──
     const onHandle = await ctxVisitor.newPage();
     await onHandle.goto(`/u/@${handle}?tab=training&view=muscles`);
-    await expect(onHandle.getByRole('tablist', { name: 'Training views' }).getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Body & tests'], { timeout: 30_000 });
-    await expect(onHandle.locator('[data-training-muscles]')).toHaveCount(0);
+    await expect(onHandle.getByRole('tablist', { name: 'Training views' }).getByRole('tab')).toHaveText(['Overview', 'Progress', 'Calendar'], { timeout: 30_000 });
+    await expect(onHandle).toHaveURL(/\?tab=training&view=progress$/);
+    await expect(onHandle.locator('[data-training-muscles], [data-training-progress-part="muscles"]')).toHaveCount(0);
     await onHandle.close();
     const other = await ctxVisitor.newPage();
-    await other.goto(`/athlete/${owner.id}?tab=training&view=muscles`);
+    await other.goto(`/athlete/${owner.id}?tab=training&view=progress&show=muscles`);
     const otherViews = other.getByRole('tablist', { name: 'Training views' });
-    await expect(otherViews.getByRole('tab')).toHaveText(['Overview', 'History', 'Exercises', 'Body & tests'], { timeout: 30_000 });
-    await expect(otherViews.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    await expect(other.locator('[data-training-muscles]')).toHaveCount(0);
+    await expect(otherViews.getByRole('tab')).toHaveText(['Overview', 'Progress', 'Calendar'], { timeout: 30_000 });
+    await expect(otherViews.getByRole('tab', { name: 'Progress' })).toHaveAttribute('aria-selected', 'true');
+    await expect(other).toHaveURL(/\?tab=training&view=progress$/);
+    await expect(other.locator('[data-training-muscles], [data-training-progress-part="muscles"]')).toHaveCount(0);
     await expect(other.locator('[data-training-only-you]')).toHaveCount(0);
   } finally {
     await ctx.close();

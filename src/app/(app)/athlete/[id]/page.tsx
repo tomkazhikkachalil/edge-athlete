@@ -483,6 +483,7 @@ export default function AthleteProfilePage() {
           initialTab={hubTab ?? searchParams.get('tab') ?? undefined}
           skillCards={skillCards}
           initialSport={hubSport ?? searchParams.get('sport')}
+          athleteName={formatDisplayName(profile.first_name, null, profile.last_name, profile.full_name)}
           onSportChange={(sportKey) => {
             // Shareable / refresh-stable: /athlete/<id>?tab=stats&sport=golf
             window.history.replaceState(

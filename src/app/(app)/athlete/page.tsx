@@ -528,6 +528,7 @@ export default function AthleteProfilePage() {
               initialTab={deepLinkTab ?? undefined}
               skillCards={skillCards ?? undefined}
               initialSport={deepLinkSport}
+              athleteName={formatDisplayName(profile?.first_name, null, profile?.last_name, profile?.full_name)}
               onSportChange={(sportKey) => {
                 // Same mirror discipline as tabs: shareable, refresh-stable,
                 // remount-stable (/athlete?tab=stats&sport=golf).

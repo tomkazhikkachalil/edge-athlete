@@ -94,10 +94,11 @@ describe('training timeline', () => {
     for (const bad of [{ year: '26' }, { year: '2026; drop' }, { month: '2026-13' }, { week: '2026-02-30' }, { week: '<script>' }, {}]) {
       expect(parseHistoryScope(bad)).toEqual({ level: 'all' });
     }
-    expect(historyScopeSearch({ level: 'all' })).toBe('?tab=training&view=history');
-    expect(historyScopeSearch({ level: 'year', year: 2026 })).toBe('?tab=training&view=history&year=2026');
-    expect(historyScopeSearch({ level: 'month', year: 2026, month: 3 })).toBe('?tab=training&view=history&month=2026-03');
-    expect(historyScopeSearch({ level: 'week', week: '2026-11-09' })).toBe('?tab=training&view=history&week=2026-11-09');
+    // History sits under the Calendar tab (Training tab redesign, Task A, Dec 14 2026).
+    expect(historyScopeSearch({ level: 'all' })).toBe('?tab=training&view=calendar');
+    expect(historyScopeSearch({ level: 'year', year: 2026 })).toBe('?tab=training&view=calendar&year=2026');
+    expect(historyScopeSearch({ level: 'month', year: 2026, month: 3 })).toBe('?tab=training&view=calendar&month=2026-03');
+    expect(historyScopeSearch({ level: 'week', week: '2026-11-09' })).toBe('?tab=training&view=calendar&week=2026-11-09');
   });
 
   it('the way up: a week → its Monday\'s month → the year → History', () => {
@@ -112,7 +113,7 @@ describe('training timeline', () => {
     expect(parseHistoryScope({ session: id.toUpperCase(), week: '2026-11-09' })).toEqual({ level: 'session', id });
     expect(parseHistoryScope({ session: 'w:1' })).toEqual({ level: 'all' });
     expect(parseHistoryScope({ session: `${id}'--` })).toEqual({ level: 'all' });
-    expect(historyScopeSearch({ level: 'session', id })).toBe(`?tab=training&view=history&session=${id}`);
+    expect(historyScopeSearch({ level: 'session', id })).toBe(`?tab=training&view=calendar&session=${id}`);
     expect(scopeTrail({ level: 'session', id })).toEqual([{ level: 'all' }]);
     expect(scopeTrail({ level: 'session', id }, at(2026, 12, 1))).toEqual([
       { level: 'all' },

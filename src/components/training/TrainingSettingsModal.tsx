@@ -195,7 +195,7 @@ export default function TrainingSettingsModal({
       <div className="bg-surface-raised rounded-xl shadow-xl max-w-md w-full max-h-modal flex flex-col">
         {/* Header */}
         <SectionInfo
-          heading="Update body metrics"
+          heading="Training settings"
           headingClassName="text-lg font-bold text-primary"
           className="shrink-0 px-4 sm:px-6 py-4 border-b border-border"
           trailing={

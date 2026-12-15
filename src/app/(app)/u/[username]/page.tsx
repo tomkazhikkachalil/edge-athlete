@@ -614,6 +614,7 @@ export default function PublicProfilePage() {
               currentUserId={user?.id}
               isOwnProfile={false}
               focusSection={focusActivities ? 'activities' : undefined}
+              athleteName={displayName}
             />
           </div>
         )}

@@ -100,7 +100,7 @@ test('a visitor sees an exercise\'s bests from the sessions they may open — ne
 
     // ── The screen, as the visitor at phone width: the exercise's own address on /athlete/[id].
     const page = await ctx.newPage();
-    await page.goto(`/athlete/${owner.id}?tab=training&view=exercises&exercise=bench_press`);
+    await page.goto(`/athlete/${owner.id}?tab=training&view=progress&lift=bench_press`);
     const exercisePage = page.locator('[data-exercise-detail="bench_press"]');
     await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('195 lbs', { timeout: 30_000 });
     await expect(exercisePage.locator('[data-exercise-session]')).toHaveCount(2);
@@ -113,10 +113,10 @@ test('a visitor sees an exercise\'s bests from the sessions they may open — ne
     await exercisePage.locator('[data-exercise-best="heaviest"] [data-exercise-best-door]').click();
     const sessionPage = page.locator('[data-timeline-level="session"] [data-timeline-session-page]');
     await expect(sessionPage).toContainText('195', { timeout: 20_000 });
-    await expect(page).toHaveURL(/view=history&session=[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(/view=calendar&session=[0-9a-f-]{36}$/);
     await expect(page.getByText('250')).toHaveCount(0);
     await sessionPage.locator('[data-exercise-door="bench_press"]').click();
-    await expect(page).toHaveURL(/view=exercises&exercise=bench_press$/);
+    await expect(page).toHaveURL(/view=progress&lift=bench_press$/);
     await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('195 lbs', { timeout: 20_000 });
     await page.goBack();
     await expect(sessionPage).toBeVisible({ timeout: 20_000 });
