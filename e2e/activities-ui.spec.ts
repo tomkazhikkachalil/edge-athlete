@@ -57,7 +57,8 @@ test('open a recording, share it, delete it @mobile', async ({ browser }) => {
     // Delete, confirmed: the activity and its post go; the page lands on the profile tab.
     await page.getByRole('button', { name: 'Delete' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
-    await page.waitForURL(/tab=activities/, { timeout: 20_000 });
+    // (The old `?tab=activities` address is rewritten in place to Training's Calendar since the Task A shell, Dec 14 2026.)
+    await page.waitForURL(/tab=(activities|training&view=calendar)/, { timeout: 20_000 });
     expect((await adminClient().from('activities').select('id').eq('id', id)).data).toHaveLength(0);
     expect((await adminClient().from('posts').select('id').eq('id', post!.id)).data).toHaveLength(0);
   } finally {

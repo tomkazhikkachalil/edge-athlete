@@ -37,7 +37,13 @@ async function liftUnit(browser: Browser, phone: boolean) {
     const page = await ctx.newPage();
     await page.goto('/athlete?tab=training');
     await expect(page.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 40_000 });
+    // (Training tab redesign, Task A, Dec 14 2026: the Overview shows the strongest lift; the week's
+    // volume is in the weeks' own window, behind the "Workouts per week" bars.)
+    const strong = page.locator('[data-strong-lift="bench_press"]');
+    await expect(strong).toContainText('100 lbs', { timeout: 20_000 });
+    await page.locator('[data-training-weeks-door]').click();
     await expect(page.getByText('1,500 lbs').first()).toBeVisible({ timeout: 20_000 });
+    await page.keyboard.press('Escape');
 
     // ── Choose kg in Training settings: saved as chosen. ──
     await page.locator('[aria-label="Training settings"]:visible').first().click({ timeout: 15_000 });
@@ -52,14 +58,18 @@ async function liftUnit(browser: Browser, phone: boolean) {
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(setting).toHaveCount(0);
 
-    // ── The Overview: the week's volume in kg, no lbs left. ──
-    await expect(page.getByText('680 kg').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('1,500 lbs')).toHaveCount(0);
+    // ── The Overview: the strongest lift in kg, no lbs left; the week's volume in kg in its window. ──
+    await expect(strong).toContainText('45.4 kg', { timeout: 15_000 });
+    await expect(strong).not.toContainText('lbs');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await shot(page, 'overview');
+    await page.locator('[data-training-weeks-door]').click();
+    await expect(page.getByText('680 kg').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('1,500 lbs')).toHaveCount(0);
+    await page.keyboard.press('Escape');
 
-    // ── Exercises: the best and the exercise page in kg (100 lbs is 45.4 kg). ──
-    await page.goto('/athlete?tab=training&view=exercises');
+    // ── Progress: the best and the exercise page in kg (100 lbs is 45.4 kg). ──
+    await page.goto('/athlete?tab=training&view=progress');
     const row = page.locator('[data-exercise-row="bench_press"]');
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row).toContainText('kg');
@@ -73,7 +83,7 @@ async function liftUnit(browser: Browser, phone: boolean) {
 
     // ── The choice is the account's: a reload keeps it, and the stored sets are untouched. ──
     await page.goto('/athlete?tab=training');
-    await expect(page.getByText('680 kg').first()).toBeVisible({ timeout: 40_000 });
+    await expect(page.locator('[data-strong-lift="bench_press"]')).toContainText('45.4 kg', { timeout: 40_000 });
     const stored = await admin.from('workout_sets').select('weight, weight_unit').eq('profile_id', owner.id);
     expect(stored.error, stored.error?.message).toBeNull();
     expect((stored.data ?? []).map(s => [Number(s.weight), s.weight_unit])).toEqual([[100, 'lbs'], [100, 'lbs'], [100, 'lbs']]);
@@ -99,7 +109,7 @@ async function liftUnit(browser: Browser, phone: boolean) {
     const v = await ctxV.newPage();
     await v.goto(`/athlete/${owner.id}?tab=training`);
     await expect(v.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 40_000 });
-    await expect(v.getByText('1,500 lbs').first()).toBeVisible({ timeout: 20_000 });
+    await expect(v.locator('[data-strong-lift="bench_press"]')).toContainText('100 lbs', { timeout: 20_000 });
     const seen = await ctxV.request.get(`/api/profile?id=${owner.id}`);
     expect(seen.ok(), await readErrorBody(seen)).toBe(true);
     expect(await seen.text()).not.toContain('lift_unit');

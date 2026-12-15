@@ -142,6 +142,7 @@ describe('an unposted finished workout is surfaced until Post, Done or Delete', 
     expect(workoutToSession(base).unposted).toBe(true);
     expect(workoutToSession({ ...base, share_decided_at: '2026-10-21T09:00:00Z' }).unposted).toBeUndefined();
     expect(workoutToSession({ ...base, post_id: 'p1' }).unposted).toBeUndefined();
-    expect(read('src/components/TrainingTab.tsx')).toMatch(/session\.unposted && isOwnProfile && \(/);
+    // The mark is the workout card's, in the Calendar's list (the Overview's "Recent sessions" rows left with the Training tab redesign, Task A, Dec 14 2026).
+    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/!session\.post_id && !session\.share_decided_at && isOwnProfile && onShare && \(/);
   });
 });

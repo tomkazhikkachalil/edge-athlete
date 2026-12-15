@@ -36,10 +36,11 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     // ── The athlete, at phone width: nothing pinned shows nothing; pin where the best is.
     const page = await ctx.newPage();
     await page.goto('/athlete?tab=training');
-    await expect(page.getByText('Sessions this week')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-training-profile-card]')).toBeVisible();
     await expect(page.locator('[data-training-pins]')).toHaveCount(0);
 
-    await page.goto('/athlete?tab=training&view=exercises&exercise=bench_press');
+    await page.goto('/athlete?tab=training&view=progress&lift=bench_press');
     const benchPage = page.locator('[data-exercise-detail="bench_press"]');
     const benchPin = benchPage.locator('[data-pin-toggle="exercise:bench_press:heaviest"]');
     await expect(benchPin).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
@@ -48,7 +49,8 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
 
     const views = page.getByRole('tablist', { name: 'Training views' });
-    await views.getByRole('tab', { name: 'Body & tests' }).click();
+    // Body & tests is a part of Progress (Training tab redesign, Task A, Dec 14 2026).
+    await page.locator('[data-training-progress-part="body"]').click();
     await page.getByRole('button', { name: /40-Yard Dash/ }).first().click();
     const dashPin = page.locator('[data-pin-toggle="test:40_yard_dash"]');
     await dashPin.click();
@@ -67,7 +69,7 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // A pinned best opens its own page; a reload keeps the pins.
     await benchCard.click();
-    await expect(page).toHaveURL(/\?tab=training&view=exercises&exercise=bench_press$/);
+    await expect(page).toHaveURL(/\?tab=training&view=progress&lift=bench_press$/);
     await expect(page.locator('[data-exercise-detail="bench_press"]')).toBeVisible({ timeout: 20_000 });
     await page.goto('/athlete?tab=training');
     await expect(page.locator('[data-training-pins]')).toHaveAttribute('data-training-pins', '2', { timeout: 30_000 });
@@ -122,7 +124,7 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     expect((await admin.from('profiles').update({ vitals_privacy: null }).eq('id', owner.id)).error).toBeNull();
 
     // ── Unpin where the best is: the card leaves the Overview.
-    await page.goto('/athlete?tab=training&view=exercises&exercise=bench_press');
+    await page.goto('/athlete?tab=training&view=progress&lift=bench_press');
     const again = page.locator('[data-pin-toggle="exercise:bench_press:heaviest"]');
     await expect(again).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
     await again.click();

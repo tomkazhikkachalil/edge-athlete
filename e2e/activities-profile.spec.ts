@@ -56,26 +56,27 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
     // TRAINING at its Activities section: both activities, no Import.
     const pageB = await ctxB.newPage();
     await pageB.goto(`/u/${handle}?tab=activities`);
-    await expect(pageB.getByRole('heading', { name: 'Training', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(pageB.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 20_000 });
     await expect(pageB.locator('[data-activity-item]')).toHaveCount(2, { timeout: 20_000 });
     await expect(pageB.locator('[data-activities-totals]')).toBeVisible();
     await expect(pageB.locator('[data-activities-import-link]')).toHaveCount(0);
     // There is no separate Activities tab any more.
     await expect(pageB.getByRole('navigation', { name: 'Profile sections' }).getByRole('button', { name: 'Activities' })).toHaveCount(0);
-    // The old link opens the HISTORY view (Training redesign PR 3, Nov 11 2026), where the activities live.
+    // The old link opens the CALENDAR tab (Training tab redesign, Task A, Dec 14 2026), where the
+    // activities live, and the address is rewritten to it.
     const viewsB = pageB.getByRole('tablist', { name: 'Training views' });
-    await expect(viewsB.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+    await expect(viewsB.getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
+    await expect(pageB).toHaveURL(/\?tab=training&view=calendar$/);
     // The activities COUNT in Training (the Overview): this athlete has no gym workout
-    // at all, yet today's run is a session this week and an active day, and both
-    // runs lead Recent sessions.
+    // at all, yet today's run fills one day of the week and starts the streak.
+    // (The "Recent sessions" card left with the Task A shell; the runs are listed on Calendar, above.)
     await viewsB.getByRole('tab', { name: 'Overview' }).click();
-    await expect(pageB.getByText('Sessions this week')).toBeVisible();
-    await expect(pageB.getByRole('img', { name: 'Active 1 of 7 days this week' })).toBeVisible();
-    await expect(pageB.locator('[data-training-recent-sessions] [data-session-kind="activity"]')).toHaveCount(2);
-    await expect(pageB.locator('[data-training-recent-sessions]')).toContainText('Hill repeats');
-    // …and the shared one sits under Training Activity (History) — as a tile (the Stats /
+    const cardB = pageB.locator('[data-training-profile-card]');
+    expect((await cardB.locator('[data-training-days]').getAttribute('data-training-days'))?.split('').filter(d => d === '1').length).toBe(1);
+    expect(Number(await cardB.locator('[data-training-streak]').getAttribute('data-training-streak'))).toBeGreaterThanOrEqual(1);
+    // …and the shared one sits under Training posts (Calendar) — as a tile (the Stats /
     // Media grid, Training fixes PR 2); a tap opens the post with its card.
-    await viewsB.getByRole('tab', { name: 'History' }).click();
+    await viewsB.getByRole('tab', { name: 'Calendar' }).click();
     const grid = pageB.locator('[data-training-activity-grid]');
     await expect(grid).toBeVisible({ timeout: 20_000 });
     await expect(grid.locator(`[data-post-id="${sharedPostId}"]`)).toBeVisible();
@@ -87,8 +88,7 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
     // The same on /athlete/[id].
     await pageB.goto(`/athlete/${a.id}?tab=activities`);
     await expect(pageB.locator('[data-activity-item]')).toHaveCount(2, { timeout: 20_000 });
-    await pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Overview' }).click();
-    await expect(pageB.locator('[data-training-recent-sessions] [data-session-kind="activity"]')).toHaveCount(2);
+    await expect(pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Calendar' })).toHaveAttribute('aria-selected', 'true');
 
     // The feed card: the follower sees it, and it opens the activity.
     await pageB.goto('/feed');
@@ -115,9 +115,11 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
       await viewerApi.dispose();
     }
     await pageB.goto(`/u/${handle}?tab=training`);
-    await expect(pageB.getByRole('heading', { name: 'Training', exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(pageB.locator('[data-training-recent-sessions]')).toHaveCount(0);
-    await pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'History' }).click();
+    await expect(pageB.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 20_000 });
+    // Private is said, not shown as zeros: no streak, no days, no bars.
+    await expect(pageB.locator('[data-training-private="workouts"]')).toContainText('keeps workouts private', { timeout: 20_000 });
+    await expect(pageB.locator('[data-training-streak], [data-training-days], [data-training-weeks]')).toHaveCount(0);
+    await pageB.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Calendar' }).click();
     await expect(pageB.locator('[data-training-history-empty="hidden"]')).toBeVisible({ timeout: 20_000 });
     await expect(pageB.locator('[data-activity-item]')).toHaveCount(0);
     await admin.from('profiles').update({ vitals_privacy: null }).eq('id', a.id);

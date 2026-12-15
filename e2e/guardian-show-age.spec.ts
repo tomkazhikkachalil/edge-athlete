@@ -64,7 +64,7 @@ test('a child\'s age is hidden from visitors until a guardian shows it; the birt
     expect((await (await parentCtx.request.get(`/api/vitals?profileId=${child}`)).json()).currentBodyMetrics).toMatchObject({ age, dob });
     const v = await visitorCtx.newPage();
     v.setDefaultTimeout(20_000);
-    await v.goto(`/athlete/${child}?tab=training&view=body`);
+    await v.goto(`/athlete/${child}?tab=training&view=progress&show=body`);
     const cardV = v.locator('[data-training-body-card]');
     await expect(cardV).toBeVisible({ timeout: 40_000 });
     await expect(cardV).toContainText('Height');

@@ -296,8 +296,8 @@ test('Settings → Polar: the consent line, Connect, back with the workouts in T
     await expect(card.locator('[data-connection-disconnect]')).toBeVisible();
 
     // The workout is already in Training, credited to Polar.
-    await page.goto('/athlete?tab=training');
-    const session = page.locator('[data-training-recent-sessions] [data-session-kind="activity"]').first();
+    await page.goto('/athlete?tab=training&view=calendar');
+    const session = page.locator('[data-activity-item]').first();
     await expect(session).toBeVisible({ timeout: 20_000 });
     await expect(session).toContainText('Polar');
     const { data: row } = await admin.from('activities').select('id, post_id').eq('profile_id', alpha.id).eq('source', 'polar').eq('external_id', id).single();

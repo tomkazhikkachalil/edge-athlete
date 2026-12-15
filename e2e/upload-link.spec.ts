@@ -254,8 +254,8 @@ test('Settings → Apple Watch: create the link, it is shown once, a delivery la
     expect(await watch.locator('#upload-link-url').inputValue()).not.toBe(url);
 
     // The workout is in Training — a session this week, not a feed post.
-    await page.goto('/athlete?tab=training');
-    await expect(page.locator('[data-training-recent-sessions] [data-session-kind="activity"]').first()).toBeVisible({ timeout: 20_000 });
+    await page.goto('/athlete?tab=training&view=calendar');
+    await expect(page.locator(`[data-activity-item="${activityId}"]`)).toBeVisible({ timeout: 20_000 });
     const { data: stored } = await admin.from('activities').select('post_id').eq('id', activityId).single();
     expect(stored!.post_id).toBeNull();
   } finally {

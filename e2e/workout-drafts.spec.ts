@@ -94,10 +94,9 @@ test('workout drafts: Finish records, the steps are history entries, leaving kee
     await expect(pill).toBeVisible({ timeout: 20_000 });
     await expect(pill.locator('[data-resume-pill-metric]')).toHaveText('Finish posting');
     await expect(pill.locator('[data-resume-pill-elapsed]')).toHaveCount(0);
-    // The Training card carries the tag; the start screen warns before "Start another".
+    // The workout's card on Calendar carries the tag; the start screen warns before "Start another".
     await page.goto('/athlete?tab=training');
-    await expect(page.locator(`[data-training-finish-posting="${id}"]`)).toBeVisible({ timeout: 20_000 });
-    await page.locator('[data-training-see-history]').click();
+    await page.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Calendar' }).click();
     await expect(page.locator(`[data-workout-finish-posting="${id}"]`).first()).toBeVisible({ timeout: 20_000 });
     await page.goto('/app/workout/start');
     await expect(page.locator(`[data-workout-start-unposted="${id}"]`)).toBeVisible({ timeout: 20_000 });

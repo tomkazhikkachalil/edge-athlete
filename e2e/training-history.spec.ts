@@ -89,7 +89,7 @@ test('History pages past twenty, groups by month, filters by kind; a visitor nev
 
     // ── The screen, at phone width: the view's own address, twenty rows, months, Load more, the filter.
     const page = await ctx.newPage();
-    await page.goto('/athlete?tab=training&view=history');
+    await page.goto('/athlete?tab=training&view=calendar');
     // The undecided workout is this owner's draft: the reopen prompt offers it once per device and covers the page until answered.
     await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click({ timeout: 30_000 });
     const history = page.locator('[data-training-history]');
@@ -110,10 +110,13 @@ test('History pages past twenty, groups by month, filters by kind; a visitor nev
     await history.locator('[data-history-kind="workouts"]').click();
     await expect(history.locator('[data-history-item="workout"]')).toHaveCount(20, { timeout: 20_000 });
 
-    // The Overview counts the same year: its latest-sessions card is the door back here.
-    await page.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Overview' }).click();
-    await expect(page.locator('[data-training-recent-sessions] [data-session-kind="workout"]')).toHaveCount(3, { timeout: 20_000 });
-    await page.locator('[data-training-see-history]').click();
+    // Leaving for the Overview and coming back by the Calendar tab lands on the list's first page again.
+    // (The Overview's latest-sessions card, the old door back here, left with the Task A shell, Dec 14 2026.)
+    const views = page.getByRole('tablist', { name: 'Training views' });
+    await views.getByRole('tab', { name: 'Overview' }).click();
+    await expect(page.locator('[data-training-history]')).toHaveCount(0);
+    await views.getByRole('tab', { name: 'Calendar' }).click();
+    await expect(page).toHaveURL(/\?tab=training&view=calendar$/);
     await expect(page.locator('[data-training-history] [data-history-item]')).toHaveCount(20, { timeout: 20_000 });
   } finally {
     await ctx.close();

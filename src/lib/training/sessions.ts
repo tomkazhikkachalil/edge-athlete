@@ -8,7 +8,7 @@ import type { ServerWorkoutSession } from '@/lib/workouts/serialize';
 import type { TrainingSession } from './session-math';
 
 export type { TrainingSession } from './session-math';
-export { sessionsActiveDays, sessionsStreakWeeks, sessionsWeeklyBars, sessionsWeeklySummary } from './session-math';
+export { sessionsActiveDays, sessionsStreakWeeks, sessionsWeekDays, sessionsWeeklyBars, sessionsWeeklySummary } from './session-math';
 
 /** What the sessions read returns for one activity — the minimum Training needs. */
 export interface ActivitySession {

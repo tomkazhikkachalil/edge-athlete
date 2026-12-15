@@ -84,6 +84,40 @@ export function summarizeExercises(sessions: readonly ExerciseSession[]): Exerci
   return out.sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt));
 }
 
+export interface StrongLift {
+  ref: string;
+  name: string;
+  /** The heaviest set, all-time, in lbs (prs.ts keeps every weight in lbs). */
+  heaviest: number;
+  /** How much the heaviest rose over the last `gainDays` days, in lbs; null when it did not rise or the lift is newer than that. */
+  gain: number | null;
+}
+
+/** How far back "rose lately" looks: three months. */
+export const STRONG_LIFT_GAIN_DAYS = 90;
+
+/**
+ * The Overview's "Strongest lifts" (Training tab redesign, Task A, Dec 14 2026):
+ * the weighted lifts with the greatest heaviest set, all-time — the same bests
+ * the Exercises list shows, sorted by weight. `gain` is the heaviest now minus
+ * the heaviest as it stood `gainDays` ago, by prs.ts's record margin: a lift
+ * first done inside the window has no earlier number and so no gain.
+ */
+export function strongestLifts(sessions: readonly ExerciseSession[], now: number, n = 4, gainDays = STRONG_LIFT_GAIN_DAYS): StrongLift[] {
+  const cutoff = now - gainDays * 86_400_000;
+  const all = foldBests(sessions.map(sessionBests));
+  const before = foldBests(sessions.filter(s => Date.parse(s.startedAt) < cutoff).map(sessionBests));
+  const out: StrongLift[] = [];
+  for (const [ref, bests] of all) {
+    const heaviest = bests.heaviest;
+    if (heaviest === null || heaviest === undefined || !(heaviest > 0)) continue;
+    const was = before.get(ref)?.heaviest ?? null;
+    const gain = was !== null && beats('heaviest', heaviest, was) ? Math.round((heaviest - was) * 100) / 100 : null;
+    out.push({ ref, name: describeExercise(ref, bests.name).name, heaviest, gain });
+  }
+  return out.sort((a, b) => b.heaviest - a.heaviest || a.name.localeCompare(b.name)).slice(0, Math.max(0, n));
+}
+
 /** The list, cut into body areas in the catalog's order; an area with nothing is not shown. Inside an area: most recently trained first. */
 export function groupByArea(list: readonly ExerciseSummary[]): Array<{ area: BodyArea; label: string; items: ExerciseSummary[] }> {
   return BODY_AREAS.map(a => ({ area: a.id, label: a.label, items: list.filter(e => e.area === a.id) })).filter(g => g.items.length > 0);

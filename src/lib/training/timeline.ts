@@ -182,9 +182,14 @@ export function parseHistoryScope(q: { year?: string | null; month?: string | nu
   return { level: 'all' };
 }
 
-/** The query string of a History scope — one parameter, the deepest level. */
+/**
+ * The query string of a History scope — one parameter, the deepest level.
+ * History lives under the Calendar tab since the Training tab redesign
+ * (Task A, Dec 14 2026); an old `view=history` address reads the same
+ * parameters (views.ts `parseTrainingAddress`).
+ */
 export function historyScopeSearch(scope: HistoryScope): string {
-  const base = '?tab=training&view=history';
+  const base = '?tab=training&view=calendar';
   if (scope.level === 'year') return `${base}&year=${scope.year}`;
   if (scope.level === 'month') return `${base}&month=${scope.year}-${pad(scope.month)}`;
   if (scope.level === 'week') return `${base}&week=${scope.week}`;
