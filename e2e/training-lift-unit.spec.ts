@@ -69,12 +69,14 @@ async function liftUnit(browser: Browser, phone: boolean) {
     await page.keyboard.press('Escape');
 
     // ── Progress: the best and the exercise page in kg (100 lbs is 45.4 kg). ──
-    await page.goto('/athlete?tab=training&view=progress');
-    const row = page.locator('[data-exercise-row="bench_press"]');
+    await page.goto('/athlete?tab=training&view=progress&show=records');
+    const row = page.locator('[data-record-card="lift:bench_press"]');
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row).toContainText('kg');
     await expect(row).not.toContainText('lbs');
     await row.click();
+    // The lift's large number carries the unit too.
+    await expect(page.locator('[data-lift-top="heaviest"]')).toHaveText(/45\.4\s*kg/, { timeout: 20_000 });
     await expect(page.locator('[data-exercise-best="heaviest"]')).toContainText('45.4 kg', { timeout: 20_000 });
     await expect(page.locator('[data-exercise-session]').first()).toContainText('5 reps × 45.4 kg');
     await expect(page.locator('[data-exercise-session]').first()).not.toContainText('lbs');

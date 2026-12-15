@@ -75,7 +75,7 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
 
   // Four tabs: the Overview is the landing one, and what belongs to another tab is not on it.
   await expect(views.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('[data-training-exercises]')).toHaveCount(0);
+  await expect(page.locator('[data-training-progress]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
 
   // Calendar — it holds the History list until the month grid: the month-grouped diary is the
@@ -100,7 +100,8 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(page.getByRole('button', { name: 'Add Metric' })).toBeVisible();
 
   // ONE system of bests (PR 6): a lift is not a second record here — its numbers are its exercise's.
-  await expect(page.getByRole('button', { name: /Bench Press/ })).toHaveCount(0);
+  // (The one Bench Press button on the screen is the picker row's key.)
+  await expect(page.getByRole('button', { name: /Bench Press/ })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Tests', exact: true })).toBeVisible();
 
   // The mile's chart is its metric's own window (the chip picker that held it is gone, PR 5).
@@ -108,17 +109,20 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(page.locator('svg[aria-label*="1-Mile Run"]')).toBeVisible();
   await page.getByRole('dialog', { name: '1-Mile Run' }).getByRole('button', { name: 'Close' }).click();
 
-  // Progress → Lifts — one row per exercise with its ONE headline best; the row opens the exercise's own
-  // page (bests, sessions), and the page has its own address.
-  await page.locator('[data-training-progress-part="lifts"]').click();
-  await expect(page).toHaveURL(/\?tab=training&view=progress$/);
-  const bench = page.locator('[data-exercise-row="bench_press"]');
+  // Progress — one key per lift in the picker row; a key shows the lift in place (bests, chart, sessions),
+  // and the lift has its own address. Records lists each lift's ONE headline best.
+  const bench = page.locator('[data-progress-lift="bench_press"]');
   await expect(bench).toContainText('Bench Press', { timeout: 15_000 });
+  await page.goto('/athlete?tab=training&view=progress&show=records');
   // The two bench numbers typed in (185 in 2025, 225 in Aug 2026) are TESTED MAXES: they count beside the logged 205.
-  await expect(bench.locator('[data-exercise-headline="heaviest"]')).toHaveText('225 lbs');
-  await expect(page.locator('[data-exercise-area="chest"]')).toBeVisible();
-  await bench.click();
+  await expect(page.locator('[data-record-card="lift:bench_press"]')).toContainText('225 lbs', { timeout: 30_000 });
+  await page.locator('[data-records-filter-key="tests"]').click();
+  await expect(page).toHaveURL(/\?tab=training&view=progress&show=records&filter=tests$/);
+  await expect(page.locator('[data-record-card^="lift:"]')).toHaveCount(0);
+  await page.locator('[data-records-filter-key="all"]').click();
+  await page.locator('[data-record-card="lift:bench_press"]').click();
   await expect(page).toHaveURL(/\?tab=training&view=progress&lift=bench_press$/);
+  await expect(bench).toHaveAttribute('aria-pressed', 'true');
   const exercisePage = page.locator('[data-exercise-detail="bench_press"]');
   await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('225 lbs', { timeout: 15_000 });
   await expect(exercisePage.locator('[data-exercise-best="e1rm"]')).toBeVisible();
@@ -137,27 +141,28 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('250 lbs', { timeout: 15_000 });
   await expect(exercisePage.locator('[data-exercise-tested]')).toHaveCount(3);
   await exercisePage.locator('[data-exercise-tested]').first().locator('[data-tested-max-remove]').click();
-  // The confirm opens inside the exercise's window: the innermost dialog is the one that asks.
   const confirmRemove = page.getByRole('dialog').filter({ hasText: 'Remove this tested max?' }).last();
   await expect(confirmRemove).toContainText('250 lbs');
   await expect(confirmRemove).toContainText('will no longer count toward your Bench Press bests');
   await confirmRemove.getByRole('button', { name: 'Remove' }).click();
   await expect(exercisePage.locator('[data-exercise-best="heaviest"]')).toContainText('225 lbs', { timeout: 15_000 });
   await expect(exercisePage.locator('[data-exercise-tested]')).toHaveCount(2);
-  // A value typed and not saved is not lost silently: closing asks first.
+  // A value typed and not saved is not lost silently: leaving the lift asks first.
   await exercisePage.locator('[data-tested-max-add]').click();
   await exercisePage.locator('[data-tested-max-value]').fill('300');
-  await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
+  await page.locator('[data-training-progress-part="body"]').click();
   await expect(page.getByText('Discard changes?')).toBeVisible();
   await page.getByRole('button', { name: 'Discard' }).click();
   await expect(page.locator('[data-exercise-detail]')).toHaveCount(0);
-  await page.locator('[data-exercise-row="bench_press"]').click();
-  // A refresh lands on the same page (the view AND the exercise are in the URL); closing it leaves the list.
+  await expect(page).toHaveURL(/\?tab=training&view=progress&show=body$/);
+  await bench.click();
+  // The range is in the address too (3M is the unwritten one).
+  await page.locator('[data-progress-range-key="1y"]').click();
+  await expect(page).toHaveURL(/\?tab=training&view=progress&lift=bench_press&range=1y$/);
+  // A refresh lands on the same lift and the same range.
   await page.reload();
   await expect(page.locator('[data-exercise-detail="bench_press"] [data-exercise-best="heaviest"]')).toContainText('225 lbs', { timeout: 20_000 });
-  await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
-  await expect(page).toHaveURL(/\?tab=training&view=progress$/);
-  await expect(page.locator('[data-exercise-row="bench_press"]')).toBeVisible();
+  await expect(page.locator('[data-progress-range="1y"]')).toBeVisible();
   await page.getByRole('tablist', { name: 'Training views' }).getByRole('tab', { name: 'Overview' }).click();
   await expect(page).toHaveURL(/\?tab=training$/);
   await expect(page.locator('[data-strong-lift="bench_press"]')).toBeVisible({ timeout: 15_000 });

@@ -315,3 +315,21 @@ Each line is a call this spec made where the design or the earlier discussion le
 | Large screen | Three columns for Overview and Progress only. Other views use one centred column. |
 
 One fact still needed: the Training settings window has four privacy switches, and only three are confirmed (all of Training, body measurements, personal bests and metrics). Task 0 confirms the fourth and maps it into the Privacy table.
+
+## As built
+
+The rules each task added, as the code holds them. Where a line differs from the text above, the devlog entry of that task says why.
+
+### Task B: Progress and Records (Dec 15 2026)
+
+Rules live in `src/lib/training/progress.ts` (pure, no imports), pinned by `src/lib/__tests__/training-progress.test.ts`.
+
+- **Picker row.** Muscles (the athlete alone), then every lift, then Body. Lifts are ordered by number of sessions, then the most recently trained, then the name. It scrolls sideways with no visible bar. The plain `view=progress` shows the most trained lift.
+- **Range.** 1M, 3M, 1Y, All = the last 30, 90, 365 days, or everything. 3M is the default and is not written in the address; the others are `&range=1m|1y|all`.
+- **The large number** is the heaviest set in the range, with its unit beside it. A lift with no weight shows its most reps, then its longest hold.
+- **The change pill** is the latest session in range minus the first session in range, with its unit ("+35 lbs", "−5 lbs"). No pill with fewer than two sessions or no change.
+- **The line** has one point per logged session (the heaviest set of each). The gold point is the first session to reach the range's best. A point is a 44 px button that opens that workout's page. A tested max is not a point.
+- **Then and now** shows the first and the latest session in range that hold a clip of this lift, each with its date and weight. Hidden with fewer than two such sessions.
+- **Records** (`&show=records`, `&filter=lifts|tests|month`) lists one card per lift (its headline best, the day it was first reached) and one per fitness test (its best value). "This month" is the reader's calendar month. A lift's card shows a clip only when the workout that set the best holds a clip of that lift. A lift's card opens the lift; a test's card opens the test's window.
+- **Privacy.** Bests private: "{First name} keeps personal bests private" and no lift is drawn. Workouts private: the bests stand; no chart, range, sessions, clips, or dates on records (`bestAt` and `bestSession` are null in the response).
+- **Unsaved input.** A tested-max form sits on the page; leaving the lift, the part or the tab with something typed asks "Discard changes?" first.

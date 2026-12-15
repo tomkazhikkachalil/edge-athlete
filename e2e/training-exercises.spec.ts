@@ -122,9 +122,14 @@ test('a visitor sees an exercise\'s bests from the sessions they may open — ne
     await expect(sessionPage).toBeVisible({ timeout: 20_000 });
     await page.goForward();
     await expect(exercisePage).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('[data-exercise-row="bench_press"] [data-exercise-headline="heaviest"]')).toHaveText('195 lbs');
-    await expect(page.locator('[data-exercise-area="other"] [data-exercise-row="db_curl"]')).toBeVisible();
+    // The picker row holds every lift; Records lists each one's headline best.
+    await expect(page.locator('[data-progress-lift="db_curl"]')).toBeVisible();
+    await page.locator('[data-training-all-records]').click();
+    await expect(page.locator('[data-record-card="lift:bench_press"]')).toContainText('195 lbs', { timeout: 20_000 });
+    await expect(page.locator('[data-record-card="lift:db_curl"]')).toBeVisible();
+    // Records is a step: Back returns to the lift it was opened from.
+    await page.goBack();
+    await expect(exercisePage).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // ── The privacy aspects. Workouts private: the bests stand, the sessions and their timing are withheld.
@@ -144,7 +149,8 @@ test('a visitor sees an exercise\'s bests from the sessions they may open — ne
     expect((await detail(visitorApi)).hidden).toBe(true);
     expect((await list(ownerApi)).exercises).toHaveLength(2);
     await page.reload();
-    await expect(page.locator('[data-training-exercises-empty="hidden"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-training-private="records"]')).toContainText('keeps personal bests private', { timeout: 30_000 });
+    await expect(page.locator('[data-progress-lift]')).toHaveCount(0);
   } finally {
     await ctx.close();
     await ownerApi.dispose();

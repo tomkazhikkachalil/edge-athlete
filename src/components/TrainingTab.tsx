@@ -10,6 +10,9 @@ import MediaGridItem from './media/MediaGridItem';
 import { toMediaItem } from '@/lib/training/media-item';
 import PostDetailModal from './PostDetailModal';
 import { useAuth } from '@/lib/auth';
+import { useDirtyClose } from '@/hooks/useDirtyClose';
+import ConfirmModal from '@/components/ConfirmModal';
+import { COPY } from '@/lib/copy';
 import { formatHeight, formatWeightWithUnit, parseDateLocal } from '@/lib/formatters';
 import {
   mergeTrainingSessions,
@@ -30,14 +33,14 @@ import RoutineManager from './workouts/RoutineManager';
 import {
   isStaleTrainingQuery,
   parseTrainingAddress,
-  trainingAddressSearch,
   trainingViewSearch,
   type ProgressShow,
   type TrainingAddress,
   type TrainingQuery,
   type TrainingView,
 } from '@/lib/training/views';
-import TrainingExercises from './training/TrainingExercises';
+import ProgressView from './training/ProgressView';
+import { parseProgressRange, parseRecordsFilter, type ProgressRange, type RecordsFilter } from '@/lib/training/progress';
 import TrainingMuscles from './training/TrainingMuscles';
 import PinnedBests from './training/PinnedBests';
 import { useTrainingPins } from '@/hooks/useTrainingPins';
@@ -66,12 +69,6 @@ function trainingQueryOf(search: string, alias: string | null): TrainingQuery {
   return { tab: alias ?? query.get('tab'), view: query.get('view'), show: query.get('show'), lift: query.get('lift'), exercise: query.get('exercise') };
 }
 
-/** Progress, until its own task (B, C, F): the three old views it holds, one at a time. */
-const PROGRESS_PARTS: ReadonlyArray<{ show: ProgressShow | null; label: string; ownerOnly?: boolean }> = [
-  { show: null, label: 'Lifts' },
-  { show: 'muscles', label: 'Muscles', ownerOnly: true },
-  { show: 'body', label: 'Body & tests' },
-];
 
 // ── Types ──────────────────────────────────────────────────────────────────
 // BodyMetricEntry moved to bodyMetrics/metric-stats.ts with the metric math.
@@ -208,6 +205,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   const view: TrainingView = asked.view === 'routines' && !ownsTab ? 'overview' : asked.view;
   const show: ProgressShow | null = view !== 'progress' || (asked.show === 'muscles' && !ownsTab) ? null : asked.show;
   const lift = view === 'progress' && show === null ? asked.lift : null;
+  // Task B: the chart's range (&range=, 3M when absent) and the Records filter (&filter=) ride the same address.
+  const readRange = () => parseProgressRange(new URLSearchParams(window.location.search).get('range'));
+  const readFilter = () => parseRecordsFilter(new URLSearchParams(window.location.search).get('filter'));
+  const [range, setRange] = useState<ProgressRange>(() => (typeof window === 'undefined' ? '3m' : readRange()));
+  const [recordsFilter, setRecordsFilter] = useState<RecordsFilter>(() => (typeof window === 'undefined' ? 'all' : readFilter()));
   const pins = useTrainingPins(profileId, isSelf);
   // "One wave", phase 2: where History stands — everything, a year, a month or a week (&year= / &month= / &week=).
   // A step down or up is a HISTORY ENTRY (pushState): Back walks up the levels. History sits under Calendar.
@@ -227,6 +229,8 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       const query = new URLSearchParams(window.location.search);
       if (query.get('tab') !== 'training') return;
       setAddress(parseTrainingAddress(trainingQueryOf(window.location.search, null), true));
+      setRange(parseProgressRange(query.get('range')));
+      setRecordsFilter(parseRecordsFilter(query.get('filter')));
       setHistoryScope(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }));
     };
     window.addEventListener('popstate', onPop);
@@ -246,7 +250,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     const search =
       at.view === 'calendar'
         ? historyScopeSearch(parseHistoryScope({ year: query.get('year'), month: query.get('month'), week: query.get('week'), session: query.get('session') }))
-        : trainingAddressSearch(at);
+        : trainingViewSearch(at.view, { show: at.show, lift: at.lift, range: parseProgressRange(query.get('range')), filter: parseRecordsFilter(query.get('filter')) });
     window.history.replaceState(null, '', `${window.location.pathname}${search}`);
   }, [initialAuthCheckComplete, ownsTab]);
   const changeView = (next: TrainingView) => {
@@ -255,21 +259,49 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     // The hosts mirror the tab the same way (replaceState, no navigation): shareable, refresh-stable.
     window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch(next)}`);
   };
-  /** Progress's parts: the lifts, the muscle map, the body and the tests. */
+  /** Progress's parts: a lift, the muscle map, the body, Records. Records is a step (a history entry): Back returns to Progress. */
   const changeShow = (next: ProgressShow | null) => {
     setAddress({ view: 'progress', show: next, lift: null });
     setHistoryScope({ level: 'all' });
-    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show: next })}`);
+    if (next === 'records') setRecordsFilter('all');
+    const search = trainingViewSearch('progress', { show: next, range });
+    if (next === 'records') window.history.pushState(null, '', `${window.location.pathname}${search}`);
+    else window.history.replaceState(null, '', `${window.location.pathname}${search}`);
   };
   /** From another place to a lift's page: a step, so a history entry — Back returns to where it was opened. */
   const openLiftPage = (ref: string) => {
     setAddress({ view: 'progress', show: null, lift: ref });
     setHistoryScope({ level: 'all' });
-    window.history.pushState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { lift: ref })}`);
+    window.history.pushState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { lift: ref, range })}`);
   };
   const changeLift = (ref: string | null) => {
     setAddress({ view: 'progress', show: null, lift: ref });
-    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { lift: ref })}`);
+    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { lift: ref, range })}`);
+  };
+  // Task B: a tested-max form sits on the page now (it was inside a window). Leaving it with something typed
+  // and not saved asks first, through the one discard rule (and the browser's own prompt on a refresh).
+  const formDirty = useRef(false);
+  const pendingLeave = useRef<() => void>(() => undefined);
+  const { requestClose: requestLeave, confirmOpen: leaveOpen, confirmDiscard: confirmLeave, cancelDiscard: cancelLeave } = useDirtyClose(
+    () => formDirty.current,
+    () => {
+      formDirty.current = false;
+      pendingLeave.current();
+    }
+  );
+  const guarded = (go: () => void) => {
+    pendingLeave.current = go;
+    requestLeave();
+  };
+  /** The range of a lift's chart: 1M, 3M, 1Y, All. In place. */
+  const changeRange = (next: ProgressRange) => {
+    setRange(next);
+    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show, lift, range: next })}`);
+  };
+  /** The Records filter. In place. */
+  const changeRecordsFilter = (next: RecordsFilter) => {
+    setRecordsFilter(next);
+    window.history.replaceState(null, '', `${window.location.pathname}${trainingViewSearch('progress', { show: 'records', filter: next })}`);
   };
   /** A pinned best opens its own page: the lift's, or the test's window in Progress's body part. */
   const openPin = (pin: TrainingPin) => {
@@ -500,7 +532,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         </button>
       )}
 
-      <TrainingTabs view={view} onChange={changeView} owner={ownsTab} />
+      <TrainingTabs view={view} onChange={next => guarded(() => changeView(next))} owner={ownsTab} />
 
       {/* ══ Overview: the glance — the strongest lifts, the weeks, the latest clips ═══════════ */}
       {view === 'overview' && (
@@ -665,38 +697,33 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
              the lifts (one row per exercise, one page per exercise), the muscle map (the athlete's alone),
              the body and the tests. ═══ */}
       {view === 'progress' && (
-      <>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Progress" data-training-progress={show ?? 'lifts'}>
-        {PROGRESS_PARTS.filter(p => ownsTab || !p.ownerOnly).map(p => (
-          <button
-            key={p.label}
-            type="button"
-            aria-pressed={show === p.show}
-            onClick={() => changeShow(p.show)}
-            className="ea-gym-key min-h-[44px] rounded-full px-4 text-sm font-semibold"
-            data-training-progress-part={p.show ?? 'lifts'}
-          >
-            {p.label}
-          </button>
-        ))}
-        {/* The muscle map is private to the athlete: said beside its key while it is open (a lock AND the words). */}
-        {show === 'muscles' && (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold" style={{ color: 'var(--mech-label)' }} data-training-only-you="">
-            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            Only you
-          </span>
-        )}
-      </div>
+      <ProgressView
+        profileId={profileId}
+        owner={ownsTab}
+        firstName={firstName}
+        show={show}
+        lift={lift}
+        range={range}
+        filter={recordsFilter}
+        onShow={next => guarded(() => changeShow(next))}
+        onLift={ref => guarded(() => changeLift(ref))}
+        onDirtyChange={dirty => {
+          formDirty.current = dirty;
+        }}
+        onRange={changeRange}
+        onFilter={changeRecordsFilter}
+        onOpenSession={id => guarded(() => openScope({ level: 'session', id }))}
+        onOpenTest={key => setMetricOverlayKey(key)}
+        tests={bodyMetricsByMetric}
+        reloadKey={cardEpoch}
+        onBestsChanged={() => { void pins.reload(); setCardEpoch(n => n + 1); }}
+        pins={isSelf ? pins.mine : undefined}
+        onTogglePin={pins.toggle}
+        // Hard sets per muscle over a period — the athlete's alone (redrawn in Task C).
+        muscles={ownsTab ? <TrainingMuscles /> : null}
+        // Height and weight, and every test (redrawn in Task F).
+        body={
 
-      {show === null && (
-        <TrainingExercises profileId={profileId} isOwnProfile={isOwnProfile} openRef={lift} onOpen={changeLift} pins={isSelf ? pins.mine : undefined} onTogglePin={pins.toggle} onBestsChanged={() => { void pins.reload(); setCardEpoch(n => n + 1); }} onOpenSession={id => openScope({ level: 'session', id })} />
-      )}
-
-      {/* Hard sets per muscle over a period — the athlete's alone. */}
-      {show === 'muscles' && <TrainingMuscles />}
-
-      {/* Height and weight, and every test (a lift is its exercise's). */}
-      {show === 'body' && (
       <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 empty:hidden">
         {/* Owners update height/weight via the header gear (each save also
@@ -807,8 +834,8 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       </div>
 
       </>
-      )}
-      </>
+        }
+      />
       )}
 
       {/* ══ Routines: the athlete's own, and theirs alone (the list as it is today, until Task E) ═══ */}
@@ -923,6 +950,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         showNavigation={linkedPostId === null && shownActivityPosts.length > 1}
         currentUserId={currentUserId}
       />
+      <ConfirmModal isOpen={leaveOpen} title={COPY.FORMS.DISCARD_TITLE} message={COPY.FORMS.DISCARD_CONFIRM} confirmText={COPY.FORMS.DISCARD_ACTION} onConfirm={confirmLeave} onCancel={cancelLeave} />
     </div>
   );
 }

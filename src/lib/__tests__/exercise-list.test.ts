@@ -139,6 +139,8 @@ describe('the route and the reader hold the privacy rules', () => {
   it('Training no longer reads the last fifty workouts at all', () => {
     const tab = src('components/TrainingTab.tsx');
     expect(tab).not.toContain('/api/workouts?profileId');
-    expect(tab).toContain('<TrainingExercises');
+    // Task B (Dec 15 2026): the lifts are Progress's, read by ProgressView from the bests route.
+    expect(tab).toContain('<ProgressView');
+    expect(src('components/training/ProgressView.tsx')).toContain('`/api/profile/${profileId}/training/bests`');
   });
 });

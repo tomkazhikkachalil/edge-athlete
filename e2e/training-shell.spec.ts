@@ -121,7 +121,9 @@ async function shell(browser: Browser, phone: boolean) {
     await shot(page, 'owner-calendar');
     await tabs.getByRole('tab', { name: 'Progress' }).click();
     await expect(page).toHaveURL(/tab=training&view=progress$/);
-    await expect(page.locator('[data-training-progress-part]')).toHaveText(['Lifts', 'Muscles', 'Body & tests']);
+    // The picker row (Task B): Muscles, the lifts, Body.
+    await expect(page.locator('[data-training-progress-part]')).toHaveText(['Muscles', 'Body']);
+    await expect(page.locator('[data-progress-lift]').first()).toHaveAttribute('data-progress-lift', 'bench_press');
     await page.locator('[data-training-progress-part="muscles"]').click();
     await expect(page).toHaveURL(/view=progress&show=muscles$/);
     await expect(page.locator('[data-training-only-you]')).toBeVisible();

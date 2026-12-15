@@ -35,7 +35,8 @@ describe('training views', () => {
     expect(parseTrainingAddress({ view: 'progress', lift: 'bench_press' })).toEqual({ view: 'progress', show: null, lift: 'bench_press' });
     expect(parseTrainingAddress({ view: 'progress', lift: 'élévation_latérale' }).lift).toBe('élévation_latérale');
     expect(parseTrainingAddress({ view: 'progress', show: 'body', lift: 'bench_press' })).toEqual({ view: 'progress', show: 'body', lift: null });
-    expect(parseTrainingAddress({ view: 'progress', show: 'records', lift: 'bench_press' })).toEqual({ view: 'progress', show: null, lift: null });
+    expect(parseTrainingAddress({ view: 'progress', show: 'records', lift: 'bench_press' })).toEqual({ view: 'progress', show: 'records', lift: null });
+    expect(parseTrainingAddress({ view: 'progress', show: 'nonsense', lift: 'bench_press' })).toEqual({ view: 'progress', show: null, lift: null });
     for (const lift of ['bench press', 'a,b', 'x.eq.1', '"', 'x'.repeat(81), '']) expect(parseTrainingAddress({ view: 'progress', lift }).lift).toBeNull();
     // A lift is Progress's alone.
     expect(parseTrainingAddress({ view: 'calendar', lift: 'bench_press' })).toEqual({ view: 'calendar', show: null, lift: null });
@@ -103,7 +104,7 @@ describe('training views', () => {
       { tab: 'vitals' },
       { tab: 'training', view: 'overview' },
       { tab: 'training', view: 'nonsense' },
-      { tab: 'training', view: 'progress', show: 'records' },
+      { tab: 'training', view: 'progress', show: 'nonsense' },
       { tab: 'training', view: 'progress', lift: 'bench press' },
       { tab: 'training', view: 'progress', lift: 'bench_press', exercise: 'squat' },
     ]) expect(isStaleTrainingQuery(q, true)).toBe(true);
@@ -143,10 +144,15 @@ describe('training views', () => {
     expect(tab).toMatch(/const ownsTab = !!isOwnProfile && isSelf;/);
     expect(tab).toMatch(/const view: TrainingView = asked\.view === 'routines' && !ownsTab \? 'overview' : asked\.view;/);
     expect(tab).toMatch(/const show: ProgressShow \| null = view !== 'progress' \|\| \(asked\.show === 'muscles' && !ownsTab\) \? null : asked\.show;/);
-    expect(tab).toMatch(/<TrainingTabs view=\{view\} onChange=\{changeView\} owner=\{ownsTab\} \/>/);
-    expect(tab).toMatch(/PROGRESS_PARTS\.filter\(p => ownsTab \|\| !p\.ownerOnly\)/);
-    expect(tab).toMatch(/\{show === 'muscles' && <TrainingMuscles \/>\}/);
-    expect(tab).toMatch(/data-training-only-you=""/);
+    expect(tab).toMatch(/<TrainingTabs view=\{view\} onChange=\{next => guarded\(\(\) => changeView\(next\)\)\} owner=\{ownsTab\} \/>/);
+    // A tested-max form on the page: leaving it with something typed asks first (the one discard rule).
+    expect(tab).toMatch(/useDirtyClose\(\s*\(\) => formDirty\.current,/);
+    expect(tab).toMatch(/onLift=\{ref => guarded\(\(\) => changeLift\(ref\)\)\}/);
+    // Task B: the picker is ProgressView's; the map is handed in only for the athlete, and its key is drawn only for them.
+    expect(tab).toMatch(/muscles=\{ownsTab \? <TrainingMuscles \/> : null\}/);
+    const progress = readFileSync(join(process.cwd(), 'src/components/training/ProgressView.tsx'), 'utf8');
+    expect(progress).toMatch(/\{owner && \(\s*<button type="button" aria-pressed=\{show === 'muscles'\}/);
+    expect(progress).toMatch(/data-training-only-you=""/);
     // The route takes no profile id: it can only read the caller's own rows, and never caches.
     const route = readFileSync(join(process.cwd(), 'src/app/api/workouts/muscles/route.ts'), 'utf8');
     expect(route).toMatch(/const user = await requireAuth\(request\);/);

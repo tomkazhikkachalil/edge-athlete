@@ -46,7 +46,6 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     await expect(benchPin).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
     await benchPin.click();
     await expect(benchPin).toHaveAttribute('aria-pressed', 'true');
-    await page.getByRole('dialog', { name: 'Bench Press' }).getByRole('button', { name: 'Close' }).click();
 
     const views = page.getByRole('tablist', { name: 'Training views' });
     // Body & tests is a part of Progress (Training tab redesign, Task A, Dec 14 2026).
