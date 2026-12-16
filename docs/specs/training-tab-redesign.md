@@ -410,3 +410,12 @@ No behaviour change, no migration. Removed, each with no importer left: `Trainin
 
 - **Pins.** A unit test that read a removed file now reads the screen that took its place (`WorkoutPage`, `LiftCard`, `TrainingProfileCard`, the Progress and Calendar screens); two assertions about the removed History list's own code were retired.
 - **Kept.** Pinned bests (`PinnedBests`, `PinToggle`, `useTrainingPins`, `training_pins`): plan decision 10 was never answered, and the Overview still draws them. `WeeklyActivityOverlay` (the weeks card opens it). `RoutineManager` (Settings → Routines). The pure folds in `src/lib/training/history.ts` and `timeline.ts` and their tests (plan: the rules stay), though no screen calls several of them now.
+
+### Task F2: the workout and body tables are server only (Dec 16 2026)
+
+Migration 346, approved by Tom Dec 16 2026. Rule: `workout_sessions`, `workout_exercises`, `workout_sets` and `athlete_vitals` are read and written by the service role only, behind the app's routes; the two browser roles hold no privilege on them. "Privacy is enforced on the server" is now true of the database as well as of the app's answers.
+
+- **Why.** The row rules on those tables check only that the profile is public. Anyone holding the public key could read a public athlete's rows directly: unposted and hidden workouts, rest, effort, reps left, every dated weigh-in, whatever the four switches said.
+- **A new reader of these tables is a server file on the service-role client.** Never a component, a hook, a page, or the signed-in server client (`getServerClient`). Pinned by `src/lib/__tests__/workout-tables-server-only.test.ts`.
+- **The test of it.** `e2e/training-direct-read.spec.ts` asks the database directly as nobody, as a signed-in visitor and as the athlete: each read and each write is refused (42501), and the app's own routes still answer.
+- **Kept.** The 16 row rules stay in place, unreached, so the reversal is one GRANT.
