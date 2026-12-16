@@ -93,24 +93,27 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
   await expect(diary).toBeVisible();
   await expect(page.locator('[data-training-strongest]')).toHaveCount(0);
 
-  // Progress → Body & tests — the bests typed in: mm:ss formatting for the timed metric (never raw seconds).
+  // Progress → the fitness tests card (Task F, Dec 15 2026: the tests left the Body view) — the bests typed in:
+  // mm:ss formatting for the timed metric (never raw seconds), and the athlete's key to add one.
   await views.getByRole('tab', { name: 'Progress' }).click();
-  await page.locator('[data-training-progress-part="body"]').click();
-  await expect(page).toHaveURL(/\?tab=training&view=progress&show=body$/);
-  await expect(page.getByText('5:48').first()).toBeVisible();
+  const tests = page.locator('[data-training-tests]');
+  await expect(tests.locator('[data-training-test="mile_run"]')).toContainText('5:48', { timeout: 15_000 });
   // exact: a random QA-title timestamp can contain "348" as a substring
   await expect(page.getByText('348', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add Metric' })).toBeVisible();
-
-  // ONE system of bests (PR 6): a lift is not a second record here — its numbers are its exercise's.
-  // (The one Bench Press button on the screen is the picker row's key.)
-  await expect(page.getByRole('button', { name: /Bench Press/ })).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Tests', exact: true })).toBeVisible();
+  await expect(tests.locator('[data-training-test-add]')).toBeVisible();
+  // ONE system of bests (PR 6): a lift is not a second record among the tests — its numbers are its exercise's.
+  await expect(tests.locator('[data-training-test="bench_press"]')).toHaveCount(0);
 
   // The mile's chart is its metric's own window (the chip picker that held it is gone, PR 5).
-  await page.getByRole('button', { name: /1-Mile Run/ }).first().click();
+  await tests.locator('[data-training-test="mile_run"]').click();
   await expect(page.locator('svg[aria-label*="1-Mile Run"]')).toBeVisible();
   await page.getByRole('dialog', { name: '1-Mile Run' }).getByRole('button', { name: 'Close' }).click();
+
+  // Progress → Body: the athlete's side, with its own address.
+  await page.locator('[data-training-progress-part="body"]').click();
+  await expect(page).toHaveURL(/\?tab=training&view=progress&show=body$/);
+  await expect(page.locator('[data-training-body="owner"]')).toBeVisible();
+  await expect(page.locator('[data-training-test-add]')).toHaveCount(0);
 
   // Progress — one key per lift in the picker row; a key shows the lift in place (bests, chart, sessions),
   // and the lift has its own address. Records lists each lift's ONE headline best.
@@ -187,14 +190,16 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
     for (const name of ['Calendar', 'Progress']) {
       await viewsB.getByRole('tab', { name }).click();
       await expect(pageB.locator('[data-training-start], [data-training-log-past]')).toHaveCount(0);
-      await expect(pageB.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
+      await expect(pageB.locator('[data-training-test-add]')).toHaveCount(0);
       await expect(pageB.getByRole('button', { name: 'Log Training' })).toHaveCount(0);
     }
-    // The body and the tests are shared (the mile, mm:ss); the muscle map is not offered.
+    // The tests are shared (the mile, mm:ss) with no key to add one; the muscle map is not offered.
+    await expect(pageB.locator('[data-training-test="mile_run"]')).toContainText('5:48', { timeout: 15_000 });
     await expect(pageB.locator('[data-training-progress-part="muscles"]')).toHaveCount(0);
+    // The Body view is the visitor's: no weight line, no photos, no key.
     await pageB.locator('[data-training-progress-part="body"]').click();
-    await expect(pageB.getByText('5:48').first()).toBeVisible({ timeout: 15_000 });
-    await expect(pageB.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
+    await expect(pageB.locator('[data-training-body="visitor"]')).toBeVisible({ timeout: 15_000 });
+    await expect(pageB.locator('[data-body-weight], [data-progress-photos], [data-body-weigh-in]')).toHaveCount(0);
 
     // Training privacy: the owner hides the section via the real settings API;
     // the visitor gets a lock card and zero data, while the owner still sees

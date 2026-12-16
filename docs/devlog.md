@@ -20,6 +20,10 @@ Task E is not live yet: #1782 is open with every check green and waits for migra
 
 **Not run.** `check:schema:prod` (waits for 342–345 on production). WebKit, Android, Brave and Firefox at phone width; dark at 1280; the tablet profiles. The other Training specs were not rerun after this change; CI's smoke runs on the pull request. After the last picture one class changed (the tile numbers at 16 px on one line); the spec was not rerun for it.
 
+**A slip of mine, and its fix (same day).** The first push failed CI's smoke: `e2e/training.spec.ts` still looked for the fitness tests and "Add Metric" on the Body screen, and I had not rerun the other Training specs. Fixed: that spec and `training-tab-numbers.spec.ts` read the tests on Progress; the Body tiles' hook (`data-training-body-card`) is back on the row of tiles, which two specs count. Rerun on staging and passing: `training`, `training-tab-numbers`, `training-guardian-view`, `training-shell` (large), `training-mobile` and `training-body-goals` (phone). `guardian-show-age` skipped itself. Typecheck and lint exit 0 after the fix; the full verify was not rerun locally (CI runs it).
+
+**Production.** Tom ran 342, 343, 344 and 345 in the SQL editor, each with its expected row; `check:schema:prod` exit 0. Task E merged as `33f97415` (#1782); `/api/health` on production shows it.
+
 **Not done here.** The weigh-in rows are still in what a visitor is sent by the body measurements route (the page never draws them); that belongs to Task G with the visitor payload spec.
 
 ## December 15, 2026 (09:19) — Training tab redesign, Task E: Routines (the list, the favourite, the builder)

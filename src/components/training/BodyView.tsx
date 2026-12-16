@@ -98,8 +98,8 @@ export default function BodyView({ isSelf, ownerSide, firstName, current, tiles,
       )}
 
       {current && tiles.length > 0 ? (
-        <TrainingCard data-training-body-card="">
-          <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }}>
+        <TrainingCard data-body-tiles={tiles.length}>
+          <ul className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tiles.length}, minmax(0, 1fr))` }} data-training-body-card="">
             {tiles.includes('height') && (
               <li className="ea-gym-well rounded-xl px-2 py-3 text-center" data-body-tile="height">
                 <span className="ea-mech-readout block whitespace-nowrap text-base">{formatHeight(current.heightCm)}</span>
