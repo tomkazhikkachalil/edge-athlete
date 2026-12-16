@@ -1,5 +1,19 @@
 # Development Log
 
+## December 16, 2026 (18:49) — The `semver` advisory, and a set clip that never resumed its upload on the dev server
+
+Tom, Dec 16: "fix the semver advisory and the workout-capture spec".
+
+**The advisory.** `npm audit --omit=dev` reported one moderate advisory (GHSA-rfgr-cjwv-66j6, a slow regular expression in `semver`'s range parsing) on two copies: 6.3.1 under `@babel/core` and 7.8.5 under `sharp`. `npm update semver` moved them to 6.3.2 and 7.8.6, inside the ranges already asked for: the lockfile only, `package.json` untouched. `npm audit --omit=dev` now finds 0.
+
+**The spec.** `e2e/workout-capture.spec.ts` failed on the local dev server: after a reload mid-upload the clip's tile came back but stayed "Uploading" for good (the server saw one upload intent and no second). Cause: the resume effect in `useSetMediaUploads.ts` was guarded by a run-once ref and cancelled in its cleanup. Under React's development double mount the first run is cancelled and its queue destroyed, and the guard, still set, stopped the second run. A build mounts once, so CI and production were never affected; no athlete lost a clip to this. Fix: the cleanup releases the guard with the cancel. The same trap as Oct 30 (`CourseInfoCard`); this was the only resume guarded that way.
+
+**Proof.** The spec on the dev server, staging, phone width: failed before, passed 3 of 3 after; `capture-attach` and `workout-review` passed. A source pin in `workout-set-posters.test.ts`.
+
+**Owed from the last entry.** #1788 merged as `36fcda49`; `/api/health` showed it; the production smoke probe passed 14 at large width and 3 at phone width with the three known launch-gate failures, plus `follow-request` once, which passed when run again on its own.
+
+**Not done.** `npm audit` with dev packages included reports 10 (9 moderate, 1 critical): build and test tools only, outside the gate, not looked at.
+
 ## December 16, 2026 (18:12) — Departed accounts: two settings tables were left behind a tombstone; the check now reads a key declared on its column
 
 Tom, Dec 16: pinned bests stay and the unused week and month folds stay ("for questions 1 and 2, we keep"); open the pull request for migrations 336 and 339; merge the stashed tour edit.

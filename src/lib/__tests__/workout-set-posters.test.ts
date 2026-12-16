@@ -74,4 +74,9 @@ describe('source pins — the workout clips on the house queue', () => {
     expect(edit).toMatch(/useMediaUploadQueue\(\{ sessionId: `edit-post:\$\{post\.id\}` \}\)/);
     expect(edit).not.toMatch(/uploadPostMedia/);
   });
+
+  it('the resume after a reload releases its once-guard in the cleanup (a development double mount resumes on the second run)', () => {
+    const hook = read('src/components/workouts/useSetMediaUploads.ts');
+    expect(hook).toMatch(/return \(\) => \{\s*cancelled = true;\s*resumedRef\.current = false;\s*\};\s*\}, \[queue, grabPoster\]\);/);
+  });
 });
