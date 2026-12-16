@@ -1,5 +1,31 @@
 # Development Log
 
+## December 15, 2026 (10:45) — Training tab redesign, Task F: Goals and Body (goals, the weight line, progress photos, weight on lift charts)
+
+Task E is not live yet: #1782 is open with every check green and waits for migration 342 on production. This entry is Task F, built on top of it. Three migrations (343, 344, 345): every new item is stored in the database.
+
+**What changed.** Progress has a Goals card (`GoalsCard`), above the fitness tests: up to three active goals, each a bar from the day it was made to its target with "N to go", then "Reached"; the ones reached stay listed. "Add goal" is a step inside the card: a lift, a fitness test, body weight or workouts a week, the item, the target on plus and minus keys, an optional date, a bar of now against the target. Removing asks first. The Body view (`BodyView`) replaces the old Body & tests block: the latest weight with the change and a line across every weigh-in (one weigh-in is a single point and "Your line starts with the next weigh in"), "Weigh in", the three tiles, progress photos, and "Show weight on lift charts", which draws the body weight as a dashed line on each lift's chart. A fitness test is added from the tests card ("Add a test").
+
+**In the database.** 343 `training_goals` and 344 `progress_photos` are server-only tables (row security on, no policy, no browser grant). 345 adds `training_settings.weight_on_charts`. All three applied on staging with the expected result rows; `check:schema` exit 0. Production: Tom runs them in the SQL editor before the merge. Ledger: `database/MIGRATIONS.md`.
+
+**Who is answered.** Goals: the athlete, and a full guardian to read; anyone else gets 404 from `GET /api/training/goals`. Photos: the athlete's own session only. The list route takes no profile id; each picture is read from `GET /api/training/photos/[id]/file`, which answers 404 to a visitor and refuses a signed-out reader; it is not the signed media proxy (a moderator can open that). No response carries a storage address. A supervised profile has no photos (403 on upload). The files are under `progress/<profile id>/`, a prefix the weekly sweep never deletes; account deletion removes the files and the rows of both tables; the export lists them.
+
+**Rules, each pinned by a vitest test** (`src/lib/training/goals.ts`, `body.ts`, `photos.ts`; `training-goals.test.ts`): goal progress and "Reached" in both directions, the words under the bar, the steps of the plus and minus keys, the first target offered, which way each kind may go, what a POST may ask for, three active goals and one an item, weigh-ins in one unit and oldest first, point or line, the change, the weight on a session's day, the stored switch, a photo's own folder and day, and source pins on the routes, the two tables and the deletion engine.
+
+**Differs from the spec.** Three active goals at a time (the spec gives no number). New goal is a step inside the card, not a screen of its own. "Weigh in" opens the Training settings window (the existing entry) and not a sheet split from it. Progress photos are served by their own route, not the signed media proxy named in the plan, because that proxy answers a moderator. The dashed weight line is on its own scale (it is another quantity). The Body tiles show an unset height or age as a dash for the athlete.
+
+**Found, fixed in passing.** The check that every key onto `profiles` is classified for a departed account reads only a key declared in its own `ALTER TABLE … ADD CONSTRAINT` statement; 343 and 344 first declared theirs inside `CREATE TABLE`, which the check cannot see. Both now declare it by name (same constraint name, same database; run again on staging). **Not fixed, worth a look:** migrations 336 (`training_settings`) and 339 (`guardian_profile_switches`) declare theirs inside `CREATE TABLE` too, so neither is in the classification.
+
+**Gates.** `npm run verify` exit 0 (769 test files, 7,857 tests, the build compiled). `npm audit --omit=dev` exit 0, 0 vulnerabilities. `scripts/hardening-guardrails.sh` exit 0. `npm run check:blocklists` exit 0. `npm run check:schema` exit 0. Staging e2e on the local server, `e2e/training-body-goals.spec.ts`: passed at large width (light), at phone width light and dark (Chromium). Pictures looked at: goals, New goal, Body with one and two weigh-ins, the lift chart with the weight line, at 375 and 1280.
+
+**Not run.** `check:schema:prod` (waits for 342–345 on production). WebKit, Android, Brave and Firefox at phone width; dark at 1280; the tablet profiles. The other Training specs were not rerun after this change; CI's smoke runs on the pull request. After the last picture one class changed (the tile numbers at 16 px on one line); the spec was not rerun for it.
+
+**A slip of mine, and its fix (same day).** The first push failed CI's smoke: `e2e/training.spec.ts` still looked for the fitness tests and "Add Metric" on the Body screen, and I had not rerun the other Training specs. Fixed: that spec and `training-tab-numbers.spec.ts` read the tests on Progress; the Body tiles' hook (`data-training-body-card`) is back on the row of tiles, which two specs count. Rerun on staging and passing: `training`, `training-tab-numbers`, `training-guardian-view`, `training-shell` (large), `training-mobile` and `training-body-goals` (phone). `guardian-show-age` skipped itself. Typecheck and lint exit 0 after the fix; the full verify was not rerun locally (CI runs it).
+
+**Production.** Tom ran 342, 343, 344 and 345 in the SQL editor, each with its expected row; `check:schema:prod` exit 0. Task E merged as `33f97415` (#1782); `/api/health` on production shows it.
+
+**Not done here.** The weigh-in rows are still in what a visitor is sent by the body measurements route (the page never draws them); that belongs to Task G with the visitor payload spec.
+
 ## December 15, 2026 (09:19) — Training tab redesign, Task E: Routines (the list, the favourite, the builder)
 
 Task D is live: #1781 merged as `4db91bca`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task E. One migration (342); no stored workout changed.

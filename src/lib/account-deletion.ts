@@ -239,6 +239,15 @@ export async function hardDeleteAccount(
     byBucket.get('uploads')!.add(a.stream_path as string);
   }
 
+  // Progress photos (344) are body images at a bare path in the uploads bucket:
+  // they leave with the person, in every kind of departure.
+  const { data: progressPhotos, error: photosError } = await admin.from('progress_photos').select('storage_path').eq('profile_id', userId);
+  if (photosError && !isMissingTableError(photosError.code)) throw new Error(`Failed to read progress photos: ${photosError.message}`);
+  for (const p of progressPhotos || []) {
+    if (!byBucket.has('uploads')) byBucket.set('uploads', new Set());
+    byBucket.get('uploads')!.add(p.storage_path as string);
+  }
+
   // 2. Release consent rows FIRST. They survive deletion with their FKs
   // nulled (050's design); nulling them explicitly up front means that on
   // a database without migration 056 (whose append-only trigger would also
@@ -563,6 +572,8 @@ async function deleteOwnThings(admin: Admin, userId: string, mustDelete: MustDel
   await mustDelete('workout_exercises', 'profile_id');
   await mustDelete('workout_routine_exercises', 'profile_id');
   await mustDelete('training_pins', 'profile_id');
+  await mustDelete('training_goals', 'profile_id');
+  await mustDelete('progress_photos', 'profile_id');
   await mustDelete('workout_routines', 'profile_id');
   await mustDelete('workout_sessions', 'profile_id');
 }

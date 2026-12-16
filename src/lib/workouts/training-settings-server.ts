@@ -8,7 +8,7 @@ import { guardianAllows, settingsOfRow, WEIGHT_SUGGESTIONS_AUDIT_FIELD, type Tra
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is untyped across the app
 type Admin = SupabaseClient<any, 'public', any>;
 
-const COLS = 'suggestions_enabled, rir_calibrated, rir_calibration_error, rir_calibration_session, weight_step, guardian_allows';
+const COLS = 'suggestions_enabled, rir_calibrated, rir_calibration_error, rir_calibration_session, weight_step, weight_on_charts, guardian_allows';
 
 /** The profile's settings; defaults when it has no row yet. A read error reads as the defaults (suggestions off), said in the log. */
 export async function readTrainingSettings(admin: Admin, profileId: string): Promise<TrainingSettings> {

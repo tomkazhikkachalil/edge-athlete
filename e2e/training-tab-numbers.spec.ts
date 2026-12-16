@@ -104,8 +104,9 @@ async function numbers(browser: Browser, phone: boolean) {
     await expect(card).toContainText('5\'10"');
     await expect(card).toContainText('178 lbs');
     await expect(card.locator('[data-training-body-age]')).toContainText('18');
-    // A test's change is a readable number.
-    await page.getByText('Vertical Jump', { exact: true }).first().click();
+    // A test's change is a readable number (the tests are on Progress since Task F, Dec 15 2026).
+    await page.goto('/athlete?tab=training&view=progress');
+    await page.getByText('Vertical Jump', { exact: true }).first().click({ timeout: 30_000 });
     await expect(page.getByText('+1.3 in since first recorded')).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
     // The settings window opens with what is saved, not blank.
@@ -135,7 +136,7 @@ async function numbers(browser: Browser, phone: boolean) {
     await admin.from('profiles').update({ vitals_privacy: { hidden: false, body: true, records: false, workouts: false } }).eq('id', owner.id);
     await v.reload();
     await expect(v.getByRole('tablist', { name: 'Training views' })).toBeVisible({ timeout: 40_000 });
-    await expect(v.getByText('Vertical Jump', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(v.locator('[data-training-body="visitor"]')).toBeVisible({ timeout: 20_000 });
     await expect(cardV.locator('[data-training-body-age]')).toHaveText('18Age');
     await expect(cardV).not.toContainText('Height');
     await expect(cardV).not.toContainText('Weight');

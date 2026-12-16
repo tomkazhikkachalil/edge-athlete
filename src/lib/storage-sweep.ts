@@ -139,7 +139,9 @@ export function collectSetMediaPaths(mediaValues: unknown[]): string[] {
  */
 // activities/ (245): a GPS stream's path is a bare column (activities.stream_path);
 // its owner's delete and the account-deletion engine remove it, never the sweep.
-export const PROTECTED_PREFIXES = ['org-logos/', 'org-media/', 'contest-media/', 'team-logos/', 'activities/'] as const;
+// progress/ (344): a progress photo's path is a bare column (progress_photos.storage_path);
+// the athlete's own delete and the account-deletion engine remove it, never the sweep.
+export const PROTECTED_PREFIXES = ['org-logos/', 'org-media/', 'contest-media/', 'team-logos/', 'activities/', 'progress/'] as const;
 
 export function isProtectedPath(path: string): boolean {
   return PROTECTED_PREFIXES.some(prefix => path.startsWith(prefix));

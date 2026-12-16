@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { BODY_METRIC_CATEGORIES } from '@/lib/body-metrics-config';
-import { Plus, Ruler, Dumbbell, ChevronDown, Lock } from 'lucide-react';
+import { Plus, Dumbbell, ChevronDown, Lock } from 'lucide-react';
 import AddBodyMetricModal from './AddBodyMetricModal';
 import CreatePostModal from './CreatePostModal';
 import MediaGridItem from './media/MediaGridItem';
@@ -30,6 +29,11 @@ import TrainingCard, { TrainingCardError, TrainingCardSkeleton } from './trainin
 import StrongestLifts from './training/StrongestLifts';
 import LatestClips from './training/LatestClips';
 import RoutinesView from './training/RoutinesView';
+import BodyView from './training/BodyView';
+import GoalsCard from './training/GoalsCard';
+import ProgressPhotos from './training/ProgressPhotos';
+import { useWeightOnCharts } from './training/useWeightOnCharts';
+import { weighInsOf } from '@/lib/training/body';
 import { EXERCISE_CATALOG } from '@/lib/workout-config';
 import { MUSCLE_TAGS } from '@/lib/workouts/muscles';
 import { builderExercise, exercisesForMuscles } from '@/lib/workouts/routine-list';
@@ -51,8 +55,6 @@ import TrainingMuscles from './training/TrainingMuscles';
 import PinnedBests from './training/PinnedBests';
 import { useTrainingPins } from '@/hooks/useTrainingPins';
 import { isPinned, type TrainingPin } from '@/lib/training/pins';
-import StatBubbleCard from './training/StatBubbleCard';
-import MetricBubbleCard from './training/MetricBubbleCard';
 import MetricDetailOverlay from './training/MetricDetailOverlay';
 import TrainingCalendar from './training/TrainingCalendar';
 import WorkoutPage from './training/WorkoutPage';
@@ -64,8 +66,6 @@ import WeeklyActivityOverlay from './training/WeeklyActivityOverlay';
 import TrainingSettingsModal from './training/TrainingSettingsModal';
 import StartSessionSheet from './workouts/StartSessionSheet';
 import SectionEmptyState from './SectionEmptyState';
-import { categoryAccent } from './training/category-colors';
-import { useTheme } from '@/lib/use-theme';
 import type { BodyMetricEntry } from './training/metric-stats';
 import type { TrainingPrivacy } from '@/lib/training-privacy';
 
@@ -145,7 +145,6 @@ const ACTIVITY_TILES_FIRST = 6;
 
 export default function TrainingTab({ profileId, currentUserId, isOwnProfile = false, focusSection, athleteName }: TrainingTabProps) {
   const router = useRouter();
-  const { theme } = useTheme();
   // A body measurement also writes profiles.height_cm / weight_display — the
   // shared profile (Edit Profile, Settings → Account) must follow it.
   const { refreshProfile, profile: ownProfile, managedProfiles, initialAuthCheckComplete } = useAuth();
@@ -464,6 +463,9 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // ONE system of bests (Training redesign PR 6, Nov 11 2026): a lift's numbers are its exercise's
   // (logged sets and tested maxes). What Progress's body part holds is everything else: the tests and the body.
   const testMetrics = useMemo(() => bodyMetrics.filter(entry => entry.metric_category !== 'strength'), [bodyMetrics]);
+  // Task F: the weigh-ins (the existing body metrics history), oldest first, for the weight line and the lift charts.
+  const weighIns = useMemo(() => weighInsOf(bodyMetrics), [bodyMetrics]);
+  const weightOnCharts = useWeightOnCharts(ownsTab);
   const [showAllActivity, setShowAllActivity] = useState(false);
   const shownActivityPosts = showAllActivity ? trainingPosts : trainingPosts.slice(0, ACTIVITY_TILES_FIRST);
 
@@ -487,8 +489,6 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     if (!bodyMetricsByMetric[entry.metric_key]) bodyMetricsByMetric[entry.metric_key] = [];
     bodyMetricsByMetric[entry.metric_key].push(entry);
   }
-
-  const totalMetrics = Object.keys(bodyMetricsByMetric).length;
 
   // Height/weight for the hero — pre-formatted, null when unset (or privacy-
   // hidden for a non-owner, since currentBodyMetrics is API-gated). Both null → the
@@ -776,119 +776,28 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         onTogglePin={pins.toggle}
         // Hard sets per muscle over a period — the athlete's alone (redrawn in Task C).
         muscles={ownsTab ? <TrainingMuscles profileId={profileId} range={range} onRange={changeRange} area={area} onArea={changeArea} onOpenLift={openLiftPage} onBuildRoutine={buildRoutine} /> : null}
-        // Height and weight, and every test (redrawn in Task F).
+        // Body weight on a lift's chart: the athlete's own setting, their own weigh-ins.
+        bodyWeight={weightOnCharts.on ? weighIns : undefined}
+        // Goals: the athlete's side only (a full guardian reads and changes nothing).
+        goals={ownerView ? <GoalsCard profileId={profileId} canEdit={ownsTab} reloadKey={cardEpoch} /> : null}
+        // A fitness test is added from the tests card (the athlete's own key).
+        onAddTest={isOwnProfile ? () => setShowAddBodyMetric(true) : undefined}
+        // Body: the weight line, Weigh in, the tiles, the progress photos (Task F).
         body={
-
-      <>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 empty:hidden">
-        {/* Owners update height/weight via the header gear (each save also
-            appends a dated timeline entry); DOB stays an Edit Profile job and
-            shows only inside the owner's detail overlay. */}
-        {/* Dec 10 2026 (Tom): the owner sees all three. A visitor sees what the server sent: height and
-            weight unless Body is private, and the age as a NUMBER the server worked out (never the birth
-            date; on a child's profile only when a guardian turned it on). With none of them, no card. */}
-        {currentBodyMetrics && bodyTiles.length > 0 && (
-          <StatBubbleCard
-            span="lg"
-            icon={Ruler}
-            iconClassName={categoryAccent('body').text}
-            iconBgClassName={categoryAccent('body').chip}
-            label="Body metrics"
-            onOpen={() => setShowBodyOverlay(true)}
-            staggerIndex={2}
-          >
-            <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${bodyTiles.length}, minmax(0, 1fr))` }} data-training-body-card>
-              {bodyTiles.includes('height') && (
-                <div className="text-center">
-                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{formatHeight(currentBodyMetrics.heightCm)}</div>
-                  <div className="text-xs text-muted uppercase tracking-wide">Height</div>
-                </div>
-              )}
-              {bodyTiles.includes('weight') && (
-                <div className="text-center">
-                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">
-                    {currentBodyMetrics.weightDisplay && currentBodyMetrics.weightUnit
-                      ? `${currentBodyMetrics.weightDisplay} ${currentBodyMetrics.weightUnit}`
-                      : formatWeightWithUnit(currentBodyMetrics.weightKg, currentBodyMetrics.weightUnit)}
-                  </div>
-                  <div className="text-xs text-muted uppercase tracking-wide">Weight</div>
-                </div>
-              )}
-              {bodyTiles.includes('age') && (
-                <div className="text-center" data-training-body-age>
-                  <div className="text-xl sm:text-2xl font-bold text-primary mb-0.5">{currentBodyMetrics.age ?? '—'}</div>
-                  <div className="text-xs text-muted uppercase tracking-wide">Age</div>
-                </div>
-              )}
-            </div>
-          </StatBubbleCard>
-        )}
-      </div>
-
-      {/* ── Metrics library — bubbles by category; history behind a tap ── */}
-      <div>
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h3 className="text-base font-bold text-primary">Tests</h3>
-            {totalMetrics > 0 && (
-              <p className="text-xs text-muted mt-0.5">{totalMetrics} tracked</p>
-            )}
-          </div>
-          {isOwnProfile && (
-            <button
-              onClick={() => setShowAddBodyMetric(true)}
-              className="tr-pill flex items-center gap-1.5 px-4 py-2 bg-brand text-white rounded-full text-sm font-semibold hover:bg-brand-hover transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              Add Metric
-            </button>
-          )}
-        </div>
-
-        {totalMetrics === 0 ? (
-          <SectionEmptyState
-            icon={Ruler}
-            title="No tests recorded yet"
-            body="Track physical development over time — speed, conditioning and body metrics. Lifting numbers live on each exercise's page."
-            cta={isOwnProfile ? { label: 'Add First Metric', onClick: () => setShowAddBodyMetric(true) } : undefined}
+          <BodyView
+            isSelf={ownsTab}
+            ownerSide={ownerView}
+            firstName={firstName}
+            current={currentBodyMetrics}
+            tiles={bodyTiles}
+            weighIns={ownerView ? weighIns : []}
+            onWeighIn={() => setShowTrainingSettings(true)}
+            onHistory={() => setShowBodyOverlay(true)}
+            weightOnCharts={weightOnCharts.on}
+            onWeightOnCharts={weightOnCharts.set}
+            weightOnChartsFailed={weightOnCharts.failed}
+            photos={<ProgressPhotos />}
           />
-        ) : (
-          <div className="space-y-6">
-            {BODY_METRIC_CATEGORIES.filter(category => category.key !== 'strength').map(category => {
-              const categoryMetrics = category.metrics.filter(
-                m => bodyMetricsByMetric[m.key] && bodyMetricsByMetric[m.key].length > 0
-              );
-              if (categoryMetrics.length === 0) return null;
-
-              return (
-                <div key={category.key}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: theme === 'dark' ? categoryAccent(category.key).hexDark : categoryAccent(category.key).hex }}
-                      aria-hidden="true"
-                    />
-                    <h4 className={`text-sm font-semibold ${categoryAccent(category.key).text}`}>{category.label}</h4>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {categoryMetrics.map((m, i) => (
-                      <MetricBubbleCard
-                        key={m.key}
-                        metricKey={m.key}
-                        entries={bodyMetricsByMetric[m.key]}
-                        staggerIndex={i}
-                        onOpen={() => setMetricOverlayKey(m.key)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      </>
         }
       />
       )}

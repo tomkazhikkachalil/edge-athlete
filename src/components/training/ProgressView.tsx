@@ -15,6 +15,7 @@ import { parseDateLocal } from '@/lib/formatters';
 import { formatPr, type PrKind } from '@/lib/workouts/prs';
 import type { ExerciseSummary } from '@/lib/workouts/exercise-list';
 import type { LiftClip } from '@/lib/training/clips';
+import type { WeighIn } from '@/lib/training/body';
 import type { TrainingPin } from '@/lib/training/pins';
 import type { ProgressShow } from '@/lib/training/views';
 import { filterRecords, orderLifts, RECORDS_FILTERS, type ProgressRange, type RecordsFilter } from '@/lib/training/progress';
@@ -62,9 +63,15 @@ interface ProgressViewProps {
   /** The muscle map and the body view, drawn by the tab. */
   muscles: ReactNode;
   body: ReactNode;
+  /** The goals card (the athlete's side only), drawn by the tab under the lift. */
+  goals?: ReactNode;
+  /** The athlete's weigh-ins, when "Show weight on lift charts" is on: the lift's chart draws them dashed. */
+  bodyWeight?: readonly WeighIn[];
+  /** The athlete's own key to record a fitness test. */
+  onAddTest?: () => void;
 }
 
-export default function ProgressView({ profileId, owner, firstName, show, lift, range, filter, onShow, onLift, onRange, onFilter, onOpenSession, onOpenTest, tests, reloadKey, onBestsChanged, pins, onTogglePin, onDirtyChange, muscles, body }: ProgressViewProps) {
+export default function ProgressView({ profileId, owner, firstName, show, lift, range, filter, onShow, onLift, onRange, onFilter, onOpenSession, onOpenTest, tests, reloadKey, onBestsChanged, pins, onTogglePin, onDirtyChange, muscles, body, goals, bodyWeight, onAddTest }: ProgressViewProps) {
   const { user } = useAuth();
   const isSelf = user?.id === profileId;
   const [mine, setMine] = useState(0);
@@ -208,6 +215,7 @@ export default function ProgressView({ profileId, owner, firstName, show, lift, 
               onTogglePin={onTogglePin}
               onOpenSession={onOpenSession}
               onDirtyChange={onDirtyChange}
+              bodyWeight={bodyWeight}
             />
           )}
           {ready && !hidden && !openRef && (
@@ -220,6 +228,9 @@ export default function ProgressView({ profileId, owner, firstName, show, lift, 
           )}
 
           {!openRef && addAny}
+
+          {/* ── Goals: the athlete's side only (drawn by the tab) ── */}
+          {goals}
 
           {/* ── Fitness tests: one tile per test, its latest value; "All records" is the grid ── */}
           {(testTiles.length > 0 || (ready && !hidden && lifts.length > 0)) && (
@@ -250,6 +261,12 @@ export default function ProgressView({ profileId, owner, firstName, show, lift, 
                     </li>
                   ))}
                 </ul>
+              )}
+              {onAddTest && (
+                <button type="button" onClick={onAddTest} className="ea-gym-key mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-semibold" data-training-test-add="">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add a test
+                </button>
               )}
             </TrainingCard>
           )}
