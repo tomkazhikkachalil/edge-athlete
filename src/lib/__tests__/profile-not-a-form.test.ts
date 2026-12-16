@@ -60,8 +60,10 @@ describe('the own profile is a profile, not a settings form', () => {
     expect(sports).not.toMatch(/data-sports-empty|onAddSports|No sports yet/);
     expect(sports).toMatch(/if \(cards\.length === 0\) return null;/);
     expect(sports).toMatch(/data-sport-pin=\{card\.sportKey\}/); // Tom, Oct 25 2026: pins stay on the profile
-    const hero = code('src/components/training/TrainingHero.tsx');
+    // The Training profile card took the old hero's place (redesign Task A; the hero was removed in Task H,
+    // Dec 16 2026): it shows only the facts it is handed, and asks for none.
+    const hero = code('src/components/training/TrainingProfileCard.tsx');
     expect(hero).not.toMatch(/Add your height|Add your weight/);
-    expect(hero).toMatch(/const showBody = Boolean\(heightDisplay \|\| weightDisplay\);/);
+    expect(hero).toContain('const facts = [height, weight, age !== null ? String(age) : null].filter((v): v is string => !!v);');
   });
 });

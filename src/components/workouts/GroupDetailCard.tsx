@@ -14,7 +14,7 @@ import { useLiftUnit } from '@/hooks/useLiftUnit';
 // ── A finished workout's superset / circuit — compact, swipeable (Oct 13 2026)
 // Tom: "the finished post shows groups as a compact swipeable card with the
 // round count and a summary line, expanding on tap." One renderer for the
-// feed post (WorkoutPostCard) AND the history card (WorkoutCard), so the two
+// feed post (WorkoutPostCard) AND the Workout page (WorkoutPage), so the two
 // can never disagree. The header — "Circuit · 4 rounds · 1,200 lbs" — is a
 // button: collapsed, the rounds ride a RoundsTrack (one slide per round);
 // expanded, every round vertically, the Oct 12 list. Single exercises never

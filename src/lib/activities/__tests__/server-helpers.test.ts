@@ -33,7 +33,7 @@ describe('weekly totals', () => {
       expect(source, route).toContain("clientToday(url.searchParams.get('today'))");
       expect(source, route).not.toContain('toISOString().slice(0, 10)');
     }
-    expect(readFileSync(path.join(process.cwd(), 'src/components/training/TrainingHistory.tsx'), 'utf8')).toContain('today: dayKey(new Date())');
+    // (The History list that sent its own day was removed with the old views, Task H, Dec 16 2026; the routes keep the rule.)
   });
 
   it('returns every one of 12 weeks oldest first, folding by local date', () => {

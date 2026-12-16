@@ -100,8 +100,9 @@ describe('one exercise, session by session', () => {
     expect(sessionChartPoints(exerciseTimeline([tested], 'bench_press'))).toEqual({ kind: null, points: [] });
     expect(sessionChartPoints([])).toEqual({ kind: null, points: [] });
     // The page asks this rule, not its own filter.
-    const page = readFileSync(join(process.cwd(), 'src/components/training/ExerciseDetailOverlay.tsx'), 'utf8');
-    expect(page).toContain('sessionChartPoints(detail?.timeline ?? [])');
+    // (The lift's card on Progress since the redesign; the old exercise window was removed in Task H, Dec 16 2026.)
+    const page = readFileSync(join(process.cwd(), 'src/components/training/LiftCard.tsx'), 'utf8');
+    expect(page).toContain('sessionChartPoints(timeline)');
   });
 });
 

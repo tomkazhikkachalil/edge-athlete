@@ -86,9 +86,10 @@ describe('the stack badge', () => {
 describe('set images open the in-app viewer (Oct 17 2026)', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
   it('never a link to a new window; the one viewer, portalled', () => {
-    for (const f of ['ExerciseMediaStrip', 'GroupDetailCard', 'WorkoutDetailItems', 'WorkoutPostCard', 'WorkoutCard']) {
+    for (const f of ['ExerciseMediaStrip', 'GroupDetailCard', 'WorkoutDetailItems', 'WorkoutPostCard']) {
       expect(read(`src/components/workouts/${f}.tsx`), f).not.toMatch(/target="_blank"/);
     }
+    expect(read('src/components/training/WorkoutPage.tsx')).not.toMatch(/target="_blank"/);
     const host = read('src/components/workouts/WorkoutDetailItems.tsx');
     expect(host).toMatch(/<MediaLightbox/);
     expect(host).toMatch(/createPortal\(/);
@@ -116,8 +117,8 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     expect(lines).toMatch(/aria-expanded=\{isOpen\}[^>]*data-post-set-line=\{key\}/);
     // 340 (Dec 10 2026): the line is written in the reader's lifting unit.
     expect(lines).toMatch(/exerciseSummaryLine\(item\.exercise\.sets, liftUnit\)/);
-    // The Training history card passes no `lines`: its details are as they were.
-    expect(read('src/components/workouts/WorkoutCard.tsx')).not.toMatch(/<WorkoutDetailItems [^>]*lines/);
+    // The Workout page draws the same lines (redesign Task D); the old history card, which passed none, was removed in Task H (Dec 16 2026).
+    expect(read('src/components/training/WorkoutPage.tsx')).toMatch(/<WorkoutDetailItems [^>]*lines/);
     const items = read('src/components/workouts/WorkoutDetailItems.tsx');
     expect(items).toMatch(/bg-violet-50\/30 dark:bg-violet-950\/20/);
   });

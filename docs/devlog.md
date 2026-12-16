@@ -1,5 +1,25 @@
 # Development Log
 
+## December 16, 2026 (01:26) — Training tab redesign, Task H: the old screens removed
+
+Task G is live: #1784 merged as `fc8fa1d7`; `/api/health` on production shows `fc8fa1d7`; the production smoke probe at that commit passed 15 at large width and 3 at phone width, with the same three launch-gate failures (`landing`, `org-site`, the signed-out step of `tab-bar`). A first large-width run started while production was still switching deployments and also failed `follow-request`; the rerun on the new deployment passed it. This entry is Task H, the last of the nine. No migration, no behaviour change.
+
+**Removed** (2,235 lines; each had no importer left): `TrainingHero`, `TrainingViewSwitcher`, `TrainingHistory`, `TrainingTimeline`, `ActivityHistoryRow`, `ActivityWeekTotals`, `SessionPage`, `TrainingExercises`, `ExerciseDetailOverlay`, `ProgressRing`, `StreakBadge`, `StatBubbleCard`, `MetricBubbleCard`, the Training `WorkoutCard`, `WorkoutRoutinesModal` (unused before this program too), and `src/lib/training/derive.ts` with its test.
+
+**Pins.** Thirteen unit test files read a removed file. Each now reads the screen that took its place (`WorkoutPage`, `LiftCard`, `TrainingProfileCard`, the Progress and Calendar screens). Two assertions were retired with the code they read: the History list sending its own day, and the old card's own "Finish posting" marker (the Workout page's is pinned in the same test).
+
+**Kept, and why.** Pinned bests (plan decision 10 was never answered; the Overview draws them). `WeeklyActivityOverlay` (the weeks card opens it). `RoutineManager` (Settings → Routines). The pure folds in `src/lib/training/history.ts` and `timeline.ts` with their tests, per the plan ("the rules stay"); ten of their exports (`groupByMonth`, `timelineWeeks`, `weekRange` and others) have no screen calling them now.
+
+**Docs.** `workouts-and-sessions.md`: the "Training is four views" section says it was replaced and names what took each screen's place. `ui-conventions.md`: the sport picker's favourite control is a switch, not a star.
+
+**Gates.** `npm run verify` exit 0 (768 test files, 7,848 tests, the build compiled). Guardrails, blocklists, `check:schema`, `check:schema:prod` exit 0. `npm audit --omit=dev` not rerun (one moderate `semver` advisory stands, see the entry below).
+
+**Staging e2e, local server.** Large width: `training`, `training-calendar`, `training-guardian-view`. Phone width: `training-mobile`, `training-pins`, `training-history`. All passed.
+
+**Not run.** The other Training specs (no source they load changed: the removed files had no importer, and the build proves it). WebKit, Android, Brave, Firefox.
+
+**Open with Tom.** Task F2 (closing the direct database read of workout and body tables, migration 346): not built, needs his go-ahead. Pinned bests: keep or retire. Migrations 336 and 339 are not in the departed-account classification. The unused folds above: keep or remove.
+
 ## December 16, 2026 (00:46) — Training tab redesign, Task G: visitors, the states, the large screen
 
 Tasks E and F are live: #1782 merged as `33f97415`, #1783 as `26b1c1a6`; `/api/health` on production shows `26b1c1a6`; migrations 342–345 are on production (`check:schema:prod` exit 0); the production smoke probe passed 15 at large width and 3 at phone width with the same three launch-gate failures (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task G. No migration.

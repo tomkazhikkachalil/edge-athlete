@@ -12,7 +12,8 @@ const src = (p: string) => fs.readFileSync(path.join(process.cwd(), 'src', p), '
 
 describe('a guardian reads the owner\'s Training and writes nothing', () => {
   const tab = src('components/TrainingTab.tsx');
-  const card = src('components/workouts/WorkoutCard.tsx');
+  // The Workout page (the old workout card was removed in Task H, Dec 16 2026).
+  const card = src('components/training/WorkoutPage.tsx');
 
   it('the guardian is a full guardian seat of THIS profile, never the athlete', () => {
     expect(tab).toContain('const guardianView = !isOwnProfile && managedProfiles.some(p => p.id === profileId);');
@@ -25,7 +26,8 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
     // The not-posted mark is the workout card's (the Overview's "Recent sessions" rows left with the
     // Training tab redesign, Task A, Dec 14 2026; the Calendar's list still draws every workout as a card).
     expect(card).toContain('{!session.post_id && !session.share_decided_at && guardianView && !isOwnProfile && (');
-    expect(card).toContain('(isOwnProfile || guardianView) && (summary.restSeconds ?? 0) > 0');
+    expect(card).toContain('const ownerSide = isOwnProfile || guardianView;');
+    expect(card).toContain('ownerFacts={ownerSide}');
   });
 
   it('`ownerView` gates reads only: nothing that writes is opened by it', () => {
@@ -59,8 +61,7 @@ describe('a guardian reads the owner\'s Training and writes nothing', () => {
     expect(page).toContain('{isOwnProfile && entries.length > 0 && (');
     expect(page).toContain('!session.post_id && !session.share_decided_at && guardianView && !isOwnProfile && (');
     // The card: the owner's row of actions and the Finish-posting button never follow the guardian flag.
-    expect(card).toContain('!session.post_id && !session.share_decided_at && isOwnProfile && onShare && (');
-    expect(card).toMatch(/\{isOwnProfile && \(\s*\n/);
+    expect(card).toContain('{!session.post_id && !session.share_decided_at && isOwnProfile && (');
     // (The props line names every prop; it is not a use.)
     const guardianLines = card.split('\n').filter(l => /\bguardianView\b/.test(l) && !l.includes('guardianView = false'));
     for (const l of guardianLines) expect(/onClick|onEdit|onShare\(|onDeleted|fetch\(/.test(l), l).toBe(false);
