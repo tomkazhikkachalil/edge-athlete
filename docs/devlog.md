@@ -6,7 +6,7 @@ Task G is live: #1784 merged as `fc8fa1d7`; `/api/health` on production shows `f
 
 **Removed** (2,235 lines; each had no importer left): `TrainingHero`, `TrainingViewSwitcher`, `TrainingHistory`, `TrainingTimeline`, `ActivityHistoryRow`, `ActivityWeekTotals`, `SessionPage`, `TrainingExercises`, `ExerciseDetailOverlay`, `ProgressRing`, `StreakBadge`, `StatBubbleCard`, `MetricBubbleCard`, the Training `WorkoutCard`, `WorkoutRoutinesModal` (unused before this program too), and `src/lib/training/derive.ts` with its test.
 
-**Pins.** Thirteen unit test files read a removed file. Each now reads the screen that took its place (`WorkoutPage`, `LiftCard`, `TrainingProfileCard`, the Progress and Calendar screens). Two assertions were retired with the code they read: the History list sending its own day, and the old card's own "Finish posting" marker (the Workout page's is pinned in the same test).
+**Pins.** Twelve unit test files read a removed file. Each now reads the screen that took its place (`WorkoutPage`, `LiftCard`, `TrainingProfileCard`, the Progress and Calendar screens). Two assertions were retired with the code they read: the History list sending its own day, and the old card's own "Finish posting" marker (the Workout page's is pinned in the same test).
 
 **Kept, and why.** Pinned bests (plan decision 10 was never answered; the Overview draws them). `WeeklyActivityOverlay` (the weeks card opens it). `RoutineManager` (Settings → Routines). The pure folds in `src/lib/training/history.ts` and `timeline.ts` with their tests, per the plan ("the rules stay"); ten of their exports (`groupByMonth`, `timelineWeeks`, `weekRange` and others) have no screen calling them now.
 
