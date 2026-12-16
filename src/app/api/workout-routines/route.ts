@@ -8,7 +8,11 @@ import {
   validateRoutinePayload,
   type ServerRoutineRow,
 } from '@/lib/workouts/routines';
+import { isRoutineSort, pageRoutines, searchRoutines, sortRoutines } from '@/lib/workouts/routine-list';
 import { reportRouteError } from '@/lib/observability/report';
+
+/** The athlete's own planning data: never stored by a browser or a shared cache. */
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
 /**
  * Saved workout routines (presets). Owner-only in both directions — routines
@@ -16,6 +20,9 @@ import { reportRouteError } from '@/lib/observability/report';
  * profileId param and no public branch (contrast /api/workouts GET).
  *
  * GET  /api/workout-routines            → { routines } newest-updated first
+ * GET  /api/workout-routines?limit=20&offset=0&q=&sort=all|favourites|recent|az
+ *                                       → { routines, next, total, count }: one page of the searched,
+ *                                         sorted list, favourites first (routine-list.ts)
  * POST /api/workout-routines            → { name, exercises } — create;
  *      409 on a duplicate name (case-insensitive), 400 at the routine cap
  */
@@ -54,12 +61,29 @@ export async function GET(request: NextRequest) {
       else done.set(row.routine_id, { lastDoneAt: row.started_at, sessionCount: 1 });
     }
 
-    return NextResponse.json({
-      routines: ((rows ?? []) as unknown as ServerRoutineRow[]).map(row => {
-        const routine = serverToRoutine(row);
-        return { ...routine, lastDoneAt: done.get(routine.id)?.lastDoneAt ?? null, sessionCount: done.get(routine.id)?.sessionCount ?? 0 };
-      }),
+    const routines = ((rows ?? []) as unknown as ServerRoutineRow[]).map(row => {
+      const routine = serverToRoutine(row);
+      return { ...routine, lastDoneAt: done.get(routine.id)?.lastDoneAt ?? null, sessionCount: done.get(routine.id)?.sessionCount ?? 0 };
     });
+
+    // Training → Routines (Task E): `?limit=` asks for one page of the searched, sorted list (favourites first).
+    // Without it the answer is every routine, newest-updated first, as the start screen and Settings read it.
+    const query = new URL(request.url).searchParams;
+    const limitParam = query.get('limit');
+    if (limitParam !== null) {
+      const limit = Number(limitParam);
+      const offset = Number(query.get('offset') ?? '0');
+      const sort = query.get('sort') ?? 'all';
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50 || !Number.isInteger(offset) || offset < 0 || !isRoutineSort(sort)) {
+        return NextResponse.json({ error: 'Invalid page' }, { status: 400, headers: NO_STORE });
+      }
+      const listed = sortRoutines(searchRoutines(routines, query.get('q')), sort);
+      const page = pageRoutines(listed, offset, limit);
+      // `count` is every routine the athlete has (the cap), `total` the ones this search and sort hold.
+      return NextResponse.json({ routines: page.items, next: page.next, total: listed.length, count: routines.length }, { headers: NO_STORE });
+    }
+
+    return NextResponse.json({ routines });
   } catch (error) {
     if (error instanceof Response) return error;
     reportRouteError('GET /api/workout-routines error:', error);

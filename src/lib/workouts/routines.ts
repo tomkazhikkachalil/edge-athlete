@@ -49,6 +49,8 @@ export interface WorkoutRoutine {
   /** 335. A routine made before it reads `empty`. */
   weightsMode: RoutineWeightsMode;
   exercises: RoutineExercise[];
+  /** 342: the athlete's favourite (Training → Routines lists these first). False on a row read before 342. */
+  isFavourite: boolean;
   createdAt: string;
   updatedAt: string;
   /** The list route adds these two from the routine's finished workouts (workout_sessions.routine_id); absent elsewhere. */
@@ -56,7 +58,10 @@ export interface WorkoutRoutine {
   sessionCount?: number;
 }
 
-export const MAX_ROUTINES = 30;
+/** The spec's list "has no limit"; one account still cannot grow without bound (it was 30 until Task E, Dec 15 2026). */
+export const MAX_ROUTINES = 200;
+/** A planned set's reps in the builder: 1 to 50. */
+export const MAX_ROUTINE_REPS = 50;
 export const MAX_ROUTINE_EXERCISES = MAX_EXERCISES;
 export const MAX_TARGET_SETS = 10;
 export const MAX_ROUTINE_NAME = 120;
@@ -289,7 +294,7 @@ export function routineToEntries(exercises: RoutineExercise[], mint: () => strin
 
 /** Supabase select for a routine with nested exercises (routes share it). */
 export const ROUTINE_SELECT = `
-  id, name, weights_mode, created_at, updated_at,
+  id, name, weights_mode, is_favourite, created_at, updated_at,
   exercises:workout_routine_exercises (
     name, exercise_key, category, position, notes, target_sets, group_id, group_kind, group_rounds, sets
   )
@@ -348,6 +353,7 @@ export interface ServerRoutineRow {
   id: string;
   name: string;
   weights_mode?: RoutineWeightsMode | null;
+  is_favourite?: boolean | null;
   created_at: string;
   updated_at: string;
   exercises?: ServerRoutineExerciseRow[];
@@ -358,6 +364,7 @@ export function serverToRoutine(row: ServerRoutineRow): WorkoutRoutine {
     id: row.id,
     name: row.name,
     weightsMode: row.weights_mode === 'weights' ? 'weights' : 'empty',
+    isFavourite: row.is_favourite === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     exercises: [...(row.exercises ?? [])]

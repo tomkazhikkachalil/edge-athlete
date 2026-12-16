@@ -1,5 +1,27 @@
 # Development Log
 
+## December 15, 2026 (09:19) — Training tab redesign, Task E: Routines (the list, the favourite, the builder)
+
+Task D is live: #1781 merged as `4db91bca`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task E. One migration (342); no stored workout changed.
+
+**What changed.** The Routines tab held the old routine list. It is now its own screen (`RoutinesView`): "New routine", a search, four sort keys (All, Favourites, Recent, A to Z) with favourites first under each, and the list read twenty at a time as it scrolls. A row has a colour tile, the name, "N exercises · N sets" and when it was last done; it opens in place to the whole workout, one line an exercise ("3 × 5 · 200 lbs", or "no weight" for a routine saved without weights), with the favourite switch (the sport picker's `PinSwitch`), Start (the routine's start screen) and Edit. The builder (`RoutineBuilder`) is a step in the address (`&routine=new`, `&routine=<id>`): a name; Start from Blank, Past workout or My routine; set and rep steppers; reorder by dragging the handle or with the arrow keys on it; the exercise picker and a quick-add row of the most used exercises; "Remember my weights" when there are weights to remember; Save. Edit is the same screen with "Delete routine", which asks first. "Build a routine for these" on the muscle map now opens the builder with one catalog exercise a muscle already in it.
+
+**In the database.** Migration 342 adds `workout_routines.is_favourite` (false by default; one writer, the routine's own PATCH). Applied on staging (`342 APPLIED | 1 | false | 0 | 342`, `check:schema` exit 0). Production: Tom runs it in the SQL editor before the merge; the code selects the column by name. The routine cap is 200 (it was 30). The list route pages, searches and sorts on the server (`?limit=&offset=&q=&sort=`) and answers `private, no-store`; without `limit` it answers as before, so Settings → Routines and the start screen are unchanged.
+
+**Rules, each pinned by a vitest test** (`src/lib/workouts/routine-list.ts`, 32 tests): search, the four sorts, favourites first, pages of twenty, the colour tile from the id, the preview lines and "no weight", the set and rep steppers and their limits, a picked exercise at 3 sets of 8, moving a row, "Remember my weights" off, quick add, and the exercise chosen for a muscle.
+
+**Differs from the spec.** "Saved workouts" is not built (plan decision 13: there is no bookmark for a workout and the storage list allows no new table). The colour tile is derived from the routine's id, not stored (decision 12). The list has a ceiling of 200, not "no limit" (decision 11). "Remember my weights" is a switch and is hidden for a blank routine, which has no weights (decision 14); the builder has no per-set weight entry. The exercises "Build a routine for these" puts in the builder are chosen from the catalog by muscle; the spec does not say which.
+
+**Proof.** `e2e/training-routines.spec.ts` on staging, Chromium, at 375 and 1280: fifty routines (20, 40, 50 as the list scrolls, each once), search, each sort, the preview lines, 44 px targets, the favourite stored and first after a reload, blank / past workout / my routine each saved and read back from the route, the discard question, Edit from the preview and from its address, Delete with its question, and a visitor: no Routines tab, an empty answer from the route, PATCH and DELETE on the athlete's routine refused. `workout-muscles-view` (the seeded builder) and `training-shell` updated and passing at phone width.
+
+**Gates.** `npm run verify` exit 0 (768 test files, 7,828 tests, build compiled); `npm audit --omit=dev` 0 vulnerabilities; guardrails, blocklists and `check:schema` exit 0. `check:schema:prod` waits for 342 on production.
+
+**Not passing, not run.** `e2e/workout-routine-preview.spec.ts` (the routine's start screen, not changed here) ran out of time at phone width on the local dev server, at a tap on the slide key; the dev server's own tools badge sits in that corner, which is my reading of the cause and is not confirmed against a production build. CI runs it against a build. WebKit, Android, Brave and Firefox were not run; dark was looked at on a phone only.
+
+**A slip of mine.** Migration 342 went to staging while a CI smoke run on main was still in progress (the standing rule says wait). It adds one column with a default and the smoke run passed; nothing else was touched.
+
+**Found, fixed in passing.** My local server reloaded pages in a loop when started over a `.next` left by a production build; a restart cleared it. In development the seeded builder pushed two history entries (the effect runs twice under StrictMode); the address is now the guard.
+
 ## December 15, 2026 (07:32) — Training tab redesign, Task D: the Calendar, the Workout page, and what a visitor is sent
 
 Task C is live: #1780 merged as `639c5bf5`, `/api/health` on production shows it; the production smoke probe passed 15 at large width and 3 at phone width, with the same three launch-gate failures as before (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task D. No migration, no stored data changed.

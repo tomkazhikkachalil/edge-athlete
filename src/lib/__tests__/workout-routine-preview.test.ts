@@ -29,7 +29,7 @@ const set = (n: number, reps: number | null, weight: number | null, extra: Parti
 const ex = (name: string, exerciseKey: string | null, sets: EntrySet[], category: EntryExercise['category'] = 'strength'): EntryExercise => ({ clientId: `c-${name}`, name, exerciseKey, category, notes: null, sets });
 const planned = (reps: number | null, weight: number | null) => ({ reps, weight, weightUnit: weight === null ? null : ('lbs' as const), durationSeconds: null });
 const rx = (name: string, exerciseKey: string | null, sets: ReturnType<typeof planned>[]): RoutineExercise => ({ name, exerciseKey, category: 'strength', notes: null, targetSets: sets.length, sets });
-const routine = (weightsMode: 'weights' | 'empty', exercises: RoutineExercise[]): WorkoutRoutine => ({ id: 'r1', name: 'Push', weightsMode, exercises, createdAt: 'a', updatedAt: 'b' });
+const routine = (weightsMode: 'weights' | 'empty', exercises: RoutineExercise[]): WorkoutRoutine => ({ id: 'r1', name: 'Push', weightsMode, exercises, isFavourite: false, createdAt: 'a', updatedAt: 'b' });
 const session = (id: string, day: string, exercises: EntryExercise[]): RoutineSession => ({ id, startedAt: `2026-${day}T10:00:00.000Z`, exercises });
 
 const saved = routine('weights', [rx('Bench Press', 'bench_press', [planned(5, 100), planned(5, 100), planned(5, 100)]), rx('Pull-Ups', 'pull_ups', [planned(8, null), planned(8, null)])]);

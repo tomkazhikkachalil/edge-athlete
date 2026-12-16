@@ -280,7 +280,7 @@ describe('"Suggested" between sessions (D6, D9)', () => {
   const planned = (reps: number | null, weight: number | null) => ({ reps, weight, weightUnit: weight === null ? null : ('lbs' as const), durationSeconds: null });
   const bench: RoutineExercise = { name: 'Bench Press', exerciseKey: 'bench_press', category: 'strength', notes: null, targetSets: 3, sets: [planned(5, 100), planned(5, 100), planned(5, 100)] };
   const pulls: RoutineExercise = { name: 'Pull-Ups', exerciseKey: 'pull_ups', category: 'strength', notes: null, targetSets: 1, sets: [planned(8, null)] };
-  const routine: WorkoutRoutine = { id: 'r', name: 'Push', weightsMode: 'weights', exercises: [bench, pulls], createdAt: 'a', updatedAt: 'b' };
+  const routine: WorkoutRoutine = { id: 'r', name: 'Push', weightsMode: 'weights', exercises: [bench, pulls], isFavourite: false, createdAt: 'a', updatedAt: 'b' };
   const last: RoutineSession = { id: 's', startedAt: '2026-12-05T10:00:00.000Z', exercises: [
     ex('Bench Press', 'bench_press', [set(1, 10, 45, { setType: 'warmup', completedAt: at(0) }), set(2, 5, 100, { completedAt: at(60), rir: 3 }), set(3, 5, 100, { completedAt: at(120), rir: 5 })]),
     ex('Pull-Ups', 'pull_ups', [set(1, 9, null, { completedAt: at(200) })]),
