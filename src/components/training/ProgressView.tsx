@@ -125,7 +125,7 @@ export default function ProgressView({ profileId, owner, firstName, show, lift, 
 
   const picker = (
     <div
-      className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 [&::-webkit-scrollbar]:hidden"
+      className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:-mx-4 sm:px-4 xl:mx-0 xl:px-0 [&::-webkit-scrollbar]:hidden"
       role="group"
       aria-label="Progress"
       data-training-progress={show ?? (openRef ? `lift:${openRef}` : 'lifts')}

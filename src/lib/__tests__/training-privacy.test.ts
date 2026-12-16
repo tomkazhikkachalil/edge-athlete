@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   DEFAULT_TRAINING_PRIVACY,
   parseTrainingPrivacy,
   aspectHidden,
   filterTrainingRows,
+  profileForTrainingReader,
 } from '../training-privacy';
 
 const row = (metric_category: string) => ({ metric_category });
@@ -63,6 +66,34 @@ describe('aspectHidden', () => {
   });
 });
 
+describe('profileForTrainingReader (a profile row for a reader who is not the athlete)', () => {
+  const profile = { id: 'p', first_name: 'Maya', height_cm: 178, weight_kg: 80.7, weight_display: 178, weight_unit: 'lbs' };
+
+  it('the privacy settings never leave, whatever they say', () => {
+    for (const stored of [null, { hidden: false, body: false, records: true, workouts: true }]) {
+      const out = profileForTrainingReader({ ...profile, vitals_privacy: stored }, false);
+      expect('vitals_privacy' in out).toBe(false);
+      expect(out).toMatchObject(profile);
+    }
+  });
+
+  it('body measurements private, or all of Training: height and weight leave as null', () => {
+    for (const stored of [{ hidden: false, body: true, records: false, workouts: false }, { hidden: true, body: false, records: false, workouts: false }]) {
+      expect(profileForTrainingReader({ ...profile, vitals_privacy: stored }, false)).toEqual({ id: 'p', first_name: 'Maya', height_cm: null, weight_kg: null, weight_display: null, weight_unit: null });
+    }
+  });
+
+  it('a full guardian keeps the body fields and still never the settings', () => {
+    const out = profileForTrainingReader({ ...profile, vitals_privacy: { hidden: true, body: true, records: true, workouts: true } }, true);
+    expect(out).toEqual(profile);
+  });
+
+  it('the profile route applies it to every reader who is not the athlete', () => {
+    const route = readFileSync(join(process.cwd(), 'src/app/api/profile/route.ts'), 'utf8');
+    expect(route).toMatch(/shapedProfile = profileForTrainingReader\(profile, guardianReads\);/);
+  });
+});
+
 describe('filterTrainingRows', () => {
   const rows = [row('body'), row('strength'), row('conditioning'), row('speed')];
 
@@ -75,12 +106,12 @@ describe('filterTrainingRows', () => {
     expect(filterTrainingRows(rows, { ...DEFAULT_TRAINING_PRIVACY, hidden: true }, false)).toEqual([]);
   });
 
-  it('body aspect drops only body rows; records drops the rest', () => {
+  it('a body row (the weigh-in history) never reaches a non-owner; records drops the rest', () => {
     const bodyOnly = filterTrainingRows(rows, { ...DEFAULT_TRAINING_PRIVACY, body: true }, false);
     expect(bodyOnly.map(r => r.metric_category)).toEqual(['strength', 'conditioning', 'speed']);
 
     const recordsOnly = filterTrainingRows(rows, { ...DEFAULT_TRAINING_PRIVACY, records: true }, false);
-    expect(recordsOnly.map(r => r.metric_category)).toEqual(['body']);
+    expect(recordsOnly).toEqual([]);
 
     const both = filterTrainingRows(
       rows,
@@ -90,7 +121,7 @@ describe('filterTrainingRows', () => {
     expect(both).toEqual([]);
   });
 
-  it('all-visible passes rows through untouched', () => {
-    expect(filterTrainingRows(rows, DEFAULT_TRAINING_PRIVACY, false)).toHaveLength(4);
+  it('all-visible passes every row but the body ones (Task G, Dec 15 2026: the weigh-in history is the athlete\'s alone)', () => {
+    expect(filterTrainingRows(rows, DEFAULT_TRAINING_PRIVACY, false).map(r => r.metric_category)).toEqual(['strength', 'conditioning', 'speed']);
   });
 });

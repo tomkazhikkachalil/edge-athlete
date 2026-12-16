@@ -133,7 +133,10 @@ describe('training views', () => {
     expect(tab).toContain('window.history.replaceState(null, \'\', `${window.location.pathname}${trainingViewSearch(next)}`)');
     expect(tab).not.toMatch(/router\.(push|replace)\([^)]*view=/);
     // Every section sits under exactly one view.
-    for (const v of TRAINING_VIEWS) expect(tab).toContain(`view === '${v.id}' && (`);
+    // (Task G, Dec 15 2026: on the large screen the Overview's middle column is the Progress view too,
+    // so that one block is under either; it is never mounted on a narrower Overview.)
+    for (const v of TRAINING_VIEWS) expect(tab).toContain(v.id === 'progress' ? "(overviewWide || view === 'progress') && (" : `view === '${v.id}' && (`);
+    expect(tab).toContain("const overviewWide = view === 'overview' && wide;");
     // An old or a forbidden address is rewritten in place, once the viewer is known.
     expect(tab).toMatch(/const owner = initialAuthCheckComplete \? ownsTab : true;/);
     // Task D: the old History's levels (&week=, &year=) are rewritten to the Calendar's month as well.

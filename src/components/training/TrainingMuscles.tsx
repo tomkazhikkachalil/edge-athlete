@@ -154,7 +154,7 @@ export default function TrainingMuscles({ profileId, range, onRange, area, onAre
                 <span>{theme === 'dark' ? 'Brighter = more sets' : 'Darker = more sets'}</span>
               </p>
               {/* The area keys, in the body's order: the named way to select what a tap on the figure selects. */}
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Body area" data-muscles-regions={view.regions.length}>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-2" role="group" aria-label="Body area" data-muscles-regions={view.regions.length}>
                 {MUSCLE_AREAS.map(a => {
                   const r = view.regions.find(x => x.region === a.region)!;
                   return (
