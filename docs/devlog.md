@@ -1,5 +1,22 @@
 # Development Log
 
+## December 16, 2026 (07:41) — Training tab redesign: the program is complete, Task H's production proof
+
+A record only: no code, no migration.
+
+**Task H is live.** #1785 merged as `09befebc`; CI on its head was green (verify, smoke, guardrails); `/api/health` on production shows `09befebc`. The production smoke probe at that commit, one project at a time: large width 15 passed, 2 failed (`landing`, `org-site`); phone width 3 passed, 1 failed (the signed-out step of `tab-bar`). Those three fail on every probe while the launch gate is up.
+
+**The program.** Tom's nine-task spec (`docs/specs/training-tab-redesign.md`) is on production in order: Task 0 (the plan, approved Dec 14), A #1778, B #1779, C #1780, D #1781, E #1782, F #1783, G #1784, H #1785. Migrations 342–345 are on both databases.
+
+**Not run across the program.** WebKit, Android, Brave and Firefox at phone width for Tasks F–H. No physical device.
+
+**Open with Tom, nothing built.**
+- Task F2 (migration 346): the row rules on `workout_sessions`, `workout_exercises`, `workout_sets` and `athlete_vitals` still let anyone with the public key read a public athlete's rows directly, whatever the Training switches say. The app's own responses are filtered; the database is not. Needs his go-ahead.
+- Pinned bests: keep or retire (kept).
+- The old History's folds in `src/lib/training/history.ts` and `timeline.ts` that no screen calls: keep or remove (kept, with their tests).
+- Migrations 336 and 339 are not in the departed-account classification.
+- `npm audit --omit=dev` exits 1 on one moderate `semver` advisory (GHSA-rfgr-cjwv-66j6); the gate fails on high and critical only.
+
 ## December 16, 2026 (01:26) — Training tab redesign, Task H: the old screens removed
 
 Task G is live: #1784 merged as `fc8fa1d7`; `/api/health` on production shows `fc8fa1d7`; the production smoke probe at that commit passed 15 at large width and 3 at phone width, with the same three launch-gate failures (`landing`, `org-site`, the signed-out step of `tab-bar`). A first large-width run started while production was still switching deployments and also failed `follow-request`; the rerun on the new deployment passed it. This entry is Task H, the last of the nine. No migration, no behaviour change.
