@@ -1,5 +1,25 @@
 # Development Log
 
+## December 16, 2026 (18:12) — Departed accounts: two settings tables were left behind a tombstone; the check now reads a key declared on its column
+
+Tom, Dec 16: pinned bests stay and the unused week and month folds stay ("for questions 1 and 2, we keep"); open the pull request for migrations 336 and 339; merge the stashed tour edit.
+
+**The gap.** When an account departs as a name-only tombstone, the profile row stays, so `ON DELETE CASCADE` no longer cleans up. `profile-fk-classification.test.ts` makes every cascading key onto `profiles` carry a policy, but its reader saw only a key written as its own `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY`. `training_settings` (336) and `guardian_profile_switches` (339) declare theirs on the column inside `CREATE TABLE`, so neither was classified and the deletion engine named neither: a tombstone kept both rows (on/off switches and a weight step, no measurements).
+
+**The change.** No migration, nothing to run on either database.
+- `src/lib/__tests__/helpers/live-schema.ts`: `inlineProfileKeys` reads a key declared on a column (a `CREATE TABLE` line or an `ADD COLUMN … REFERENCES`), under the name Postgres gives it (`<table>_<column>_fkey`). A later table written that way can no longer pass unseen.
+- `PROFILE_FK_POLICY`: both keys are `goes`. `account-deletion.ts` deletes both tables by name.
+
+**Proof.**
+- With the reader fixed and nothing else, the classification test FAILED naming exactly those two keys; with the policy and the engine lines it passes (a new case pins the reader on a made-up table and on 336 and 339).
+- `e2e/account-departure.spec.ts` now seeds both rows before the purge and asserts both are gone after. On staging, local server (a QA admin address and a throwaway console secret for that server only): FAILED without the engine lines ("training_settings: the settings row goes with the account", expected 0, received 1), passes with them, 2 of 2.
+
+**Also in this pull request (test only).** The stashed edit to `e2e/workout-tour.spec.ts`, from the gym workout work: a whole-page picture is taken with `tallShot` (a stitched full page lands the fixed header and the bottom bar across the middle), and the second picture numbered 38 is `38b-training-history`. The tour runs only with `WORKOUT_SHOTS` set.
+
+**Owed from the last entry.** Task F2 merged as `2dcf6deb` (#1787); `/api/health` showed it; the production smoke probe at that commit passed 15 at large width and 3 at phone width, with the three known launch-gate failures (`landing`, `org-site`, `tab-bar` signed out) and no other.
+
+**Not done.** A tombstone made before this change keeps its two rows; none was looked for on production. The account export does not list either table. Open with Tom: one moderate `semver` advisory in `npm audit --omit=dev`; `e2e/workout-capture.spec.ts` fails on the local dev server.
+
 ## December 16, 2026 (08:26) — Training tab redesign, Task F2: the workout and body tables are server only (migration 346)
 
 Tom approved Task F2 on Dec 16 ("yes, go ahead with Task F2") and ran 346 on production the same morning.

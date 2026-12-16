@@ -299,6 +299,10 @@ export const PROFILE_FK_POLICY: Readonly<Record<string, 'survives' | 'goes' | 'e
   // the athlete's own goals (343) and progress photos (344: body images, their files go too)
   'training_goals.profile_id': 'goes',
   'progress_photos.profile_id': 'goes',
+  // the athlete's Training switches (336) and the guardian's "show age" switch on a profile (339):
+  // settings of an account that is gone; a name-only row has nothing left for them to govern
+  'training_settings.profile_id': 'goes',
+  'guardian_profile_switches.profile_id': 'goes',
   'workout_routines.profile_id': 'goes',
   'workout_sessions.profile_id': 'goes',
   'workout_sets.profile_id': 'goes',

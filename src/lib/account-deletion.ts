@@ -574,6 +574,9 @@ async function deleteOwnThings(admin: Admin, userId: string, mustDelete: MustDel
   await mustDelete('training_pins', 'profile_id');
   await mustDelete('training_goals', 'profile_id');
   await mustDelete('progress_photos', 'profile_id');
+  // The Training switches (336) and the guardian's "show age" switch (339): a kept row no longer cascades them.
+  await mustDelete('training_settings', 'profile_id');
+  await mustDelete('guardian_profile_switches', 'profile_id');
   await mustDelete('workout_routines', 'profile_id');
   await mustDelete('workout_sessions', 'profile_id');
 }

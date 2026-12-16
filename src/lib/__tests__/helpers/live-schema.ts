@@ -58,6 +58,24 @@ export function tableColumns(table: string): string[] {
 
 export type FkAction = 'CASCADE' | 'SET NULL' | 'RESTRICT' | 'NO ACTION';
 
+/**
+ * Keys onto profiles(id) declared on the column itself, in comment-free SQL:
+ * a column line of a CREATE TABLE, or an `ADD COLUMN … REFERENCES`. The table
+ * is the nearest CREATE TABLE or ALTER TABLE above the column.
+ */
+export function inlineProfileKeys(sql: string): Array<{ at: number; table: string; column: string; action: FkAction }> {
+  const out: Array<{ at: number; table: string; column: string; action: FkAction }> = [];
+  const col = /(?:^[ \t]+|ADD COLUMN (?:IF NOT EXISTS )?)(\w+)[ \t]+uuid\b[^,;\n]*?REFERENCES (?:public\.)?profiles\(id\)(?: ON DELETE (CASCADE|SET NULL|RESTRICT|NO ACTION))?/gim;
+  for (const hit of sql.matchAll(col)) {
+    const at = hit.index ?? 0;
+    const owners = [...sql.slice(0, at + hit[0].length).matchAll(/(?:CREATE TABLE (?:IF NOT EXISTS )?|ALTER TABLE (?:IF EXISTS )?(?:ONLY )?)(?:public\.)?(\w+)/gi)];
+    const table = owners[owners.length - 1]?.[1];
+    if (!table) continue;
+    out.push({ at, table, column: hit[1], action: ((hit[2]?.toUpperCase()) as FkAction) ?? 'NO ACTION' });
+  }
+  return out;
+}
+
 /** `table.column` → ON DELETE action, for every FK onto profiles(id). */
 export function profileForeignKeys(): Map<string, FkAction> {
   const base = baselineText();
@@ -77,6 +95,13 @@ export function profileForeignKeys(): Map<string, FkAction> {
     for (const a of sql.matchAll(re)) {
       const [, table, name, col, action] = a;
       events.push({ at: a.index ?? 0, apply: () => byName.set(name, { key: `${table}.${col}`, action: (action as FkAction) ?? 'NO ACTION' }) });
+    }
+    // A key declared on its column, inside CREATE TABLE or ADD COLUMN, carries
+    // no name of its own: Postgres names it `<table>_<column>_fkey`. Read here
+    // too, or a new table's key stays unseen until the baseline is regenerated
+    // (336 and 339 were missed that way).
+    for (const hit of inlineProfileKeys(sql)) {
+      events.push({ at: hit.at, apply: () => byName.set(`${hit.table}_${hit.column}_fkey`, { key: `${hit.table}.${hit.column}`, action: hit.action }) });
     }
     for (const e of events.sort((x, y) => x.at - y.at)) e.apply();
   }
