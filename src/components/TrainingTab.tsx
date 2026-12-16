@@ -33,6 +33,8 @@ import BodyView from './training/BodyView';
 import GoalsCard from './training/GoalsCard';
 import ProgressPhotos from './training/ProgressPhotos';
 import { useWeightOnCharts } from './training/useWeightOnCharts';
+import { useWideScreen } from './training/useWideScreen';
+import TrainingNewAthlete, { TrainingNothingYet } from './training/TrainingNewAthlete';
 import { weighInsOf } from '@/lib/training/body';
 import { EXERCISE_CATALOG } from '@/lib/workout-config';
 import { MUSCLE_TAGS } from '@/lib/workouts/muscles';
@@ -466,6 +468,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // Task F: the weigh-ins (the existing body metrics history), oldest first, for the weight line and the lift charts.
   const weighIns = useMemo(() => weighInsOf(bodyMetrics), [bodyMetrics]);
   const weightOnCharts = useWeightOnCharts(ownsTab);
+  const wide = useWideScreen();
   const [showAllActivity, setShowAllActivity] = useState(false);
   const shownActivityPosts = showAllActivity ? trainingPosts : trainingPosts.slice(0, ACTIVITY_TILES_FIRST);
 
@@ -566,8 +569,13 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     );
   }
 
+  // The large screen (Task G): at 1280 px and up the tab is three columns. The first holds the profile card,
+  // Start, the tabs and (on Overview) the Training focus; the rest is the open view. On Overview the rest is
+  // two columns: the lift view with the goals, then the lists.
+  const overviewWide = view === 'overview' && wide;
   return (
-    <div className={ROOT} style={rootStyle} data-training-tab="ready">
+    <div className={`${ROOT} xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:items-start xl:gap-4 xl:space-y-0`} style={rootStyle} data-training-tab="ready" data-training-layout={wide ? 'columns' : 'column'}>
+      <div className="min-w-0 space-y-3" data-training-column="profile">
       {/* ── The profile card: who, the body's numbers this viewer may see, the streak and the week's days.
              The gear (Training settings) is the athlete's own. With the workouts private, no streak and no days. ── */}
       <TrainingProfileCard
@@ -597,13 +605,19 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
 
       <TrainingTabs view={view} onChange={next => guarded(() => changeView(next))} owner={ownsTab} />
 
+      {/* Training focus: each body area's share of the last 30 days' hard sets. The athlete's alone (the read takes no profile id).
+          On a phone it is the Overview's first card; on the large screen it sits under the tabs, in the first column. */}
+      {view === 'overview' && ownsTab && hasRecorded && <OverviewDonut reloadKey={cardEpoch} onBodyMap={openBodyMap} />}
+      </div>
+
+      <div className={`min-w-0 space-y-3 ${overviewWide ? 'xl:grid xl:grid-cols-2 xl:items-start xl:gap-4 xl:space-y-0' : ''}`} data-training-column="view">
       {/* ══ Overview: the glance — the strongest lifts, the weeks, the latest clips ═══════════ */}
       {view === 'overview' && (
-      <>
-      {/* The four heaviest lifts; a row opens that lift on Progress. Absent for a visitor who may not see bests. */}
-      {/* Training focus: each body area's share of the last 30 days' hard sets. The athlete's alone (the read takes no profile id). */}
-      {ownsTab && <OverviewDonut reloadKey={cardEpoch} onBodyMap={openBodyMap} />}
+      <div className="min-w-0 space-y-3 xl:order-2" data-training-overview="">
+      {/* Before the first workout: the athlete sees what will fill in and an offer of a first routine; a visitor one line. */}
+      {!hasRecorded && !workoutsHidden && (ownsTab ? <TrainingNewAthlete onBuildRoutine={() => buildRoutine([])} /> : !isOwnProfile ? <TrainingNothingYet firstName={firstName} /> : null)}
 
+      {/* The four heaviest lifts; a row opens that lift on Progress. Absent for a visitor who may not see bests. */}
       <StrongestLifts profileId={profileId} reloadKey={cardEpoch} onOpen={openLiftPage} />
 
       {/* The athlete's pins stay until the old views are removed (Task H): nothing an athlete pinned is lost on the way. */}
@@ -645,7 +659,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
 
       {/* The newest three clips; a clip opens the workout it was recorded in. No clips, no row. */}
       <LatestClips profileId={profileId} reloadKey={cardEpoch} onOpen={id => openScope({ level: 'session', id })} />
-      </>
+      </div>
       )}
 
       {/* ══ Calendar (Task D): the month grid, the selected day, "Earlier this month"; a workout opens its own page.
@@ -679,7 +693,8 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
         />
       )}
       {/* The posted items belong to the Calendar itself, not to one workout's page. */}
-      {historyScope.level !== 'session' && (
+      {/* A reader who is not the athlete is shown the posts when there are some, and no empty frame when there are none. */}
+      {historyScope.level !== 'session' && (isOwnProfile || trainingPosts.length > 0) && (
       <>
 
       {/* ── The posted training items (Convention 50: training posts are Training's — the Media tab
@@ -751,7 +766,10 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
       {/* ══ Progress: the trend. Until its own tasks (B, C, F) it holds the three old views, one at a time:
              the lifts (one row per exercise, one page per exercise), the muscle map (the athlete's alone),
              the body and the tests. ═══ */}
-      {view === 'progress' && (
+      {/* On the large screen the Overview's middle column is this same view (the lift, the goals, the tests):
+          a key in it opens Progress. It is not mounted on a narrower Overview. */}
+      {(overviewWide || view === 'progress') && (
+      <div className="min-w-0 space-y-3 xl:order-1" data-training-progress-column={view === 'progress' ? 'view' : 'overview'}>
       <ProgressView
         profileId={profileId}
         owner={ownsTab}
@@ -800,12 +818,14 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           />
         }
       />
+      </div>
       )}
 
       {/* ══ Routines: the athlete's own, and theirs alone (Task E: the list, the quick preview, the builder) ═══ */}
       {view === 'routines' && (
         <RoutinesView profileId={profileId} seed={routineSeed} onSeedUsed={() => setRoutineSeed(null)} />
       )}
+      </div>
 
       {/* ── Modals ───────────────────────────────────────────────────── */}
       {showActivityOverlay && (

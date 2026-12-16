@@ -75,8 +75,9 @@ test('training: seed → hero → PBs → chart → log → visitor', { tag: '@s
 
   // Four tabs: the Overview is the landing one, and what belongs to another tab is not on it.
   await expect(views.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('[data-training-progress]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add Metric' })).toHaveCount(0);
+  // (On the large screen the Overview's middle column is the lift view, Task G; the Progress TAB is not open.)
+  await expect(page.locator('[data-training-progress-column="view"]')).toHaveCount(0);
+  await expect(page.locator('[data-training-calendar]')).toHaveCount(0);
 
   // Calendar (Task D) — the month grid; the workout opens its own page, where an exercise's row shows its set line.
   await views.getByRole('tab', { name: 'Calendar' }).click();

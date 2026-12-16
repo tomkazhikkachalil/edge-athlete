@@ -1,5 +1,27 @@
 # Development Log
 
+## December 16, 2026 (00:46) — Training tab redesign, Task G: visitors, the states, the large screen
+
+Tasks E and F are live: #1782 merged as `33f97415`, #1783 as `26b1c1a6`; `/api/health` on production shows `26b1c1a6`; migrations 342–345 are on production (`check:schema:prod` exit 0); the production smoke probe passed 15 at large width and 3 at phone width with the same three launch-gate failures (`landing`, `org-site`, the signed-out step of `tab-bar`). This entry is Task G. No migration.
+
+**What changed.**
+- **What a visitor is sent.** The new browser test reads every response a visitor's browser receives on every Training view. It found one leak on its first run: `GET /api/profile?id=` sent a visitor the athlete's privacy settings, and height and weight whatever "Hide body measurements" said. Both are closed (`profileForTrainingReader`; a full guardian keeps the body fields). The weigh-in rows (every dated height and weight) no longer reach anyone but the athlete's side, whatever the switches say (`filterTrainingRows`).
+- **A new athlete.** The Overview before the first workout shows a dashed Training focus ring with "Fills in after your first workout", pale bars for the strongest lifts, and a card that offers a first routine. A visitor to that athlete reads one line.
+- **The large screen.** At 1280 px and up the tab is three columns (Tom, Dec 15: three columns on Overview, Progress stays its own tab): the profile card, Start, the tabs and the Training focus; the lift view with the goals; the lists. Other tabs keep the first column and the open view.
+- **A visitor's Calendar** no longer shows an empty "Training posts" frame with the athlete's wording.
+
+**Rules, each pinned by a vitest test** (`training-privacy.test.ts`): no body row for a reader who is not the athlete; the privacy settings never leave on a profile answer; body private blanks height and weight; a guardian keeps them.
+
+**Differs from the plan.** The Overview's middle column at 1280 px is the whole lift view of Progress (picker, lift, goals, tests), not a separate lift card. The weigh-in rows are removed in the pure rule the body measurements route already calls, not in the route file.
+
+**Found, fixed in passing.** `e2e/training-pins.spec.ts` (phone only) had been broken by Task F: it opened a fitness test from the Body screen. I did not run it in Task F. It now opens the test from the Progress card. At large width the muscle map's area keys and the Training focus keys cut their names in the narrower columns: both are two a line there now.
+
+**Gates.** `npm run verify` exit 0 (769 test files, 7,861 tests, the build compiled). `scripts/hardening-guardrails.sh` exit 0. `npm run check:blocklists` exit 0. `check:schema` and `check:schema:prod` exit 0. `npm audit --omit=dev` exit 1: one MODERATE advisory published against `semver` (GHSA-rfgr-cjwv-66j6, a dependency of a dependency; the lockfile is not changed by this branch; the gate fails on high and critical only). Not fixed here.
+
+**Staging e2e, local server, one file at a time.** Large width: `training`, `training-shell`, `training-body-goals`, `training-calendar`, `training-progress`, `training-routines`, `training-tab-numbers`, `training-guardian-view`, `training-lift-unit`, `workout-muscles-view`, `training-states` (light and dark), `training-visitor-payload`. Phone width: `training-shell`, `training-mobile`, `training-exercises`, `training-pins`, `training-history`, `training-load`, `training-timeline`, `workout-muscles`, `training-progress`, `training-calendar`, `workout-muscles-view`, `training-routines`, `training-body-goals`, `training-states`, `training-visitor-payload`. `tablet-screens` on both tablet profiles. All passed. Pictures looked at: the three columns as the athlete and as a visitor (light), dark at large width, the new athlete at phone width.
+
+**Not run.** WebKit, Android, Brave, Firefox at phone width. The visitor spec in dark. The dark picture at large width was taken before the Training focus keys were fixed. Three specs changed after their last run only in ways the gate covers (a unit pin); no browser spec was rerun after the last source change to `OverviewDonut` except `workout-muscles-view` (large and phone).
+
 ## December 15, 2026 (10:45) — Training tab redesign, Task F: Goals and Body (goals, the weight line, progress photos, weight on lift charts)
 
 Task E is not live yet: #1782 is open with every check green and waits for migration 342 on production. This entry is Task F, built on top of it. Three migrations (343, 344, 345): every new item is stored in the database.

@@ -48,9 +48,8 @@ test('pin an exercise\'s best and a test where they are; the Overview leads with
     await expect(benchPin).toHaveAttribute('aria-pressed', 'true');
 
     const views = page.getByRole('tablist', { name: 'Training views' });
-    // Body & tests is a part of Progress (Training tab redesign, Task A, Dec 14 2026).
-    await page.locator('[data-training-progress-part="body"]').click();
-    await page.getByRole('button', { name: /40-Yard Dash/ }).first().click();
+    // The fitness tests are a card on Progress, under the lift (they left the Body view in Task F, Dec 15 2026).
+    await page.locator('[data-training-test="40_yard_dash"]').click({ timeout: 30_000 });
     const dashPin = page.locator('[data-pin-toggle="test:40_yard_dash"]');
     await dashPin.click();
     await expect(dashPin).toHaveAttribute('aria-pressed', 'true');

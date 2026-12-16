@@ -258,7 +258,7 @@ describe('the screen and its reader — source pins', () => {
     expect(donut).toMatch(/const win = periodWindow\('1m', now\);/);
     expect(donut).toMatch(/colour: `var\(--gym-area-\$\{i \+ 1\}\)`/);
     expect(donut).toContain('Hard sets by body area, last 30 days');
-    expect(root('src/components/TrainingTab.tsx')).toMatch(/\{ownsTab && <OverviewDonut reloadKey=\{cardEpoch\} onBodyMap=\{openBodyMap\} \/>\}/);
+    expect(root('src/components/TrainingTab.tsx')).toMatch(/\{view === 'overview' && ownsTab && hasRecorded && <OverviewDonut reloadKey=\{cardEpoch\} onBodyMap=\{openBodyMap\} \/>\}/);
     expect(screen.toLowerCase()).not.toMatch(/overtrain|undertrain|goal|target:|recommend|should|too little|too much/);
     expect(screen).not.toMatch(/#[0-9a-fA-F]{6}\b/);
   });

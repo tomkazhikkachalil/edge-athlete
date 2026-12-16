@@ -16,6 +16,8 @@ import { isValidRecordedDate, measurementFromProfileEdit } from '@/lib/body-meas
 import { reportRouteError } from '@/lib/observability/report';
 import { dobOf } from '@/lib/profiles/age';
 import { ageForVisitors } from '@/lib/profiles/age-server';
+import { aspectHidden, parseTrainingPrivacy, profileForTrainingReader } from '@/lib/training-privacy';
+import { resolveActivityAccess } from '@/lib/activities/read-server';
 
 // Fields stripped for any viewer who is NOT the profile owner: contact
 // details plus PII the UI never shows to other users (signup birthday,
@@ -87,7 +89,12 @@ export async function GET(request: NextRequest) {
     if (!isOwner) {
       const { canView } = await canViewProfile(profileId, user.id);
       if (canView) {
-        shapedProfile = { ...profile };
+        // Training's privacy (Task G, Dec 15 2026): the settings themselves never leave, and with the body
+        // measurements private the height and weight leave as null, as /api/vitals and the public route do.
+        // A full guardian reads Training as the athlete does; the gate is asked only when something is hidden.
+        const bodyHidden = aspectHidden(parseTrainingPrivacy((profile as { vitals_privacy?: unknown }).vitals_privacy), 'body', false);
+        const guardianReads = bodyHidden ? await resolveActivityAccess(supabaseAdmin, user.id, profileId).then(a => a.ok && a.audience === 'owner') : false;
+        shapedProfile = profileForTrainingReader(profile, guardianReads);
         for (const f of OWNER_ONLY_FIELDS) delete shapedProfile[f];
         shapedProfile.age = await ageForVisitors(supabaseAdmin, profileId, dobOf(profile), (profile as { supervision_state?: string | null }).supervision_state ?? null);
       } else {
