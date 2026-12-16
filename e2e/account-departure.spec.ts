@@ -109,6 +109,12 @@ test('an adult with results departs as a name-only tombstone; other players\' re
     // 4. A performance row of T's (the dataset keeps it, the link is severed).
     const { count: perfBefore } = await admin.from('athlete_performances').select('id', { count: 'exact', head: true }).eq('profile_id', t.id);
 
+    // 5. T's two settings rows (336, 339): a kept profile row no longer cascades them, the engine removes them.
+    const { error: settingsError } = await admin.from('training_settings').upsert({ profile_id: t.id, weight_step: 5 });
+    expect(settingsError, settingsError?.message).toBeNull();
+    const { error: switchError } = await admin.from('guardian_profile_switches').upsert({ profile_id: t.id, show_age: true });
+    expect(switchError, switchError?.message).toBeNull();
+
     // ── T asks to delete (the park), then the owner's door purges now ─────────
     await admin.from('profiles').update({ deletion_requested_at: new Date().toISOString(), visibility: 'private' }).eq('id', t.id);
     expect((await apiB.post('/api/admin/account-purge', { data: { profileId: t.id } })).status(), 'a non-admin (no console cookie) is refused').toBe(401);
@@ -130,6 +136,10 @@ test('an adult with results departs as a name-only tombstone; other players\' re
     expect(tomb!.departed_at).toBeTruthy();
     const { data: authUser } = await admin.auth.admin.getUserById(t.id);
     expect(authUser?.user ?? null, 'the login is gone').toBeNull();
+    for (const table of ['training_settings', 'guardian_profile_switches']) {
+      const { count } = await admin.from(table).select('profile_id', { count: 'exact', head: true }).eq('profile_id', t.id);
+      expect(count, `${table}: the settings row goes with the account`).toBe(0);
+    }
     expect((await adminApi.post('/api/admin/account-purge', { data: { profileId: t.id } })).status(), 'a second purge is refused').toBe(409);
 
     // ── The league keeps its result, by full name ─────────────────────────────

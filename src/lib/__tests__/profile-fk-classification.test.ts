@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PROFILE_FK_POLICY } from '../account-departure';
-import { profileForeignKeys } from './helpers/live-schema';
+import { inlineProfileKeys, profileForeignKeys } from './helpers/live-schema';
 
 /**
  * Departed accounts (migration 238): when the deletion engine KEEPS a profile
@@ -20,6 +20,27 @@ describe('every cascading FK onto profiles is classified for a departed row', ()
   it('reads a plausible set (the parser found the baseline)', () => {
     expect(cascading.length).toBeGreaterThan(60);
     expect(cascading).toContain('posts.profile_id');
+  });
+
+  it('reads a key declared on its column (CREATE TABLE, ADD COLUMN), not only a named constraint', () => {
+    const sql = [
+      'CREATE TABLE IF NOT EXISTS public.a_table (',
+      '  profile_id uuid PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,',
+      '  updated_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,',
+      '  other_id uuid REFERENCES public.posts(id) ON DELETE CASCADE',
+      ');',
+      'ALTER TABLE public.b_table',
+      '  ADD COLUMN IF NOT EXISTS created_by uuid REFERENCES profiles(id);',
+    ].join('\n');
+    expect(inlineProfileKeys(sql).map(k => `${k.table}.${k.column} ${k.action}`)).toEqual([
+      'a_table.profile_id CASCADE',
+      'a_table.updated_by SET NULL',
+      'b_table.created_by NO ACTION',
+    ]);
+    // the two tables this was missed on (336, 339)
+    expect(fks.get('training_settings.profile_id')).toBe('CASCADE');
+    expect(fks.get('guardian_profile_switches.profile_id')).toBe('CASCADE');
+    expect(fks.get('guardian_profile_switches.updated_by')).toBe('SET NULL');
   });
 
   it('every cascading FK has a policy', () => {

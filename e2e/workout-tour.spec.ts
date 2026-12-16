@@ -1,7 +1,7 @@
 import { mkdirSync } from 'fs';
 import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './helpers/test';
 import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
-import { savedAfter, slideConfirm } from './helpers/workouts';
+import { savedAfter, slideConfirm, tallShot } from './helpers/workouts';
 
 // A picture tour of the gym workout (Dec 2026): every window from Create to
 // the posted card, with the rest timer and the stopwatch in each of their
@@ -27,7 +27,10 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
     }
     // A local dev server draws its own badge over the bottom-left corner: not part of the app.
     await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach(el => ((el as HTMLElement).style.display = 'none'))).catch(() => {});
-    await page.screenshot({ path: `${dir}/${name}.png`, fullPage: !!opts.full });
+    // A whole page is taken in a tall window, never stitched: `fullPage` lands
+    // the fixed header and the bottom bar across the middle of the picture.
+    if (opts.full) await tallShot(page, `${dir}/${name}.png`);
+    else await page.screenshot({ path: `${dir}/${name}.png` });
   };
   /** A step the tour can live without: a miss is reported, the tour goes on. */
   const attempt = async (name: string, fn: () => Promise<void>) => {
@@ -270,7 +273,7 @@ async function tour(page: Page, folder: string, api: APIRequestContext) {
       const row = page.getByText(title).first();
       await expect(row).toBeVisible({ timeout: 20_000 });
       await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
-      await shot('38-training-history');
+      await shot('38b-training-history');
     });
 
     // ── M. A routine with weights (Dec 9 2026): its tile on the start screen, then the preview with two finished workouts.
