@@ -364,7 +364,7 @@ describe('routines with weights (335)', () => {
     expect(start).toMatch(/Invalid startWith/);
     // A guest never starts on the organizer's weights: the event snapshot does not read `sets`.
     expect(read('src/lib/calendar/event-routine.ts')).not.toMatch(/group_rounds, sets/);
-    for (const f of ['src/components/workouts/WorkoutEditorScreen.tsx', 'src/components/workouts/WorkoutCard.tsx']) {
+    for (const f of ['src/components/workouts/WorkoutEditorScreen.tsx', 'src/components/training/WorkoutPage.tsx']) {
       expect(read(f), f).toMatch(/entriesToRoutineExercises\(\w+, (routineMode|'weights')\)/);
     }
   });

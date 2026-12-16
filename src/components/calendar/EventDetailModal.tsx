@@ -260,7 +260,7 @@ export default function EventDetailModal({
   // presets (no FK back — same immutability copy-on-start relies on). The
   // guest already legitimately holds the exercise list (the detail GET gave
   // it to them), and /api/workout-routines is strictly owner-scoped, so this
-  // creates rows only in their own account. WorkoutCard's handleSaveRoutine
+  // creates rows only in their own account. The Workout page's saveRoutine
   // is the precedent.
   const saveRoutineToPresets = async () => {
     if (!event?.routine || savingRoutine) return;

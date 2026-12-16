@@ -58,7 +58,7 @@ describe('the places (Phase 1b)', () => {
     expect(activity).toContain('label="Full recording (YouTube)"');
     expect(activity.indexOf('data-activity-photo-input')).toBeLessThan(activity.indexOf('label="Full recording (YouTube)"'));
     expect(read('src/components/workouts/WorkoutEditorScreen.tsx')).toContain('label="Full session (YouTube)"');
-    expect(read('src/components/workouts/WorkoutCard.tsx')).toContain('<WorkoutVideos sessionId={session.id} />');
+    expect(read('src/components/training/WorkoutPage.tsx')).toContain('<WorkoutVideos sessionId={session.id} />');
   });
 });
 

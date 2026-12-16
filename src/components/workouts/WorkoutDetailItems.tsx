@@ -16,7 +16,7 @@ import type { EntryExercise } from '@/lib/workouts/entries';
 import { useLiftUnit } from '@/hooks/useLiftUnit';
 
 // ── A finished workout's exercises, one renderer (Oct 17 2026) ──────────────
-// The feed post (WorkoutPostCard) and the Training history card (WorkoutCard)
+// The feed post (WorkoutPostCard) and the Training tab's Workout page (WorkoutPage)
 // both draw their details here, so the two never disagree.
 // Training: three changes (Oct 22 2026, items 2 and 3 — Tom):
 //  - a single exercise is ONE outer bubble (light violet) holding its name

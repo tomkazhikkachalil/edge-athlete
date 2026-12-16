@@ -229,7 +229,10 @@ describe('the screen', () => {
     expect(read('src/components/workouts/WorkoutPostCard.tsx')).not.toMatch(/rest_seconds|active_seconds|avg_rest_seconds|Rest \$\{/);
     expect(read('src/lib/sports/stats-summary.ts')).not.toMatch(/num\(statsData\.rest_seconds\)|\} rest`/);
     // The owner's side only: the athlete, and a guardian reading their athlete's diary (Dec 11 2026). Never a visitor.
-    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/\(isOwnProfile \|\| guardianView\) && \(summary\.restSeconds \?\? 0\) > 0/);
+    // (The Workout page since the old card was removed, Task H, Dec 16 2026; the server sends a visitor no rest at all.)
+    const workoutPage = read('src/components/training/WorkoutPage.tsx');
+    expect(workoutPage).toContain('const ownerSide = isOwnProfile || guardianView;');
+    expect(workoutPage).toContain('ownerFacts={ownerSide}');
     // The owner's finish summary keeps its rest cards.
     expect(read('src/components/workouts/FinishFlow.tsx')).toMatch(/data-summary-rest=/);
   });

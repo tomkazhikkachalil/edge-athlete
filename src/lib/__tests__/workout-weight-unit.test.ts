@@ -233,13 +233,16 @@ describe('the lifting unit: the account column', () => {
 
   it('every screen takes the unit from the one hook', () => {
     for (const file of [
-      'src/components/training/TrainingHero.tsx',
+      // The redesigned tab's screens (the old hero, exercise list and exercise window were removed in Task H, Dec 16 2026).
+      'src/components/training/StrongestLifts.tsx',
       'src/components/training/WeeklyActivityOverlay.tsx',
-      'src/components/training/TrainingExercises.tsx',
-      'src/components/training/ExerciseDetailOverlay.tsx',
+      'src/components/training/ProgressView.tsx',
+      'src/components/training/LiftCard.tsx',
+      'src/components/training/TrainingMuscles.tsx',
+      'src/components/training/TrainingCalendar.tsx',
+      'src/components/training/WorkoutPage.tsx',
       'src/components/training/PinnedBests.tsx',
       'src/components/training/LiftUnitSetting.tsx',
-      'src/components/workouts/WorkoutCard.tsx',
       'src/components/workouts/WorkoutDetailItems.tsx',
       'src/components/workouts/WorkoutPostCard.tsx',
       'src/components/workouts/GroupDetailCard.tsx',

@@ -131,7 +131,6 @@ describe('an unposted finished workout is surfaced until Post, Done or Delete', 
     expect(read('src/components/training/WorkoutPage.tsx')).toMatch(/!session\.post_id && !session\.share_decided_at && isOwnProfile && \(\s*<button[\s\S]{0,300}data-workout-finish-posting=/);
     expect(read('src/components/drafts/ReopenPromptHost.tsx')).toMatch(/\?step=summary/);
     for (const f of ['src/components/TrainingTab.tsx', 'src/components/drafts/ReopenPromptHost.tsx', 'src/lib/drafts/list.ts']) expect(read(f), f).not.toMatch(/share=1/);
-    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/data-workout-finish-posting=/);
     expect(read('src/components/workouts/WorkoutStartScreen.tsx')).toMatch(/data-workout-start-unposted=/);
     expect(read('src/components/drafts/DraftRow.tsx')).toMatch(/data-draft-delete-workout=""/);
     expect(read('src/components/sessions/ResumePill.tsx')).toMatch(/pickPillSession\(candidates, drafts\.drafts\)/);
@@ -144,7 +143,7 @@ describe('an unposted finished workout is surfaced until Post, Done or Delete', 
     expect(workoutToSession(base).unposted).toBe(true);
     expect(workoutToSession({ ...base, share_decided_at: '2026-10-21T09:00:00Z' }).unposted).toBeUndefined();
     expect(workoutToSession({ ...base, post_id: 'p1' }).unposted).toBeUndefined();
-    // The mark is the workout card's, in the Calendar's list (the Overview's "Recent sessions" rows left with the Training tab redesign, Task A, Dec 14 2026).
-    expect(read('src/components/workouts/WorkoutCard.tsx')).toMatch(/!session\.post_id && !session\.share_decided_at && isOwnProfile && onShare && \(/);
+    // The mark is the Workout page's (the old workout card was removed in Task H, Dec 16 2026).
+    expect(read('src/components/training/WorkoutPage.tsx')).toMatch(/!session\.post_id && !session\.share_decided_at && isOwnProfile && \(/);
   });
 });
