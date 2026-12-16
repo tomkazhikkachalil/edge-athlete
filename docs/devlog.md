@@ -1,5 +1,25 @@
 # Development Log
 
+## December 16, 2026 (08:26) — Training tab redesign, Task F2: the workout and body tables are server only (migration 346)
+
+Tom approved Task F2 on Dec 16 ("yes, go ahead with Task F2") and ran 346 on production the same morning.
+
+**The gap.** The row rules on `workout_sessions`, `workout_exercises`, `workout_sets` and `athlete_vitals` check only that the profile is public. Anyone holding the public key could read a public athlete's rows straight from the database: unposted and hidden workouts, rest, effort, reps left, every dated weigh-in, whatever the four Training switches said. The app's answers were filtered; the database was not.
+
+**The change.** Migration 346 takes every privilege on the four tables from `anon` and `authenticated`. The service role keeps all. The 16 row rules stay, unreached, so the reversal is one GRANT. No row is touched. No app code changed.
+
+**The audit first** (in the migration's header). Every query on the four tables in `src/` is in a server file on the service-role client; no component, hook, page or browser select reaches them. On staging's catalog: no row rule on another table reads them, no view, no realtime publication; the functions that read them are SECURITY DEFINER or executable by the service role only.
+
+**Proof.**
+- `e2e/training-direct-read.spec.ts` (new) asks the database directly as nobody, as a signed-in visitor and as the athlete. Before 346 on staging it FAILED at the first read (an anonymous caller got the rows). After 346 it passes: every read and write is refused with 42501, and `/api/workouts` and `/api/vitals` still answer.
+- `src/lib/__tests__/workout-tables-server-only.test.ts` (new): the migration's statements; no reader of the four tables is a client file, a component, a hook, a page, or holds the browser client.
+- Staging after 346, local server: `training`, `training-visitor-payload`, `training-body-goals`, `training-calendar`, `post-attach`, `edit-profile` (large width); `workout-prs`, `workout-review` (phone width). All passed.
+- Production: Tom's result row `346 APPLIED | 0 | 4 | 4 | 16 | 346`; `check:schema:prod` exit 0; an anonymous read of each of the four tables with the public key answers 401, code 42501.
+
+**One failure, not from this change.** `e2e/workout-capture.spec.ts` (phone) fails on the local server: after a reload in the middle of an upload the clip's tile is not back within 10 s. I put staging's grants back for one run and it failed the same way, then applied 346 again (same result row). The server log holds no permission error. Not fixed here.
+
+**Not run.** WebKit, Android, Brave, Firefox. The whole workout recorder suite (two of its specs ran).
+
 ## December 16, 2026 (07:41) — Training tab redesign: the program is complete, Task H's production proof
 
 A record only: no code, no migration.
