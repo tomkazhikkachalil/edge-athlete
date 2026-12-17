@@ -1,5 +1,22 @@
 # Development Log
 
+## December 16, 2026 (21:06) — Maintenance pass: the checklist on `57caa1f7`, nothing to change
+
+Tom asked for the full maintenance checklist and for everything to be saved and on production for web, large screen, phone and the installed app. There was no uncommitted work: every change of the day was already merged (#1784 to #1793) and production serves `2b9c5141`, the last code change. This pass re-ran the checks on main and changed no code.
+
+**The checklist, on `57caa1f7`.**
+- `npm run verify` exit 0: typecheck, lint at zero warnings, 769 test files and 7,854 tests, the production build, the syntax floor.
+- `npm audit --omit=dev` and `npm audit`: 0 and 0.
+- `scripts/hardening-guardrails.sh`, `npm run check:blocklists`: exit 0.
+- `npm run check:schema` and `check:schema:prod`: exit 0 (both databases match the migration chain, head 346).
+- Width pass, the local build on staging: the smoke set at phone width 4 passed; at large width 17 passed, 1 skipped (the tombstone test, no admin address on this build); `tablet-screens` passed on both tablet profiles.
+
+**The installed app.** There is no App Store or Google Play app yet (decided, not built). The app a person installs today is the home-screen install of the website: production serves `/manifest.webmanifest` (standalone, starts at `/feed`) and `/sw.js`, both 200, from the same deployment as the site, so it carries the same build.
+
+**Unsaved work, looked for.** No stash. The other checkout is clean. Six old local branches (Sep 22 to Nov 15) hold commits whose changes are not in main and are not on GitHub: `db/migration-261`, `docs/website-program-close`, `feat/golf-profile-reader`, `feat/r4-parity`, `local/e2e-stack`, `tmp/stack-rebase`. Not from this work; left as they are, reported to Tom.
+
+**Not run.** The 320 px profile (the two Training specs named for it reported no tests there). WebKit, Android, Brave and Firefox locally: CI's smoke runs them on this pull request.
+
 ## December 16, 2026 (20:42) — The three loose ends, production proof
 
 #1792 merged as `2b9c5141`; `/api/health` showed it.
