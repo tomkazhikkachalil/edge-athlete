@@ -1,5 +1,20 @@
 # Development Log
 
+## December 17, 2026 (00:33) — Maintenance pass: the checklist on `b72517d9`, nothing to change
+
+Tom asked for the full maintenance checklist. Main and production were both on `b72517d9` (#1798, the tablet tests in CI); nothing was uncommitted. This pass re-ran every check on main and changed no code.
+
+**The checklist, on `b72517d9`.**
+- `npm run verify` exit 0: typecheck, lint at zero warnings, 769 test files and 7,855 tests, the production build, the syntax floor.
+- `npm audit --omit=dev` and `npm audit`: 0 and 0 vulnerabilities, exit 0 each (the moderate `semver` advisory of the Dec 16 entry no longer shows).
+- `scripts/hardening-guardrails.sh`, `npm run check:blocklists`: exit 0.
+- `npm run check:schema` and `check:schema:prod`: exit 0, 166 tables each (staging was checked after the CI run on main finished, not during it).
+- CI on main, `b72517d9`: green. Its smoke job, the first with the tablet tests, took 12.2 minutes on the PR (6.4 before); the four tablet runs are about 3.5 minutes of that, the rest was not looked into.
+- Width pass, the local build on staging, one project at a time: smoke on `mobile` 4 passed; `desktop` 17 passed, 1 skipped (the tombstone test, no admin address on this build); `tablet-landscape` 2 passed; `tablet-portrait` 2 passed.
+- Production probe, `/api/health` ok on `b72517d9`, one project at a time: `mobile` 3 passed; `desktop` 15 passed, 1 skipped; the three failures are the by-design ones behind the launch gate (`tab-bar` and `landing` land on the "coming soon" page, `org-site` reads the gated `robots.txt`; snapshots read, no Vercel checkpoint page); `tablet-landscape` 2 passed; `tablet-portrait` 2 passed. `webkit-mobile` not run on production.
+
+**Open with Tom, unchanged:** Messages upright on a real iPad with the keyboard open; the real-phone pass; pinned bests; the unused History folds; migrations 336 and 339 in the departed-account classification; `e2e/workout-capture.spec.ts` on the local dev server; the six old local branches.
+
 ## December 16, 2026 (23:48) — The tablet tests run in CI
 
 Tom: add the tablet tests to CI. Until now the two tablet projects ran only by hand, so a change could break a tablet layout and still merge.
