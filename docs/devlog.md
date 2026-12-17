@@ -1,5 +1,19 @@
 # Development Log
 
+## December 16, 2026 (19:28) — The dev-tool advisories: `vitest`, `vite`, `typescript-eslint`
+
+Tom, Dec 16: "look into the dev-tool advisories", then "yes, update them and open the pull request".
+
+**What they were.** `npm audit` with dev packages reported 10 (9 moderate, 1 critical) from three roots, none in what production serves: `vite` 8.2.1 inside `vitest` (the critical one: its development server, reachable from the network, allows remote code execution; this repo never starts that server), `vitest` 4.1.11 (mock registration through its browser-mode server, not used here), and `minimatch` 10.2.6 inside `typescript-eslint` (a slow pattern match). The other seven were the same packages listed again through their dependents.
+
+**The change.** The lockfile only; `package.json` untouched. `vitest` 4.1.12, `vite` 8.4.4 (with `rolldown` 1.5.1), `typescript-eslint` 8.76.0 (with `minimatch` 11.0.13): 49 lockfile entries, every one a build, test or lint tool. `npm audit` now finds 0, with and without dev packages.
+
+**A trap.** npm 10.9.3 crashes on `npm audit fix`, `npm update vitest` and `npm install -D vitest@…` in this repo ("Cannot read properties of null (reading 'edgesOut')", in its peer-set step). `npm update typescript-eslint` works. The `vitest` and `vite` step was run once with a newer npm through `npx -y npm@11 update vitest vite`; nothing global changed. `npm ci --dry-run` with npm 10 accepts the result.
+
+**Proof.** `npm run verify` exit 0 on the new tools (769 files, 7,853 tests; lint at zero warnings under the newer `typescript-eslint`). Guardrails and blocklists exit 0.
+
+**Owed from the last entry.** #1789 merged as `ccf0709d`; `/api/health` showed it; the production smoke probe passed 15 at large width and 3 at phone width, with the three known launch-gate failures and no other.
+
 ## December 16, 2026 (18:49) — The `semver` advisory, and a set clip that never resumed its upload on the dev server
 
 Tom, Dec 16: "fix the semver advisory and the workout-capture spec".
