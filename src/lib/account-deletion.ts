@@ -33,7 +33,7 @@ import { collectSetMediaPaths } from './storage-sweep';
 import { healSetMediaValue } from './workouts/entries-heal-server';
 import { orgRefOf } from './orgs/org-ref';
 import { isMissingTableError } from './orgs/validate';
-import { departedProfilePatch, departureMode, type DepartureMode, type TiedCounts } from './account-departure';
+import { DEPARTED_EDITOR_STAMPS, departedProfilePatch, departureMode, type DepartureMode, type TiedCounts } from './account-departure';
 import { transferHost } from './sport-events/host-transfer-server';
 
 /**
@@ -338,6 +338,12 @@ export async function hardDeleteAccount(
   } else {
     // The dataset keeps the fact and severs the person (Tom).
     await check('sever performance rows', admin.from('athlete_performances').update({ profile_id: null }).eq('profile_id', userId));
+    // A family's settings stop naming the departed person as their last
+    // editor (DEPARTED_EDITOR_STAMPS: SET NULL never fires on a kept row).
+    for (const stamp of DEPARTED_EDITOR_STAMPS) {
+      const [table, column] = stamp.split('.');
+      await check(`clear ${stamp}`, admin.from(table).update({ [column]: null }).eq(column, userId));
+    }
     // The strip — the row becomes a name-only tombstone. The search
     // document leaves through its trigger (238 watches departed_at).
     await check('strip the profile', admin.from('profiles').update(departedProfilePatch(userId, mode, new Date())).eq('id', userId));

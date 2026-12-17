@@ -91,6 +91,23 @@ followed. `docs/EVENTS.md` "When a person leaves" and
 `docs/PERFORMANCE_DATA.md` are the references; read DEVLOG Sep 24 2026
 (Departed accounts PR 1–2) first.
 
+**Added Dec 16 2026.** The classification reads a key declared on its
+column too (`inlineProfileKeys`: a `CREATE TABLE` line or an `ADD COLUMN …
+REFERENCES`), so a table written that way cannot pass unclassified;
+`training_settings` and `guardian_profile_switches` are `goes`. A FAMILY's
+editor stamps are cleared on a kept row (`DEPARTED_EDITOR_STAMPS`:
+`athlete_controls.updated_by`, `athlete_family_settings.updated_by`,
+`control_agreements.decided_by`, `control_asks.decided_by`,
+`guardian_profile_switches.updated_by`), as a full erase would: a guardian
+who departs no longer stays named on a child's settings. Every other "who
+did it" column keeps pointing at the name-only row on purpose, including
+who asked for a change (`control_agreements.requested_by`) and the family
+activity log (`family_activity.actor_id`). The tombstone test
+(`e2e/account-departure.spec.ts`) is in the smoke set: CI's build carries
+its own QA admin address (`edgeqa-admin-ci@`, never the local one) and a
+throwaway console secret; the test refuses `E2E_TARGET=prod` and skips
+without `E2E_ADMIN_EMAIL`.
+
 ## Convention 27 — Results are never lost: a person controls how their profile LOOKS; only Edge Athlete support makes a recorded result leave the backend (Results-kept round — the untag rule, Sep 26 2026, #928–#932, mig 241 the ONLY DDL)
 
 **Results are never lost: a person controls how their profile LOOKS; only Edge Athlete support makes a recorded result leave the backend (Results-kept round — the untag rule, Sep 26 2026, #928–#932, mig 241 the ONLY DDL)** — Tom: *"any data metrics recorded will go towards understanding what the athlete's athletic score is"*. "Delete" on a result (a golf round, a stat line, an event post, a scored shared round) is a HIDE through ONE writer, `src/lib/results/hide-server.ts setResultHidden` (`golf_rounds.profile_hidden_at`; `posts.status 'profile_hidden'` — a status, so every published-only reader skips it; distinct from moderation's `hidden`) that never touches the handicap, the leaderboards or `athlete_performances`; ordinary posts still delete; `src/lib/results/kinds.ts isResultPost` decides. The event opt-out is the same profile hide (the mirror is written and stamped, never removed). Hidden rounds leave LISTS for other viewers; AGGREGATES and the dataset count everything. **Official** = `official.ts isOfficialOrigin` (org host · competition · linked contest · provenance `club_recorded`+), walked by `origin-server.ts resolveResultOrigin` (FAILS CLOSED): no untag, no tag edit, no score rewrite by the player (409 `OFFICIAL_RESULT_REFUSAL`); an org taking a person off an official record bells them (`notify-server.ts tellOfficialChange`). A played event is never deleted; a scored decline is refused; a round creator's delete removes only an unplayed round (`deleteOrHideRound`). **Wrong person** = report reason `wrong_person` (event-only) → support's `correction-server.ts` (move WHOLE to the right account, contest dropped then re-synced; correct with before/after; remove a mistaken result — the only true removal), everyone told. A sweep test allowlists every `.delete()` on `golf_rounds` / `athlete_performances`. Photo tags stay the person's to remove (likeness). `docs/PERFORMANCE_DATA.md` "Results are never lost" is the reference; read DEVLOG Sep 26 2026 (Results kept PR 1–5) first. **Amended Oct 2 2026 (Tom, quick fixes PR 1–2, zero DDL): a FOR-FUN result gets BOTH Hide and a real Delete; an official result and any event round stay hide-only.** Hide has to be SEEN: the feed's owner arm excludes `profile_hidden` (241 wrongly assumed a status needed no reader change), the owner's own profile keeps the result MARKED with "Show on profile" on it, and `hide-server.ts setWholeResultHidden` moves the post and the same owner's stats row together (every door uses it; `hidden-list.ts pairHiddenResults` lists one row per result). Delete is `src/lib/results/delete-rule.ts planResultDelete` (pure: official or event → refuse; an UNFINISHED casual round → its creator discards it whole, nothing was recorded; finished and alone → the whole round; finished and shared → the requester's result only — stats row, dataset row, their scores on the card, plus the post when they created it) carried out by the ONE writer `delete-server.ts`. **A delete is asked for BY NAME** (`?mode=delete` on `DELETE /api/posts`, `/api/group-posts/[id]`, `/api/golf/rounds/[id]`): a bare DELETE keeps its Sep 26 meaning — a result is hidden — so an old tab never destroys what its confirm promised to keep. `resolveResultOrigin` still fails closed (a failed read → hide-only), and the `.delete()` allowlist names the new writer.
@@ -125,7 +142,12 @@ renamed table breaks the test before it breaks a person); the route reads
 each with the admin client and ONLY `eq(<the account column>, user.id)`.
 Stays out by design: tokens and access rows, push subscriptions, the
 safety machinery (risk signals, reports, blocks, mutes), and rows that
-merely name the account in someone else's thing. A section is cut at
+merely name the account in someone else's thing. Since Dec 16 2026 the
+account's own Training switches (`training_settings`) are a section; a
+guardian's controls over the profile (`athlete_controls`, `control_asks`,
+`guardian_profile_switches`) are the guardian's decisions and stay out, and
+the Training row leaves without `guardian_allows` (a section's `omit` list;
+the test holds all three). A section is cut at
 5,000 rows and named in `truncated` (the file must always arrive under
 Vercel's 4.5 MB). The door is Settings → Account → "Your data", above the
 Danger Zone; the browser's own download is the only thing that happens.

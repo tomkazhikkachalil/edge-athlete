@@ -1,5 +1,24 @@
 # Development Log
 
+## December 16, 2026 (20:18) — Departed accounts, the three loose ends: the export, a family's editor stamps, the tombstone test in CI
+
+Tom, Dec 16: "build all three of the open items" (the three listed at the end of the entry below).
+
+**1. The export.** `training_settings` is a section of the account's file (the account's own Training switches). `guardian_profile_switches` is NOT, on purpose, and that differs from how the open item was worded: the export already leaves out a guardian's controls over a profile (`athlete_controls`, `control_asks`), and the "show age" switch is one of them; it is the guardian's decision and carries who made it. The test now holds both.
+
+**2. Editor stamps.** `ON DELETE SET NULL` never fires on a kept row, so a guardian who departed as a tombstone stayed named as the last editor on a child's settings. `DEPARTED_EDITOR_STAMPS` (first `athlete_controls.updated_by`, `control_asks.decided_by`, `guardian_profile_switches.updated_by`; two more after the review, below) is cleared by the engine on a kept row, as a full erase would. The other 60-odd "who did it" keys (a result's `entered_by`, an invite's `created_by` …) keep pointing at the name-only row: that is what the tombstone is for. No migration.
+
+**3. The tombstone test in CI.** It skipped wherever no admin address was on the build, which was CI. The smoke job's build now carries `ADMIN_EMAILS` and `E2E_ADMIN_EMAIL` (the QA address the spec creates and deletes) and a throwaway `ADMIN_SESSION_SECRET`, and the test is tagged `@smoke`: about a minute more per smoke run. No other smoke spec touches the console. The production probe leaves the address unset, so the test skips there and never purges anything on production.
+
+**Proof.**
+- `npm run verify` exit 0 (769 files, 7,854 tests). Guardrails, blocklists and `npm audit --omit=dev` exit 0.
+- Against a local build started with CI's three settings, on staging: the tombstone test passed (it now also seeds a switch on another profile last changed by the departing person, and finds the row kept with no editor named); run with `--grep @smoke` and no admin address it skips. `account-export` at phone width passed (the file has `training_settings` and no `guardian_profile_switches`).
+- Unit pins: the stamps are SET NULL keys and the engine clears each; the export list.
+
+**After an independent review of the diff (four changes).** The stamp list gained two columns from migration 327 that carry no key at all, so the key-driven check could not see them: `athlete_family_settings.updated_by` and `control_agreements.decided_by` (five in all; who ASKED for a change and the family activity log stay, they are records). The export's Training row leaves without `guardian_allows` (the guardian's switch for weight suggestions): a section can now name columns to `omit`. CI uses its own admin address, `edgeqa-admin-ci@`, because creating the QA admin deletes any profile already on that address and a local run shares staging. The tombstone test refuses `E2E_TARGET=prod` outright instead of relying on the address being unset. Verify and both specs were run again after these.
+
+**Not run.** The stamp assertion was not run against the engine without the change. `account-export` fails on the dev server at its Settings step (the page reloads in a loop there, the known first-start trap); it passes on a build.
+
 ## December 16, 2026 (19:49) — Close-out: no older tombstone to clean on production; the dev-tool update's production proof
 
 Tom, Dec 16: "clean up the older tombstones on production, and finish the last bit of this build".

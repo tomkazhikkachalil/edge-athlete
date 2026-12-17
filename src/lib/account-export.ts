@@ -26,6 +26,8 @@ export interface ExportSection {
   table: string;
   /** The column that names the account. */
   column: string;
+  /** Columns of the row that are NOT the account's own and never reach the file. */
+  omit?: readonly string[];
 }
 
 export const EXPORT_SECTIONS: readonly ExportSection[] = [
@@ -47,6 +49,11 @@ export const EXPORT_SECTIONS: readonly ExportSection[] = [
   // The rows only (the day and the file's path): the export is the account's own, and it never carries file bytes.
   { key: 'progress_photos', table: 'progress_photos', column: 'profile_id' },
   { key: 'workout_routines', table: 'workout_routines', column: 'profile_id' },
+  // The account's own Training switches (336): weight suggestions, the weight step, weight on charts.
+  // The guardian's "show age" switch (339) stays out, with the other guardian controls: it is the
+  // guardian's decision about the profile and carries who made it. For the same reason the row
+  // leaves without `guardian_allows` (338: the guardian's switch for weight suggestions).
+  { key: 'training_settings', table: 'training_settings', column: 'profile_id', omit: ['guardian_allows'] },
   { key: 'body_metrics', table: 'athlete_vitals', column: 'profile_id' },
   { key: 'performances', table: 'performances', column: 'profile_id' },
   { key: 'achievements', table: 'athlete_achievements', column: 'profile_id' },
@@ -94,8 +101,10 @@ export function buildExportBundle(
   const data: Record<string, ExportRow[] | null> = {};
   const truncated: string[] = [];
   for (const section of EXPORT_SECTIONS) {
-    const rows = sections[section.key];
-    if (rows == null) { data[section.key] = null; continue; }
+    const read = sections[section.key];
+    if (read == null) { data[section.key] = null; continue; }
+    const omit = section.omit;
+    const rows = omit?.length ? read.map(row => Object.fromEntries(Object.entries(row).filter(([column]) => !omit.includes(column)))) : read;
     if (rows.length > EXPORT_ROW_CAP) {
       truncated.push(section.key);
       data[section.key] = rows.slice(0, EXPORT_ROW_CAP);

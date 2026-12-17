@@ -28,8 +28,12 @@ type View = {
 };
 type Board = { rows: Array<{ profileId: string; gross: number | null; thru: number; cardStatus: string }> };
 
-test('an adult with results departs as a name-only tombstone; other players\' results stand', async () => {
+// In the smoke set since Dec 16 2026: CI's build carries the QA admin address
+// and a throwaway console secret (ci.yml), so this runs on every pull request.
+// The production probe leaves E2E_ADMIN_EMAIL unset and skips it.
+test('an adult with results departs as a name-only tombstone; other players\' results stand', { tag: '@smoke' }, async () => {
   test.skip(!adminEmail, 'E2E_ADMIN_EMAIL unset — set it to an address in the target build\'s ADMIN_EMAILS');
+  test.skip(process.env.E2E_TARGET === 'prod', 'purges an account through the owner\'s door: never against production');
   test.setTimeout(240_000);
   const admin = adminClient();
   const stamp = Date.now();
@@ -114,6 +118,9 @@ test('an adult with results departs as a name-only tombstone; other players\' re
     expect(settingsError, settingsError?.message).toBeNull();
     const { error: switchError } = await admin.from('guardian_profile_switches').upsert({ profile_id: t.id, show_age: true });
     expect(switchError, switchError?.message).toBeNull();
+    // 6. A switch on ANOTHER profile that T last changed: the row stays, it stops naming T.
+    const { error: stampError } = await admin.from('guardian_profile_switches').upsert({ profile_id: adminUser.id, show_age: false, updated_by: t.id });
+    expect(stampError, stampError?.message).toBeNull();
 
     // ── T asks to delete (the park), then the owner's door purges now ─────────
     await admin.from('profiles').update({ deletion_requested_at: new Date().toISOString(), visibility: 'private' }).eq('id', t.id);
@@ -140,6 +147,8 @@ test('an adult with results departs as a name-only tombstone; other players\' re
       const { count } = await admin.from(table).select('profile_id', { count: 'exact', head: true }).eq('profile_id', t.id);
       expect(count, `${table}: the settings row goes with the account`).toBe(0);
     }
+    const { data: stamped } = await admin.from('guardian_profile_switches').select('profile_id, updated_by').eq('profile_id', adminUser.id).maybeSingle();
+    expect(stamped, 'the other profile keeps its switch, with no editor named').toEqual({ profile_id: adminUser.id, updated_by: null });
     expect((await adminApi.post('/api/admin/account-purge', { data: { profileId: t.id } })).status(), 'a second purge is refused').toBe(409);
 
     // ── The league keeps its result, by full name ─────────────────────────────

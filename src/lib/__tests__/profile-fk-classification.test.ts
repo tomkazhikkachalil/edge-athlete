@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PROFILE_FK_POLICY } from '../account-departure';
+import { DEPARTED_EDITOR_STAMPS, PROFILE_FK_POLICY } from '../account-departure';
 import { inlineProfileKeys, profileForeignKeys } from './helpers/live-schema';
 
 /**
@@ -55,6 +55,24 @@ describe('every cascading FK onto profiles is classified for a departed row', ()
 
   it('238 made athlete_performances SET NULL (the dataset outlives the person)', () => {
     expect(fks.get('athlete_performances.profile_id')).toBe('SET NULL');
+  });
+
+  it('a family\'s editor stamps are SET NULL keys the engine clears on a kept row', () => {
+    const engine = fs.readFileSync(path.join(process.cwd(), 'src/lib/account-deletion.ts'), 'utf8');
+    expect([...DEPARTED_EDITOR_STAMPS].sort()).toEqual([
+      'athlete_controls.updated_by',
+      'athlete_family_settings.updated_by',
+      'control_agreements.decided_by',
+      'control_asks.decided_by',
+      'guardian_profile_switches.updated_by',
+    ]);
+    // Three are SET NULL keys; the two from 327 carry no key at all. None cascades, and each is nullable.
+    const keyless = ['athlete_family_settings.updated_by', 'control_agreements.decided_by'];
+    for (const stamp of DEPARTED_EDITOR_STAMPS) expect(fks.get(stamp), stamp).toBe(keyless.includes(stamp) ? undefined : 'SET NULL');
+    const m327 = fs.readFileSync(path.join(process.cwd(), 'database/migrations/327_family_managers.sql'), 'utf8');
+    expect(m327).toMatch(/CREATE TABLE IF NOT EXISTS public\.athlete_family_settings \([\s\S]*?\n  updated_by uuid,/);
+    expect(m327).toMatch(/CREATE TABLE IF NOT EXISTS public\.control_agreements \([\s\S]*?\n  decided_by uuid,/);
+    expect(engine).toMatch(/for \(const stamp of DEPARTED_EDITOR_STAMPS\) \{\s*const \[table, column\] = stamp\.split\('\.'\);\s*await check\(`clear \$\{stamp\}`, admin\.from\(table\)\.update\(\{ \[column\]: null \}\)\.eq\(column, userId\)\);/);
   });
 
   it('the results Tom named survive', () => {
