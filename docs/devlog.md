@@ -14,6 +14,8 @@ Tom: the app is loading and moving slow; find how it can be faster. Then: build 
 
 **Not run.** Brave, Firefox; a real phone.
 
+**On production.** #1801 merged as `94663195`; `/api/health` shows it. `check:schema:prod`: 166 tables, all reachable. At phone width on edgeathlete.ca: `tab-tap-feedback` 2 passed, `sports-nav` passed. Smoke: phone 3 passed, desktop 15 passed and 1 skipped; the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) are the launch gate's, as in every probe. `perf-feed` failed there twice, 15 calls against 14: the fifteenth is `/api/media/:token`, a picture in a post near the top of the production feed. The data calls are the same 14, once each. The test's count depends on what the feed holds; the limit was not raised.
+
 **Still slow, not touched.** The own profile (about 1.3 s) and the Calendar (about 1.2 s) load again on every visit: neither uses the read cache. Training loads in three steps, one after another. A few reads are made twice.
 
 ## December 17, 2026 (01:30) — Past workouts are in sight again on a profile
