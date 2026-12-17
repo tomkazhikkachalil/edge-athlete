@@ -1,5 +1,14 @@
 # Development Log
 
+## December 16, 2026 (20:42) — The three loose ends, production proof
+
+#1792 merged as `2b9c5141`; `/api/health` showed it.
+
+- **CI.** verify, smoke and guardrails passed. The smoke log shows the tombstone test RAN on the CI build and passed in 42 s (`e2e/account-departure.spec.ts:34`, desktop), its first run in CI. 37 passed in 7.0 min, 1 flaky: `capture-attach` (the camera photo tile) on `brave-android` failed in 163 ms and passed on its retry; not looked into, and nothing in #1792 touches the composer.
+- **Production smoke probe at `2b9c5141`.** Large width: 15 passed, 2 failed (`landing`, `org-site`), 1 skipped, which is the tombstone test refusing production as intended. Phone width: 3 passed, 1 failed (`tab-bar` signed out). The three known launch-gate failures and no other.
+
+Nothing is owed after this entry. Docs only, so production's commit does not move for it.
+
 ## December 16, 2026 (20:18) — Departed accounts, the three loose ends: the export, a family's editor stamps, the tombstone test in CI
 
 Tom, Dec 16: "build all three of the open items" (the three listed at the end of the entry below).
