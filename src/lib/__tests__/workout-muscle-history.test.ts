@@ -251,7 +251,8 @@ describe('the screen and its reader — source pins', () => {
     // With no area in the address the most trained one is shown; "All" has no period before it.
     expect(screen).toMatch(/const openRegion = empty \? null : regionOfAreaId\(area\) \?\? view\.regions\[0\]\?\.region \?\? null;/);
     expect(screen).toMatch(/regionStats\(stats, win\.prevFrom === null \? null : muscleStats\(sessions, win\.prevFrom, win\.from\)\)/);
-    expect(screen).toMatch(/lg:grid-cols-2/);
+    // Two across from 1280 only (Dec 16 2026): from 1024 the view is the tab's second column, too narrow for it.
+    expect(screen).toMatch(/grid gap-3 xl:grid-cols-2 xl:items-start/);
     // The donut: the last 30 days, the six areas' own colours, each named by its key.
     const donut = root('src/components/training/OverviewDonut.tsx');
     expect(donut).toMatch(/useCardLoad<\{ sessions\?: MuscleSession\[\] \}>\('\/api\/workouts\/muscles', reloadKey\)/);

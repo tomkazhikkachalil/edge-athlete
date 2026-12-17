@@ -129,7 +129,8 @@ export default function TrainingMuscles({ profileId, range, onRange, area, onAre
   return (
     <div className="space-y-3" data-training-muscles="ready">
       {keys}
-      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+      {/* Two across from 1280 only: between 1024 and 1279 the view is the tab's second column, too narrow for the figures beside a card. */}
+      <div className="grid gap-3 xl:grid-cols-2 xl:items-start">
         {/* ── The body, front and back, and the six areas ── */}
         <TrainingCard data-muscles-overview={empty ? 'empty' : 'trained'}>
           <div className="flex justify-center">

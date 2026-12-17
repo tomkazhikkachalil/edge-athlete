@@ -572,9 +572,12 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   // The large screen (Task G): at 1280 px and up the tab is three columns. The first holds the profile card,
   // Start, the tabs and (on Overview) the Training focus; the rest is the open view. On Overview the rest is
   // two columns: the lift view with the goals, then the lists.
+  // A tablet held sideways and a small laptop (1024 to 1279 px, Dec 16 2026): two columns. The first is the same
+  // (320 px, a phone's width, so every card in it is laid out as on a phone); the second is the open view, one
+  // column. The Overview's lift view stays unmounted under 1280 (`wide`), so this step reads nothing more.
   const overviewWide = view === 'overview' && wide;
   return (
-    <div className={`${ROOT} xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:items-start xl:gap-4 xl:space-y-0`} style={rootStyle} data-training-tab="ready" data-training-layout={wide ? 'columns' : 'column'}>
+    <div className={`${ROOT} lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]`} style={rootStyle} data-training-tab="ready" data-training-layout={wide ? 'columns' : 'column'}>
       <div className="min-w-0 space-y-3" data-training-column="profile">
       {/* ── The profile card: who, the body's numbers this viewer may see, the streak and the week's days.
              The gear (Training settings) is the athlete's own. With the workouts private, no streak and no days. ── */}

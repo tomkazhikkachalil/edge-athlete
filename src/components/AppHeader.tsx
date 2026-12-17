@@ -495,7 +495,7 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
                       ref={(el: HTMLAnchorElement | null) => { itemRefs.current[index] = el; }}
                       onClick={() => setIsProfileDropdownOpen(false)}
                       aria-current={active ? 'page' : undefined}
-                      className={`relative z-10 after:absolute after:content-[''] after:-inset-y-1 after:inset-x-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-[150ms] ${
+                      className={`relative z-10 after:absolute after:content-[''] after:-inset-y-1 after:inset-x-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-[150ms] ${
                         active
                           ? 'text-brand-fg-strong'
                           : 'text-secondary hover:text-primary hover:bg-[color:var(--ea-tint)]'
