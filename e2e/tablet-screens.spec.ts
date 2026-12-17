@@ -173,6 +173,9 @@ test('the Training tab on a tablet: every view, the Workout page and the builder
       const open = (await page.locator('[data-training-column="view"]').boundingBox())!;
       await expect(page.locator('[data-training-tab="ready"]')).toHaveAttribute('data-training-layout', 'column');
       if (viewport.width >= 1024) {
+        // The top bar from 1152 px: the search box is its full 256 px again (112 px between 1024 and 1151).
+        const box = (await page.getByRole('banner').first().getByRole('button', { name: 'Search' }).first().boundingBox())!;
+        expect(Math.round(box.width), `${v.key}: the search box`).toBe(256);
         expect(Math.round(profile.width), `${v.key}: the first column`).toBe(320);
         expect(open.x, `${v.key}: the view beside the first column`).toBeGreaterThanOrEqual(profile.x + profile.width);
         expect(Math.abs(open.y - profile.y), `${v.key}: the columns start level`).toBeLessThan(4);
@@ -198,6 +201,7 @@ test('the Training tab on a tablet: every view, the Workout page and the builder
         const nav = (await page.getByRole('banner').first().locator('nav').first().boundingBox())!;
         const search = (await page.getByRole('banner').first().getByRole('button', { name: 'Search' }).first().boundingBox())!;
         expect(nav.x + nav.width, `${v.key} at 1024: the nav ends before the search box`).toBeLessThanOrEqual(search.x);
+        expect(Math.round(search.width), `${v.key} at 1024: the search box`).toBe(112);
         if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/tablet-training-${v.key}-1024.png`);
       }
     }
