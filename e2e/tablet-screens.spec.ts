@@ -123,6 +123,22 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
     await expect(page.locator('[data-thread-list]').getByText('qa-tablet-reply', { exact: true })).toBeVisible({ timeout: 20_000 });
     await check('thread');
 
+    // With a workout in progress the resume pill is on every page, but under 1024 px it floats where the message
+    // box is: an open conversation goes without it (Dec 16 2026). The list keeps it; so does the large screen.
+    const again = await api.post('/api/workouts', { data: { mode: 'live' } });
+    expect(again.ok(), await readErrorBody(again)).toBe(true);
+    workout = (await again.json()).session.id as string;
+    const pill = page.locator('[data-resume-pill]');
+    const notNow = page.getByRole('button', { name: 'Not now' });
+    await page.goto('/messages');
+    await notNow.click({ timeout: 20_000 }).catch(() => undefined);
+    await expect(pill).toBeVisible({ timeout: 20_000 });
+    await page.goto(`/messages?c=${conversationId}`);
+    await expect(page.locator('[data-composer]')).toBeVisible({ timeout: 30_000 });
+    await notNow.click({ timeout: 3_000 }).catch(() => undefined);
+    if (large) await expect(pill).toBeVisible();
+    else await expect(pill).toHaveCount(0);
+
     expect(wide, 'screens wider than the tablet').toEqual([]);
   } finally {
     if (workout) await api.delete(`/api/workouts/${workout}`).catch(() => undefined);

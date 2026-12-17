@@ -159,8 +159,11 @@ export default async function RootLayout({
               {/* Drafts: once per app open, Resume / Finish / Discard what is in progress. */}
               <ReopenPromptHost />
               {/* The resume pill: the way back into a workout, a recording or a
-                  round in progress, on every page (sessions/pill.ts). */}
-              <ResumePill />
+                  round in progress, on every page (sessions/pill.ts). Under a
+                  Suspense: it reads the conversation param, as the tab bar does. */}
+              <Suspense fallback={null}>
+                <ResumePill />
+              </Suspense>
               <ActingAsBanner />
               <TransferBanner />
               <DeletionScheduledBanner />
