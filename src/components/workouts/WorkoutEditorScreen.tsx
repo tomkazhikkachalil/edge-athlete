@@ -3,7 +3,7 @@ import { invalidate } from '@/lib/net/query-cache';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flag, Layers, MoreVertical, Pause, Play, Plus, Repeat, Timer } from 'lucide-react';
+import { Flag, Layers, MoreVertical, Pause, Pencil, Play, Plus, Repeat, Timer } from 'lucide-react';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import ExerciseCard, { SET_MEDIA_EDITOR_CONFIG } from './ExerciseCard';
 import { AddVideoLink } from '@/components/videos/VideoCards';
@@ -45,7 +45,9 @@ import type { LastTime } from '@/lib/workouts/last-time';
 import { MAX_SUGGESTION_REPS, type CalibrationResult } from '@/lib/workouts/rir';
 import { DEFAULT_TRAINING_SETTINGS, type TrainingSettings } from '@/lib/workouts/training-settings';
 import { WorkoutLiveContext, type CalibrationState, type WorkoutLive } from './WorkoutLiveContext';
-import { isTimed, workoutElapsedS } from '@/lib/workouts/timing';
+import { finishDuration, isTimed, MAX_WORKOUT_S, workoutElapsedS } from '@/lib/workouts/timing';
+import { CHECK_IN_AFTER_MS, FINISH_ASK_AFTER_MS, isQuiet } from '@/lib/workouts/check-in';
+import { CheckInDialog, EditTimeDialog } from './WorkoutTimeDialog';
 import { readGroupView, readTimerHidden, writeGroupView, writeTimerHidden } from '@/lib/workouts/timer-prefs';
 import ActionMenu from '@/components/ActionMenu';
 import { isPendingMedia, stripPendingMedia } from '@/lib/workouts/set-media-pending';
@@ -118,6 +120,13 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       fromDraft: draft !== null && (draft.exercises.length > 0 || !!draft.title),
     };
   });
+  // When something was last logged here (Dec 17 2026): what "Still working out?" counts from. A set restored
+  // from this device counts at the moment it was entered, not the moment it is sent.
+  const [openedActivityAt] = useState(() => {
+    const server = Date.parse(session?.last_activity_at ?? '') || Date.now();
+    return initial.fromDraft ? Math.max(server, readDraft(draftId)?.savedAt ?? 0) : server;
+  });
+  const activityAtRef = useRef(openedActivityAt);
   // 260: every exercise carries its stable id — a draft written before it is minted one here.
   const [exercises, setExercises] = useState<EntryExercise[]>(() => ensureClientIds(initial.exercises));
   const [title, setTitle] = useState<string>(initial.title ?? session?.title ?? '');
@@ -309,6 +318,9 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   useEffect(() => {
     stateRef.current = { exercises, title };
   }, [exercises, title]);
+  // The snapshot the server holds. Leaving the screen re-sends only when it differs: every save moves
+  // `last_activity_at`, so a phone merely locked an hour after the last set used to count as activity.
+  const syncedRef = useRef<EntryExercise[] | null>(initial.fromDraft ? null : exercises);
   const inFlightRef = useRef(false);
   const pendingRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -337,6 +349,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
       let ok = true;
       for (;;) {
         setSyncState('saving');
+        const sending = stateRef.current.exercises;
         try {
           const response = await fetch(`/api/workouts/${session.id}/entries`, {
             method: 'PUT',
@@ -344,9 +357,10 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
             credentials: 'include',
             // A clip still uploading is `pending:` in its set — never sent
             // (set-media-pending.ts); the hook writes the stored URL when it lands.
-            body: JSON.stringify({ savedAt: Date.now(), exercises: stripPendingMedia(stateRef.current.exercises) }),
+            body: JSON.stringify({ savedAt: Date.now(), exercises: stripPendingMedia(sending) }),
           });
           ok = response.ok;
+          if (ok) syncedRef.current = sending;
           setSyncState(ok ? 'saved' : 'error');
           if (response.status === 429 && !retryTimerRef.current) {
             if (!slowDownShownRef.current) {
@@ -382,6 +396,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   useEffect(() => {
     flushRef.current = () => {
       if (!isServerSession || !session || phase !== 'editing' || effectiveMode !== 'live') return;
+      if (stateRef.current.exercises === syncedRef.current) return;
       const body = JSON.stringify({ savedAt: Date.now(), exercises: stripPendingMedia(stateRef.current.exercises) });
       if (body.length > KEEPALIVE_BODY_LIMIT) return; // draft covers; next debounce syncs
       fetch(`/api/workouts/${session.id}/entries`, {
@@ -435,6 +450,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   // ── Mutations: state → draft (always) → debounced sync (live) ────────────
   const mutate = useCallback(
     (next: EntryExercise[], nextTitle?: string) => {
+      activityAtRef.current = Date.now();
       setExercises(next);
       const t = nextTitle !== undefined ? nextTitle : stateRef.current.title;
       writeDraft(draftId, { title: t || null, exercises: next });
@@ -696,7 +712,65 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     writeFinishDraft(finishedSessionId, { step: phase, caption, checkedPRs: [], shareOrder });
   }, [isServerSession, finishedSessionId, phase, caption, shareOrder]);
 
-  const finishLive = async () => {
+  // ── "Still working out?" (Dec 17 2026; rules in check-in.ts) ────────────
+  // A snapshot of the question: the times offered are the ones that were true when it was asked.
+  const [checkIn, setCheckIn] = useState<{ reason: 'open' | 'finish'; lastMs: number; nowMs: number } | null>(null);
+  const liveTimed = effectiveMode === 'live' && !!session && timed;
+  const askIfQuiet = useCallback(
+    (reason: 'open' | 'finish'): boolean => {
+      const nowMs = Date.now();
+      const facts = { status: 'active', timed: liveTimed, paused_at: clock.pausedAt, last_activity_at: new Date(activityAtRef.current).toISOString() };
+      if (!isQuiet(facts, nowMs, reason === 'open' ? CHECK_IN_AFTER_MS : FINISH_ASK_AFTER_MS)) return false;
+      setCheckIn(prev => prev ?? { reason, lastMs: activityAtRef.current, nowMs });
+      return true;
+    },
+    [liveTimed, clock.pausedAt]
+  );
+  useEffect(() => {
+    if (!liveTimed) return;
+    const ask = () => {
+      if (document.visibilityState === 'visible') askIfQuiet('open');
+    };
+    const timer = setTimeout(ask, 0);
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, [liveTimed, askIfQuiet]);
+  const keepGoing = () => {
+    const at = Date.now();
+    activityAtRef.current = at;
+    setCheckIn(null);
+    // Best effort: unsent, the question is simply asked again the next time the workout is opened.
+    if (session) {
+      void fetch(`/api/workouts/${session.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ stillGoing: { at: new Date(at).toISOString() } }) }).catch(() => undefined);
+    }
+  };
+
+  // The time of a finished workout, corrected by its owner.
+  const [editingTime, setEditingTime] = useState(false);
+  const [savingTime, setSavingTime] = useState(false);
+  const saveTime = async (seconds: number) => {
+    if (!session || savingTime) return;
+    setSavingTime(true);
+    try {
+      const response = await fetch(`/api/workouts/${session.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ durationSeconds: seconds }) });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || 'Please try again.');
+      }
+      setFinishedDuration(seconds);
+      setEditingTime(false);
+    } catch (err) {
+      showError('Time not saved', err instanceof Error ? err.message : 'Please try again.');
+    } finally {
+      setSavingTime(false);
+    }
+  };
+
+  /** `endedAt`: when the athlete says it ended; absent = now. */
+  const finishLive = async (endedAt?: number) => {
     if (!session || finishing) return;
     setFinishing(true);
     try {
@@ -709,7 +783,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         credentials: 'include',
         body: JSON.stringify({
           title: title || null,
-          finish: { endedAt: new Date().toISOString() },
+          finish: { endedAt: new Date(endedAt ?? Date.now()).toISOString() },
         }),
       });
       if (!response.ok) {
@@ -717,6 +791,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
         throw new Error(data?.error || 'Failed to finish workout');
       }
       const data = await response.json();
+      setCheckIn(null);
       clearDraft(draftId);
       clearTimers(draftId);
       uploads.clearStash();
@@ -750,7 +825,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
           mode: 'manual',
           title: title || null,
           startedAt: `${manualDate}T12:00:00.000Z`,
-          durationSeconds: Math.min(durationMin * 60, 86400),
+          durationSeconds: Math.min(durationMin * 60, MAX_WORKOUT_S),
           exercises: stripPendingMedia(stateRef.current.exercises),
         }),
       });
@@ -1246,7 +1321,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
   const finishButton = (
     <button
       type="button"
-      onClick={effectiveMode === 'live' ? finishLive : effectiveMode === 'review' ? doneReview : saveManual}
+      onClick={effectiveMode === 'live' ? () => { if (!askIfQuiet('finish')) void finishLive(); } : effectiveMode === 'review' ? doneReview : saveManual}
       disabled={finishing}
       className={`ea-gym-cta flex shrink-0 items-center justify-center gap-2 rounded-[14px] px-5 text-base font-bold ${live ? 'h-[60px]' : 'min-h-[44px]'} ${sideLayout ? 'w-full' : ''}`}
     >
@@ -1261,8 +1336,27 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     </button>
   );
 
+  const clockFacts = session ? { started_at: session.started_at, paused_seconds: clock.pausedSeconds } : null;
+  const checkInLastS = checkIn && clockFacts ? finishDuration(clockFacts, checkIn.lastMs).durationSeconds ?? 0 : 0;
+  const checkInNowS = checkIn && clockFacts ? finishDuration(clockFacts, checkIn.nowMs).durationSeconds ?? 0 : 0;
+
   return (
     <>
+    {checkIn && live && session && (
+      <CheckInDialog
+        reason={checkIn.reason}
+        lastLoggedLabel={new Date(checkIn.lastMs).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(localDayKey(new Date(checkIn.lastMs)) === localDayKey(new Date(checkIn.nowMs)) ? {} : { weekday: 'short' }) })}
+        lastSeconds={checkInLastS >= 60 ? checkInLastS : null}
+        nowSeconds={checkInNowS < MAX_WORKOUT_S ? checkInNowS : null}
+        maxSeconds={checkInNowS}
+        busy={finishing}
+        onKeepGoing={keepGoing}
+        onFinishLast={() => void finishLive(checkIn.lastMs)}
+        onFinishNow={() => void finishLive()}
+        onFinishAfter={seconds => void finishLive(Date.parse(session.started_at) + (clock.pausedSeconds + seconds) * 1000)}
+      />
+    )}
+    {editingTime && effectiveMode === 'review' && <EditTimeDialog seconds={finishedDuration ?? 0} busy={savingTime} onSave={seconds => void saveTime(seconds)} onCancel={() => setEditingTime(false)} />}
     <div className="ea-mech ea-gym min-h-screen" data-workout-editor-layout={sideLayout ? 'side' : 'bar'}>
     <div className={`mx-auto px-4 ${sideLayout ? 'grid max-w-5xl grid-cols-[minmax(0,1fr)_280px] items-start gap-4 pb-12 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : `max-w-md ${effectiveMode === 'live' ? 'ea-bar-clearance' : 'pb-28'}`}`}>
       <div className="min-w-0">
@@ -1308,8 +1402,13 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
               <div className="flex items-center gap-1.5 text-brand-fg-strong">
                 <Timer className="w-5 h-5" aria-hidden="true" />
                 <span className="ea-mech-readout text-2xl" style={{ color: 'inherit' }}>
-                  {formatElapsed(session?.duration_seconds ?? 0)}
+                  {formatElapsed(finishedDuration ?? 0)}
                 </span>
+                {finishedDuration !== null && (
+                  <button type="button" onClick={() => setEditingTime(true)} aria-label="Edit the workout time" className="ea-gym-key inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" data-tone="plain" data-workout-edit-time="">
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
               </div>
               {session && (
                 <span className="text-xs text-muted whitespace-nowrap">
@@ -1336,7 +1435,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={1440}
+                max={MAX_WORKOUT_S / 60}
                 value={manualDurationMin}
                 onChange={e => setManualDurationMin(e.target.value === '' ? '' : Number(e.target.value))}
                 placeholder="min"

@@ -1,5 +1,19 @@
 # Development Log
 
+## December 17, 2026 (08:45) — A workout left open asks "Still working out?"; 32 hours at most; the time can be corrected
+
+Tom, on the 45-hour workout the last entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
+
+**Why it happened.** Finish always sent "now" as the end. Two smaller faults fed it: locking the phone re-saved the sets and counted as activity, and a finished workout's time could not be changed anywhere. **The last entry's "The athlete can correct it" was wrong**; it is true from this change on.
+
+**Changed (no migration, no data touched).** One bell after 3 quiet hours, the same question on the workout, a question on Finish after 1 quiet hour, 32 hours as the ceiling, and an editable time on a finished workout. The 7-day rule stays. The rules are in `docs/specs/workouts-and-sessions.md`, "Dec 17 2026". The 3 hours and the 1 hour are my choice, not Tom's. A bell 3 hours after an evening workout can arrive around midnight: the app has no quiet hours.
+
+**Proof.** Staging, local build, one project at a time: `e2e/workout-check-in.spec.ts` (new) at phone and large width, and the neighbours `workout-timer`, `workout-entries-race`, `workout-review`, `workout-drafts`, `workout-summary`, `workout-posted-edit`, `workout-rest-stopwatch`, `resume-pill`, `reopen-prompt` and `training`. The staging run of `/api/cron/reminders` sent one bell and, run again, none.
+
+**Not run.** WebKit, Android, Brave, Firefox; dark; no screenshots were looked at.
+
+**Owed from the last entry (#1800, live `f2cd6c81`).** On production, signed out, the athlete's 8 December workouts, 12 earlier ones (oldest Oct 17) and all 20 posts are returned; `training-past-workouts` passed there at both widths. The smoke probe's three failures (`landing`, `org-site`, `tab-bar`) are the known ones behind the launch gate.
+
 ## December 17, 2026 (01:30) — Past workouts are in sight again on a profile
 
 Tom: past workouts are missing on athlete profiles for visitors; find everything missing, historical data included, with one real athlete as the test case.

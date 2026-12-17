@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/auth-server';
 import { runReminderSweep } from '@/lib/calendar/reminders-server';
 import { runScheduledNewsSweep } from '@/lib/org-sites/news-notify-server';
+import { runWorkoutCheckIns } from '@/lib/workouts/check-in-server';
 import { reportRouteError } from '@/lib/observability/report';
 import { recordJobSummary } from '@/lib/platform-jobs/record';
 
@@ -28,8 +29,11 @@ export async function GET(request: NextRequest) {
     // when its time comes (the claim makes a repeat run a no-op).
     const news = await runScheduledNewsSweep(admin);
     if (news.sent > 0) console.log('[NEWS NOTIFY]', JSON.stringify(news));
-    await recordJobSummary(admin, 'reminders', startedAt, { ok: true, ...summary, news });
-    return NextResponse.json({ ok: true, ...summary, news });
+    // "Still working out?" (Dec 17 2026): one bell per quiet stretch of a running workout. Never throws.
+    const checkIns = await runWorkoutCheckIns(admin);
+    if (checkIns.sent > 0 || checkIns.failed > 0) console.log('[WORKOUT CHECK-IN]', JSON.stringify(checkIns));
+    await recordJobSummary(admin, 'reminders', startedAt, { ok: true, ...summary, news, checkIns });
+    return NextResponse.json({ ok: true, ...summary, news, checkIns });
   } catch (error) {
     reportRouteError('[REMINDERS] sweep failed:', error);
     return NextResponse.json({ ok: false }, { status: 500 });

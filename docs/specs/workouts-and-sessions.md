@@ -440,3 +440,17 @@ The Training routes answer a full guardian as the owner (`resolveActivityAccess`
 - A view-only family seat and a visitor are unchanged: the server answers them as visitors.
 - The activity's own page (`/activities/[id]`) is different on purpose: there a full guardian keeps the controls, because every write on that page lands on the child's account (`activities.md`, Dec 11 2026).
 - Pinned by `training-guardian-view.test.ts` and `e2e/training-guardian-view.spec.ts`.
+
+## Dec 17 2026 — "Still working out?", 32 hours at most, and a time you can correct (Tom; zero DDL)
+
+Finish used to record everything up to the tap, so a workout left open over a weekend read 45 hours. Tom: marathons and 24-hour races are real, nothing past about 32 hours is, and the app may ask. Nothing is cut short early. Rules in `check-in.ts` and `timing.ts`, both pure.
+
+- **Quiet** = a running clock (active, timed, not paused) with nothing logged. A paused or untimed workout is never asked about: no time is being counted.
+- **After 3 hours** (`CHECK_IN_AFTER_MS`) the owner gets one bell, "Still working out?", from `/api/cron/reminders` (every 10 minutes; `check-in-server.ts`). One per quiet stretch: the bells are the memory, keyed on the workout and its `last_activity_at`. It is a `session_reminder` with its OWN metadata key (`check_in_workout_id`), so it never silences the 7-day reminder, which dedupes on `workout_session_id`.
+- **The workout asks the same** when it is opened, or comes back on screen, after 3 quiet hours: keep going (`PATCH { stillGoing: { at } }` moves `last_activity_at`, only ever forward), finished at the last thing logged, finished just now, or a typed time. With nothing logged (a race) there is no "last set" answer.
+- **Finish after 1 quiet hour** (`FINISH_ASK_AFTER_MS`) asks when it ended instead of assuming now.
+- **32 hours** (`MAX_WORKOUT_S`) is the most a workout records, pauses excluded: `finishDuration` (so the PATCH and the 7-day sweep), the live clock and the pill, and Log Past Workout (it was 24).
+- **A finished workout's time can be corrected** by its owner: the pencil beside the time in Edit workout, `PATCH { durationSeconds }` (`planTimeEdit`, 1 minute to 32 hours). The start stands, the end follows, a posted workout's summary is refreshed. Stored times over 32 hours from before this are left for their owner.
+- **Leaving the screen is not activity:** the keepalive save runs only when the sets differ from what the server holds (`syncedRef`). It used to run on every lock of the phone and moved `last_activity_at`.
+- The 7-day rule (Convention 41) is unchanged: an open workout waits seven days, then is finished as it stands.
+- Pinned by `workout-check-in.test.ts` and `e2e/workout-check-in.spec.ts`.
