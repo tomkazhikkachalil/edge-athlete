@@ -4,7 +4,7 @@ import { showsTabBar, TAB_BAR_LINKS } from '../tab-bar';
 describe('the phone tab bar', () => {
   it('has the five places in the header\'s order, Live in the middle', () => {
     expect(TAB_BAR_LINKS.map(l => l.key)).toEqual(['feed', 'sports', 'live', 'calendar', 'profile']);
-    expect(TAB_BAR_LINKS.map(l => l.path)).toEqual(['/feed', '/sports', '/live', '/calendar', '/athlete']);
+    expect(TAB_BAR_LINKS.map(l => l.path)).toEqual(['/feed', '/sports/explore', '/live', '/calendar', '/athlete']);
   });
   it('shows on the signed-in places', () => {
     for (const p of ['/feed', '/sports/explore', '/sports/events', '/events/e1', '/calendar', '/athlete/x', '/athlete/drafts', '/athlete/drafts/p1', '/u/tom', '/app/profile', '/app/notifications', '/app/guardian', '/live', '/messages', '/league/l1', '/club/c1/standings', '/event/x', '/dashboard']) {

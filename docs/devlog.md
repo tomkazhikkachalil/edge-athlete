@@ -2,9 +2,9 @@
 
 ## December 17, 2026 (08:45) — A workout left open asks "Still working out?"; 32 hours at most; the time can be corrected
 
-Tom, on the 45-hour workout the last entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
+Tom, on the 45-hour workout the 01:30 entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
 
-**Why it happened.** Finish always sent "now" as the end. Two smaller faults fed it: locking the phone re-saved the sets and counted as activity, and a finished workout's time could not be changed anywhere. **The last entry's "The athlete can correct it" was wrong**; it is true from this change on.
+**Why it happened.** Finish always sent "now" as the end. Two smaller faults fed it: locking the phone re-saved the sets and counted as activity, and a finished workout's time could not be changed anywhere. **The 01:30 entry's "The athlete can correct it" was wrong**; it is true from this change on.
 
 **Changed (no migration, no data touched).** One bell after 3 quiet hours, the same question on the workout, a question on Finish after 1 quiet hour, 32 hours as the ceiling, and an editable time on a finished workout. The 7-day rule stays. The rules are in `docs/specs/workouts-and-sessions.md`, "Dec 17 2026". The 3 hours and the 1 hour are my choice, not Tom's. A bell 3 hours after an evening workout can arrive around midnight: the app has no quiet hours.
 
@@ -12,7 +12,25 @@ Tom, on the 45-hour workout the last entry left open: marathons and 24-hour race
 
 **Not run.** WebKit, Android, Brave, Firefox; dark; no screenshots were looked at.
 
-**Owed from the last entry (#1800, live `f2cd6c81`).** On production, signed out, the athlete's 8 December workouts, 12 earlier ones (oldest Oct 17) and all 20 posts are returned; `training-past-workouts` passed there at both widths. The smoke probe's three failures (`landing`, `org-site`, `tab-bar`) are the known ones behind the launch gate.
+**Owed from the 01:30 entry (#1800, live `f2cd6c81`).** On production, signed out, the athlete's 8 December workouts, 12 earlier ones (oldest Oct 17) and all 20 posts are returned; `training-past-workouts` passed there at both widths. The smoke probe's three failures (`landing`, `org-site`, `tab-bar`) are the known ones behind the launch gate.
+
+## December 17, 2026 (08:35) — A tap on a tab answers at once
+
+Tom: the app is loading and moving slow; find how it can be faster. Then: build the loading screens, all the way to production.
+
+**What was found.** Measured on a build of main against staging, phone width, CPU slowed ×4, 60 ms of network delay. Four of the five tabs had no loading view, so after a tap the old page sat still until the server answered: Sports 224–264 ms, Live 193–394, Calendar 319–573, Profile 536–799. Feed, which has one, answered in 32–47. Sports also cost two trips, because its link pointed at `/sports`, a redirect. Not the cause: production's server and database (about 0.15 s a request, 45–58 ms in the database), the bundle (132 KB root), the feed's scrolling.
+
+**Changed (no migration).** `loading.tsx` for `/sports/explore`, `/live`, `/calendar`, `/athlete` and `/messages`; each page's own waiting branch shows the same view. The Sports link in the header, the drawer and the tab bar goes to `/sports/explore`; `/sports` still answers 307. An experiment with the same change answered in 12–85 ms, two runs. The rule is number 17 in `docs/specs/performance-budgets.md`.
+
+**Weight.** Root bundle 132 KB before and after; API calls on the open path 14 before and after; database trips 0 added.
+
+**Proof.** `npm run verify` exit 0 (770 test files, 7,866 tests, the build); typecheck and lint again after the browser test was added: 0. `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`: exit 0. Staging, local build: `e2e/tab-tap-feedback.spec.ts` (new: the server's answer is held and the loading view must be up anyway) passed on mobile, webkit-mobile and android; `tab-bar`, `sports-nav` and `perf-feed` passed on mobile and desktop, `messages-mobile` on mobile, `tablet-screens` upright. `perf-feed` failed once, 15 calls against 14 (`/api/messages` twice), right after `messages-mobile` on the same account; alone it passed at 14, twice on mobile and once on desktop.
+
+**Not run.** Brave, Firefox; a real phone.
+
+**On production.** #1801 merged as `94663195`; `/api/health` shows it. `check:schema:prod`: 166 tables, all reachable. At phone width on edgeathlete.ca: `tab-tap-feedback` 2 passed, `sports-nav` passed. Smoke: phone 3 passed, desktop 15 passed and 1 skipped; the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) are the launch gate's, as in every probe. `perf-feed` failed there twice, 15 calls against 14: the fifteenth is `/api/media/:token`, a picture in a post near the top of the production feed. The data calls are the same 14, once each. The test's count depends on what the feed holds; the limit was not raised.
+
+**Still slow, not touched.** The own profile (about 1.3 s) and the Calendar (about 1.2 s) load again on every visit: neither uses the read cache. Training loads in three steps, one after another. A few reads are made twice.
 
 ## December 17, 2026 (01:30) — Past workouts are in sight again on a profile
 

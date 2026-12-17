@@ -10,7 +10,13 @@ export const SPORTS_SECTIONS = [
   { key: 'events', path: '/sports/events', label: 'Events', icon: faFlagCheckered },
   { key: 'leaderboards', path: '/sports/leaderboards', label: 'Leaderboards', icon: faTrophy },
 ] as const;
-export type SportsSectionKey = (typeof SPORTS_SECTIONS)[number]['key'];
+/**
+ * Where the header and the tab bar send a tap on Sports: its first place, by
+ * its own address. `/sports` is a server redirect to it, so a link there cost
+ * a second trip on every tap (Dec 17 2026); old links to it still land.
+ */
+export const SPORTS_HOME_PATH = SPORTS_SECTIONS[0].path;
+export type SportsSectionKey =(typeof SPORTS_SECTIONS)[number]['key'];
 
 /** Which section a pathname sits in; an event's own page counts as Events. */
 export function activeSportsSection(pathname: string | null | undefined): SportsSectionKey | null {

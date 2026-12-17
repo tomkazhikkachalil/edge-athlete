@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useMessages } from '@/lib/messages';
 import AppHeader from '@/components/AppHeader';
+import RouteLoading from '@/components/RouteLoading';
 import ConversationList from '@/components/messages/ConversationList';
 import ChatWindow from '@/components/messages/ChatWindow';
 import NewConversationModal from '@/components/messages/NewConversationModal';
@@ -15,7 +16,6 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import FaIcon from '@/components/FaIcon';
 import { faMessage } from '@/lib/icons/fa/message';
 import { faPlus } from '@/lib/icons/fa/plus';
-import { faSpinner } from '@/lib/icons/fa/spinner';
 import ManagedBanner from '@/components/family/ManagedBanner';
 
 function MessagesContent() {
@@ -54,11 +54,8 @@ function MessagesContent() {
   }, [authLoading, user, router]);
 
   if (authLoading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <FaIcon icon={faSpinner} spin className="text-decor text-2xl" />
-      </div>
-    );
+    // The same view as messages/loading.tsx — one hand-off (the header is already above it here).
+    return <RouteLoading message="Loading your messages..." fill="block" />;
   }
 
   if (!user) return null;
@@ -145,11 +142,7 @@ export default function MessagesPage() {
         <ThreadAwareHeader />
       </Suspense>
       <div className="flex-1 min-h-0">
-        <Suspense fallback={
-          <div className="flex items-center justify-center h-full">
-            <FaIcon icon={faSpinner} spin className="text-decor text-2xl" />
-          </div>
-        }>
+        <Suspense fallback={<RouteLoading message="Loading your messages..." fill="block" />}>
           <MessagesContent />
         </Suspense>
       </div>
