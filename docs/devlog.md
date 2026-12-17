@@ -8,6 +8,8 @@
 
 **Proof.** `npm run verify` exit 0 (7,855 tests, one case added: the rule, the wiring and the `Suspense`). Staging, own port: the tablet spec's first test now starts a workout and checks the pill on the list and on an open conversation, both ways up (gone upright, kept sideways); `messages-mobile`, `activities-doors` (the pill's own spec), `tab-bar` on `mobile`; `chat-dock` on `desktop`.
 
+**Live (Dec 16, 23:34).** #1795 on production as `5e250fef`: smoke on `mobile` 3 pass and `desktop` 15 pass, the only failures the three by-design ones behind the launch gate (`tab-bar`, `landing`, `org-site`; snapshots read: the "coming soon" page); the Training tablet test passes on production in `tablet-landscape` and `tablet-portrait`. #1796 on production as `44d882e4`: the ten-screen tablet test with the pill check passes in both tablet projects; smoke on `mobile` 3 pass, `tab-bar` by design. `webkit-mobile` not run on production (Vercel's checkpoint). The tablet projects are not in CI: they run locally. Left with Tom: Messages upright on a real iPad with the on-screen keyboard open.
+
 ## December 16, 2026 (22:25) — Tablets after the Training redesign: two columns sideways, the top bar at 1024, the resume pill off the message box
 
 Tom paused the tablet work for the Training redesign, then asked to adapt to it and implement. The redesign was drawn at 375 and 1280 px, so its columns start at 1280: a tablet got the phone's one column both ways up (before the redesign, sideways got the large-screen version).
