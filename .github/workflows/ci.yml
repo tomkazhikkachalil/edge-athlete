@@ -91,11 +91,13 @@ jobs:
   # concurrency slot for up to GitHub's 6 h default. The full suite runs
   # locally and as the prod probe (`npm run test:e2e:prod`); a new core flow
   # earns the tag only if it is fast and staging-safe (no email, no catalog
-  # data).
+  # data). The two tablet tests (`e2e/tablet-screens.spec.ts`, Dec 16 2026)
+  # carry the tag and run in `tablet-landscape` and `tablet-portrait`: about
+  # four more minutes of tests, on their own QA accounts.
   smoke:
     runs-on: ubuntu-latest
     # A hung run fails at the ceiling instead of blocking the slot for hours:
-    # a healthy run is ~3 min build + ~5 min of tests.
+    # a healthy run is ~3 min build + ~9 min of tests (the tablet tests are ~4 of them).
     timeout-minutes: 25
     # ONE smoke run at a time across the whole repo: every run builds the app
     # (the public pages prerender against the STAGING database) and drives
