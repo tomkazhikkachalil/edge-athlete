@@ -55,7 +55,7 @@ Each file holds the conventions of one area, moved verbatim from CLAUDE.md on Oc
 | 22 | Seven leftovers, one migration | `events.md` |
 | 23 | Support is ONE ticket table behind three doors; type is a field | `support.md` |
 | 24 | An org is ONE row, ONE kind, ONE name | `orgs.md` |
-| 25 | Results outlive the person; a departed account is a TOMBSTONE, not a gap | `data-foundation.md` |
+| 25 | Results outlive the person; a departed account is a TOMBSTONE, not a gap (Dec 16 2026: column-declared keys are classified, a family's editor stamps are cleared on a kept row, the tombstone test is in the smoke set) | `data-foundation.md` |
 | 26 | Every club, league and event has a backup and a way back; authority is audited, ceilinged by moderation, and recoverable by the Edge Athlete team | `orgs.md` |
 | 27 | Results are never lost: a person controls how their profile LOOKS; only Edge Athlete support makes a recorded result leave the backend | `data-foundation.md` |
 | 28 | A team is a thing with a page, a roster that names its season, and an identity; the switches hide, never delete | `orgs.md` |

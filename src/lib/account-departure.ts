@@ -26,6 +26,22 @@
 
 import { isStubEmail } from '@/lib/config/stubs-config';
 
+/**
+ * Editor stamps on a FAMILY's settings (Dec 16 2026): who last changed a
+ * child's controls, answered a child's ask, or set the "show age" switch.
+ * Each is `ON DELETE SET NULL`, which never fires on a kept row, so a guardian
+ * who departs as a tombstone stayed named on a child's settings. The engine
+ * clears them, as a full erase would. Other "who did it" keys (a result's
+ * `entered_by`, an invite's `created_by` …) keep pointing at the name-only
+ * row on purpose: that is what the tombstone is for. `table.column`, pinned
+ * by profile-fk-classification.test.ts.
+ */
+export const DEPARTED_EDITOR_STAMPS: readonly string[] = [
+  'athlete_controls.updated_by',
+  'control_asks.decided_by',
+  'guardian_profile_switches.updated_by',
+];
+
 export type DepartureMode = 'tombstone' | 'masked' | 'erase';
 
 /** The reserved, unroutable email domain a tombstone carries (the

@@ -18,6 +18,12 @@ describe('the account export (Nov 2 2026)', () => {
     for (const out of ['calendar_feed_tokens', 'profile_access', 'push_subscriptions', 'risk_signals', 'message_reports', 'user_blocks', 'user_mutes', 'platform_admins']) {
       expect(tables.has(out), out).toBe(false);
     }
+    // The account's own Training switches are in (Dec 16 2026); a guardian's controls over the
+    // profile are the guardian's decisions and stay out, the "show age" switch with them.
+    expect(EXPORT_SECTIONS.find(s => s.key === 'training_settings')).toEqual({ key: 'training_settings', table: 'training_settings', column: 'profile_id' });
+    for (const out of ['guardian_profile_switches', 'athlete_controls', 'control_asks']) {
+      expect(tables.has(out), out).toBe(false);
+    }
     // Only the account's OWN rows: never a column that names someone else's thing about them.
     expect(EXPORT_SECTIONS.find(s => s.table === 'notifications')).toBeUndefined();
   });

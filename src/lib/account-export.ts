@@ -47,6 +47,10 @@ export const EXPORT_SECTIONS: readonly ExportSection[] = [
   // The rows only (the day and the file's path): the export is the account's own, and it never carries file bytes.
   { key: 'progress_photos', table: 'progress_photos', column: 'profile_id' },
   { key: 'workout_routines', table: 'workout_routines', column: 'profile_id' },
+  // The account's own Training switches (336): weight suggestions, the weight step, weight on charts.
+  // The guardian's "show age" switch (339) stays out, with the other guardian controls: it is the
+  // guardian's decision about the profile and carries who made it.
+  { key: 'training_settings', table: 'training_settings', column: 'profile_id' },
   { key: 'body_metrics', table: 'athlete_vitals', column: 'profile_id' },
   { key: 'performances', table: 'performances', column: 'profile_id' },
   { key: 'achievements', table: 'athlete_achievements', column: 'profile_id' },

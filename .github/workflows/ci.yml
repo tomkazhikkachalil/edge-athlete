@@ -124,6 +124,13 @@ jobs:
       NEXT_PUBLIC_FEATURE_FAMILY_CONSOLE_V2: '1'
       # Media-proxy token secret — throwaway for CI (signed+verified in-run).
       MEDIA_PROXY_SECRET: ci-media-proxy-secret-placeholder
+      # The admin console on the CI build only (Dec 16 2026), so the tombstone
+      # test in e2e/account-departure.spec.ts runs instead of skipping: a QA
+      # address the spec creates and deletes, and a throwaway session secret
+      # (signed and verified in-run; the build lives and dies on this runner).
+      ADMIN_EMAILS: edgeqa-admin@edgeathlete.ca
+      E2E_ADMIN_EMAIL: edgeqa-admin@edgeathlete.ca
+      ADMIN_SESSION_SECRET: ci-admin-session-secret-placeholder-0123456789
     steps:
       - name: Gate on secrets
         id: gate
