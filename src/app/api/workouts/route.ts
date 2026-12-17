@@ -23,6 +23,7 @@ import {
 import { reportRouteError } from '@/lib/observability/report';
 import { proxyWorkoutMedia, sortNestedWorkouts, WORKOUT_SESSION_SELECT } from '@/lib/workouts/read-server';
 import { projectWorkoutsFor } from '@/lib/workouts/visitor-projection';
+import { MAX_WORKOUT_S } from '@/lib/workouts/timing';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
 
 /**
@@ -445,9 +446,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'A valid start date is required' }, { status: 400 });
       }
       const durationSeconds = Number(body.durationSeconds);
-      if (!Number.isFinite(durationSeconds) || durationSeconds < 60 || durationSeconds > 86400) {
+      if (!Number.isFinite(durationSeconds) || durationSeconds < 60 || durationSeconds > MAX_WORKOUT_S) {
         return NextResponse.json(
-          { error: 'Duration must be between 1 minute and 24 hours' },
+          { error: 'Duration must be between 1 minute and 32 hours' },
           { status: 400 }
         );
       }

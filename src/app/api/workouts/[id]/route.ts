@@ -6,7 +6,7 @@ import { projectWorkoutForVisitor } from '@/lib/workouts/visitor-projection';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
 import { healStoredMediaUrl, toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
-import { clampAt, finishDuration, planPause, planResume } from '@/lib/workouts/timing';
+import { clampAt, finishDuration, planPause, planResume, planTimeEdit } from '@/lib/workouts/timing';
 import { refreshWorkoutPostStats } from '@/lib/workouts/post-stats-server';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
 
@@ -120,7 +120,11 @@ export async function GET(
 /**
  * PATCH /api/workouts/[id] — owner only.
  * Body: { title?, notes?, postId?, decided?: true, hidden?: boolean, finish?: { endedAt },
- *         pause?: { at }, resume?: { at }, timed?: boolean, effort?: 1–10 | null }
+ *         pause?: { at }, resume?: { at }, timed?: boolean, effort?: 1–10 | null,
+ *         stillGoing?: { at }, durationSeconds?: number }
+ * stillGoing (Dec 17 2026): "Yes" to "Still working out?" — activity at `at`, so the
+ * next check-in counts from there. durationSeconds: a FINISHED workout's time,
+ * corrected by its owner (1 minute to 32 hours; the end follows).
  * effort (265, Oct 16 2026): how hard the session felt, asked on the summary.
  * postId (Post) and decided (Done) stamp share_decided_at (253; Training
  * fixes PR 4, Oct 21 2026): a completed session without it is UNPOSTED —
@@ -188,7 +192,24 @@ export async function PATCH(
       return NextResponse.json({ session: rows[0] });
     }
 
+    // "Still working out?" → yes. Only ever forward: a set logged meanwhile stands.
+    if (body.stillGoing !== undefined) {
+      if (session.status !== 'active') return NextResponse.json({ error: 'Workout is already finished' }, { status: 409 });
+      const at = new Date(clampAt(body.stillGoing?.at, Date.parse(session.started_at), Date.now())).toISOString();
+      const { error } = await supabase.from('workout_sessions').update({ last_activity_at: at }).eq('id', id).eq('status', 'active').lt('last_activity_at', at);
+      if (error) {
+        reportRouteError('Error answering the workout check-in:', error);
+        return NextResponse.json({ error: 'Failed to update workout' }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     const updates: Record<string, unknown> = {};
+    if (body.durationSeconds !== undefined) {
+      const plan = planTimeEdit(session, body.durationSeconds);
+      if (!plan.ok) return NextResponse.json({ error: plan.error }, { status: plan.status });
+      Object.assign(updates, plan.update);
+    }
     if (body.timed !== undefined) {
       if (typeof body.timed !== 'boolean') return NextResponse.json({ error: 'timed must be a boolean' }, { status: 400 });
       if (session.status !== 'active') return NextResponse.json({ error: 'Workout is already finished' }, { status: 409 });
@@ -280,8 +301,8 @@ export async function PATCH(
       return NextResponse.json({ error: 'Failed to update workout' }, { status: 500 });
     }
 
-    // Training fixes PR 5 (Oct 21 2026): a posted workout's summary follows its title.
-    if (body.title !== undefined && updated?.post_id && updated.status === 'completed') await refreshWorkoutPostStats(supabase, id);
+    // Training fixes PR 5 (Oct 21 2026): a posted workout's summary follows its title — and its time (Dec 17 2026).
+    if ((body.title !== undefined || body.durationSeconds !== undefined) && updated?.post_id && updated.status === 'completed') await refreshWorkoutPostStats(supabase, id);
 
     return NextResponse.json({ session: updated });
   } catch (error) {

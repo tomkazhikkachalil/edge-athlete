@@ -13,6 +13,7 @@ import { recordingDraftLike } from '@/lib/drafts/recording-like';
 import { PILL_KIND_ICON, pickPillSession, pillElapsedS, pillLabel, pillMetric, pillShows } from '@/lib/sessions/pill';
 import { getProgressVersion, readProgress, subscribeProgress } from '@/lib/sessions/progress-store';
 import { formatElapsed } from '@/lib/workouts/summary';
+import { MAX_WORKOUT_S } from '@/lib/workouts/timing';
 import type { DraftItem } from '@/lib/drafts/list';
 import FaIcon from '@/components/FaIcon';
 
@@ -62,7 +63,9 @@ const newestFirst = (a: DraftItem, b: DraftItem): number => (ts(b.lastActivityAt
 
 function Pill({ item, onOpen, distance }: { item: DraftItem; onOpen: () => void; distance?: (now: number) => number | null }) {
   const now = useClock(item.clockStartAt !== null && !item.clockPausedAt);
-  const elapsedS = pillElapsedS(item.clockStartAt, now, item.clockPausedAt);
+  const clockS = pillElapsedS(item.clockStartAt, now, item.clockPausedAt);
+  // A workout's clock stands at the most one can record (timing.ts), here as on its own screen.
+  const elapsedS = clockS !== null && item.kind === 'workout' ? Math.min(clockS, MAX_WORKOUT_S) : clockS;
   const elapsed = elapsedS === null ? null : formatElapsed(elapsedS);
   const published = readProgress(item.kind, item.id) ?? item.progress;
   const progress = distance ? { ...(published ?? {}), distanceM: distance(now) } : published;

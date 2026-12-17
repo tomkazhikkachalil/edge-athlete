@@ -40,7 +40,7 @@ describe('a posted workout\'s summary from its session', () => {
     expect(entries.match(/if \(session\.status === 'completed' && session\.post_id\) await refreshWorkoutPostStats\(getSupabaseAdmin\(\), id\);/g)?.length).toBe(2);
     expect(entries).toMatch(/\.select\('profile_id, status, last_activity_at, post_id'\)/);
     const one = read('src/app/api/workouts/[id]/route.ts');
-    expect(one).toMatch(/if \(body\.title !== undefined && updated\?\.post_id && updated\.status === 'completed'\) await refreshWorkoutPostStats\(supabase, id\);/);
+    expect(one).toMatch(/if \(\(body\.title !== undefined \|\| body\.durationSeconds !== undefined\) && updated\?\.post_id && updated\.status === 'completed'\) await refreshWorkoutPostStats\(supabase, id\);/);
     const server = read('src/lib/workouts/post-stats-server.ts');
     expect(server).toMatch(/\.update\(\{ stats_data: next \}\)\.eq\('id', post\.id\)\.eq\('profile_id', session\.profile_id\)/);
     expect(server).toMatch(/if \(!post \|\| post\.profile_id !== session\.profile_id\) return;/);

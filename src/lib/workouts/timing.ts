@@ -13,6 +13,9 @@
 /** How far ahead of the server a client stamp may run. */
 export const AT_SLACK_MS = 5 * 60 * 1000;
 
+/** The most one workout can record: 32 hours (Tom, Dec 17 2026: marathons and 24-hour races are real, nothing beyond that is). */
+export const MAX_WORKOUT_S = 32 * 60 * 60;
+
 export interface WorkoutClockFacts {
   started_at: string;
   paused_seconds?: number | null;
@@ -26,14 +29,15 @@ export function isTimed(s: { timed?: boolean | null }): boolean {
   return s.timed !== false;
 }
 
-/** Seconds on the clock at `now`: pauses excluded, standing while paused, stopped at the end. */
+/** Seconds on the clock at `now`: pauses excluded, standing while paused, stopped at the end; a live clock stands at MAX_WORKOUT_S. */
 export function workoutElapsedS(c: WorkoutClockFacts, now: number): number {
   const started = Date.parse(c.started_at);
   if (Number.isNaN(started)) return 0;
   const endedMs = c.ended_at ? Date.parse(c.ended_at) : Number.NaN;
   const pausedAtMs = c.paused_at ? Date.parse(c.paused_at) : Number.NaN;
   const end = !Number.isNaN(endedMs) ? endedMs : !Number.isNaN(pausedAtMs) ? pausedAtMs : now;
-  return Math.max(0, Math.floor((end - started - (c.paused_seconds ?? 0) * 1000) / 1000));
+  const elapsed = Math.max(0, Math.floor((end - started - (c.paused_seconds ?? 0) * 1000) / 1000));
+  return Number.isNaN(endedMs) ? Math.min(elapsed, MAX_WORKOUT_S) : elapsed;
 }
 
 /** A client stamp, clamped to [started_at, now + slack]; garbage → now. */
@@ -54,7 +58,8 @@ export interface FinishPlan {
  * the end is never before it (the reopen prompt's Finish sends the last
  * activity, which may predate the pause; a naive formula would go negative
  * and INFLATE the duration). The open pause is then excluded like the closed
- * ones. Untimed → no duration at all.
+ * ones. Untimed → no duration at all. Never more than MAX_WORKOUT_S: past it
+ * the workout ended where the 32 hours did.
  */
 export function finishDuration(c: WorkoutClockFacts, requestedEndMs: number): FinishPlan {
   const started = Date.parse(c.started_at);
@@ -63,7 +68,22 @@ export function finishDuration(c: WorkoutClockFacts, requestedEndMs: number): Fi
   if (!isTimed(c)) return { endedMs, durationSeconds: null };
   const openPauseMs = Number.isNaN(pausedAtMs) ? 0 : Math.max(0, endedMs - pausedAtMs);
   const duration = Math.floor((endedMs - started - (c.paused_seconds ?? 0) * 1000 - openPauseMs) / 1000);
+  if (duration > MAX_WORKOUT_S) return { endedMs: endedMs - (duration - MAX_WORKOUT_S) * 1000, durationSeconds: MAX_WORKOUT_S };
   return { endedMs, durationSeconds: Math.max(0, duration) };
+}
+
+export type TimeEditPlan =
+  | { ok: true; update: { duration_seconds: number; ended_at: string } }
+  | { ok: false; status: 400 | 409; error: string };
+
+/** The athlete corrects a FINISHED workout's time (Dec 17 2026): the start stands, the end follows (the pauses still lie between them). */
+export function planTimeEdit(s: { status: string; timed?: boolean | null; started_at: string; paused_seconds?: number | null }, seconds: unknown): TimeEditPlan {
+  if (s.status !== 'completed') return { ok: false, status: 409, error: 'Finish the workout first' };
+  if (!isTimed(s)) return { ok: false, status: 409, error: 'This workout is not timed' };
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 60 || seconds > MAX_WORKOUT_S) {
+    return { ok: false, status: 400, error: 'The time must be between 1 minute and 32 hours' };
+  }
+  return { ok: true, update: { duration_seconds: seconds, ended_at: new Date(Date.parse(s.started_at) + (seconds + (s.paused_seconds ?? 0)) * 1000).toISOString() } };
 }
 
 export type PausePlan =
