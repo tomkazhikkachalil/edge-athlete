@@ -196,7 +196,14 @@ export function useSetMediaUploads({ sessionId, getExercises, commit, notify }: 
         );
       }
     })();
-    return () => { cancelled = true; };
+    // The cleanup RELEASES the once-guard with the cancel. Under React's
+    // development double mount the first run is cancelled and its queue
+    // destroyed; a guard left set made the second run return at once, so a
+    // reload never resumed the upload (dev server only; one mount in a build).
+    return () => {
+      cancelled = true;
+      resumedRef.current = false;
+    };
   }, [queue, grabPoster]);
 
   const counts = useMemo(() => {
