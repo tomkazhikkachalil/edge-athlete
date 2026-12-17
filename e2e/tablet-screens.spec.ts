@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type Page } from './helpers/test';
 import { savedAfter, tallShot } from './helpers/workouts';
 import { E2E_BASE_URL, bypassHeaders, createQaUser, deleteQaUser, mintStorageState, readErrorBody } from './helpers/qa-user';
+import { seedTraining } from './helpers/training-seed';
 
 // The tablet, as it is today (Dec 14 2026, a pictures-first round: no app
 // change). The app has two layouts and one switch, `lg` = 1024 px:
@@ -129,5 +130,81 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
     await api.dispose();
     await deleteQaUser(owner.id);
     await deleteQaUser(peer.id);
+  }
+});
+
+// The Training tab (redesigned Dec 14 to 16 2026 at two widths, 375 and 1280) on a tablet, both ways up:
+// every view, the Workout page and the routine builder, with the redesign's own seed. Nothing runs off
+// the side; with EA_SHOTS set, one picture per view.
+test('the Training tab on a tablet: every view, the Workout page and the builder fit @tablet', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const project = test.info().project;
+  const viewport = project.use.viewport as { width: number; height: number };
+  const owner = await createQaUser({ displayName: 'Tab Trainer', firstName: 'Tab', lastName: 'Trainer' });
+  const state = await mintStorageState(owner);
+  const api = await pwRequest.newContext({ baseURL: E2E_BASE_URL, storageState: state, extraHTTPHeaders: bypassHeaders() });
+  const ctx = await browser.newContext({ viewport, hasTouch: true, storageState: state, extraHTTPHeaders: bypassHeaders() });
+  const wide: string[] = [];
+  try {
+    const seed = await seedTraining(api);
+    const page = await ctx.newPage();
+    const views: ReadonlyArray<{ key: string; search: string }> = [
+      { key: 'overview', search: '?tab=training' },
+      { key: 'progress', search: '?tab=training&view=progress' },
+      { key: 'lift', search: '?tab=training&view=progress&lift=bench_press' },
+      { key: 'muscles', search: '?tab=training&view=progress&show=muscles' },
+      { key: 'records', search: '?tab=training&view=progress&show=records' },
+      { key: 'body', search: '?tab=training&view=progress&show=body' },
+      { key: 'calendar', search: '?tab=training&view=calendar' },
+      { key: 'workoutpage', search: `?tab=training&view=calendar&session=${seed.clipWorkout}` },
+      { key: 'routines', search: '?tab=training&view=routines' },
+      { key: 'builder', search: `?tab=training&view=routines&routine=${seed.routines[0]}` },
+    ];
+    for (const v of views) {
+      await page.goto(`/athlete${v.search}`);
+      await expect(page.locator('[data-training-tab="ready"]')).toBeVisible({ timeout: 40_000 });
+      await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+      await page.waitForTimeout(800);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (over > 0) wide.push(`${v.key} (+${over}px)`);
+      // Sideways (1024 to 1279 px): two columns, the profile card, Start and the tabs on the left (320 px), the
+      // open view on the right. Upright: one column, the view under the tabs. The three-column Overview is 1280's.
+      const profile = (await page.locator('[data-training-column="profile"]').boundingBox())!;
+      const open = (await page.locator('[data-training-column="view"]').boundingBox())!;
+      await expect(page.locator('[data-training-tab="ready"]')).toHaveAttribute('data-training-layout', 'column');
+      if (viewport.width >= 1024) {
+        expect(Math.round(profile.width), `${v.key}: the first column`).toBe(320);
+        expect(open.x, `${v.key}: the view beside the first column`).toBeGreaterThanOrEqual(profile.x + profile.width);
+        expect(Math.abs(open.y - profile.y), `${v.key}: the columns start level`).toBeLessThan(4);
+      } else {
+        expect(open.y, `${v.key}: the view under the tabs`).toBeGreaterThanOrEqual(profile.y + profile.height - 1);
+      }
+      if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/tablet-training-${v.key}-${project.name}.png`);
+    }
+    // 1024 px, the narrowest width with the two columns (a small tablet held sideways): the densest views still fit.
+    if (viewport.width >= 1024) {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      for (const v of views.filter(x => ['overview', 'lift', 'muscles', 'workoutpage'].includes(x.key))) {
+        await page.goto(`/athlete${v.search}`);
+        await expect(page.locator('[data-training-tab="ready"]')).toBeVisible({ timeout: 40_000 });
+        await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+        await page.waitForTimeout(800);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (over > 0) wide.push(`${v.key} at 1024 (+${over}px)`);
+        const profile = (await page.locator('[data-training-column="profile"]').boundingBox())!;
+        const open = (await page.locator('[data-training-column="view"]').boundingBox())!;
+        expect(open.x, `${v.key} at 1024: the view beside the first column`).toBeGreaterThanOrEqual(profile.x + profile.width);
+        // The top bar at 1024: the nav links end before the search box starts (they ran under it, Dec 16 2026).
+        const nav = (await page.getByRole('banner').first().locator('nav').first().boundingBox())!;
+        const search = (await page.getByRole('banner').first().getByRole('button', { name: 'Search' }).first().boundingBox())!;
+        expect(nav.x + nav.width, `${v.key} at 1024: the nav ends before the search box`).toBeLessThanOrEqual(search.x);
+        if (process.env.EA_SHOTS) await tallShot(page, `${process.env.EA_SHOTS}/tablet-training-${v.key}-1024.png`);
+      }
+    }
+    expect(wide, 'Training views wider than the tablet').toEqual([]);
+  } finally {
+    await ctx.close();
+    await api.dispose();
+    await deleteQaUser(owner.id);
   }
 });

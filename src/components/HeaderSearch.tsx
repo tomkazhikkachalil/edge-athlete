@@ -79,17 +79,21 @@ export default function HeaderSearch() {
         onClick={() => setOpen(true)}
         aria-label="Search"
         aria-haspopup="dialog"
-        className="ea-interactive inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-[color:var(--ea-hairline)] bg-surface/60 py-2 pl-3 pr-2 text-sm text-muted lg:w-64 xl:w-80"
+        className="ea-interactive inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-[color:var(--ea-hairline)] bg-surface/60 py-2 pl-3 pr-2 text-sm text-muted lg:w-28 min-[1152px]:w-64 xl:w-80"
       >
         <FaIcon icon={faMagnifyingGlass} className="text-xs" />
         {/* Label and hint now appear at `lg`, which only became affordable
             when Messages and Connections left the nav for the icon cluster.
             Re-measured at exactly 1024px: that width overflowed the row by 89px
-            the last time it was widened, so it is checked, not assumed. */}
+            the last time it was widened, so it is checked, not assumed.
+            Measured again Dec 16 2026 (a tablet held sideways): at 1024 px the
+            256 px box no longer fit — the nav links ran under it. 112 px from
+            1024 (the label, no shortcut chip), the full 256 with the chip from
+            1152, where the row has the room. */}
         <span className="hidden flex-1 text-left lg:inline">Search</span>
         {/* The hint chip. Hidden below lg because there is no keyboard there
             and advertising a shortcut nobody can press is noise. */}
-        <kbd className="ml-auto hidden rounded border border-[color:var(--ea-hairline)] bg-surface px-1.5 py-0.5 font-sans text-[10px] font-semibold text-muted lg:inline">
+        <kbd className="ml-auto hidden rounded border border-[color:var(--ea-hairline)] bg-surface px-1.5 py-0.5 font-sans text-[10px] font-semibold text-muted min-[1152px]:inline">
           ⌘K
         </kbd>
       </button>

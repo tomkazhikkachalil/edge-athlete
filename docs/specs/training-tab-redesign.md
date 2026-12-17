@@ -242,6 +242,7 @@ Risk to flag in Task 0: progress photos are body images. Confirm where they are 
 
 - **375 px:** as drawn. One column. No sideways scroll except the lift picker row.
 - **1280 px:** Overview and Progress share three columns as drawn on the Large screen artboard. Calendar, Routines, the Workout page and the builder use one centred column, 720 px at most.
+- **Tablet (Dec 16 2026):** upright (768 to 1023 px) is the phone's one column, as drawn. Sideways and small laptops (**1024 to 1279 px**) get **two columns**: the first is 320 px (the profile card, Start workout, the tabs two a line, and on Overview the Training focus with its ring above its keys, all laid out as on a phone); the second is the open view in one column. The Overview's lift view stays unmounted under 1280 (`useWideScreen`), so the step is CSS only and reads nothing more. The muscle map's two-across step is 1280's. `e2e/tablet-screens.spec.ts` (`@tablet`, projects `tablet-portrait` and `tablet-landscape`) pins both, and 1024 px exactly.
 - The lift page no longer opens as a sheet over the tab. It is the Progress view. Training settings stays a window.
 
 ## Tasks

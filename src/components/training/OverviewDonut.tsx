@@ -53,8 +53,8 @@ export default function OverviewDonut({ reloadKey, onBodyMap }: { reloadKey: num
       data-training-focus={shown.id}
     >
       {/* A phone: the ring above its keys (beside it, "Shoulders" was cut at 375 px). Wider: side by side. */}
-      {/* The large screen: the card is in the tab's first column, as narrow as a phone, so the ring is above again. */}
-      <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4 xl:flex-col xl:gap-3">
+      {/* From 1024 px: the card is in the tab's first column, as narrow as a phone, so the ring is above again. */}
+      <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4 lg:flex-col lg:gap-3">
         <div className="relative h-[120px] w-[120px] shrink-0">
           <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" role="img" aria-label={`Share of hard sets by body area, last 30 days: ${rows.map(r => `${r.label} ${r.pct}%`).join(', ')}`}>
             <circle cx="50" cy="50" r={R} fill="none" stroke="var(--gym-track)" strokeWidth={STROKE} />
@@ -78,7 +78,7 @@ export default function OverviewDonut({ reloadKey, onBodyMap }: { reloadKey: num
             <span className="mt-1 text-xs font-semibold" style={{ color: 'var(--mech-label)' }}>{shown.label}</span>
           </div>
         </div>
-        <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-2 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-2" role="group" aria-label="Body area">
+        <div className="grid w-full min-w-0 flex-1 grid-cols-1 gap-2 min-[480px]:grid-cols-2" role="group" aria-label="Body area">
           {rows.map(r => (
             <button key={r.id} type="button" aria-pressed={shown.id === r.id} onClick={() => setChosen(r.id)} className="ea-gym-key flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl px-2.5 text-left" data-focus-area={r.id}>
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: r.colour }} aria-hidden="true" />

@@ -11,8 +11,8 @@ import { trainingViewsFor, type TrainingView } from '@/lib/training/views';
 export default function TrainingTabs({ view, onChange, owner = false }: { view: TrainingView; onChange: (view: TrainingView) => void; owner?: boolean }) {
   const views = trainingViewsFor(owner);
   return (
-    // One line of equal columns; on the large screen the row sits in the first column, two keys a line.
-    <div role="tablist" aria-label="Training views" className="grid grid-cols-[repeat(var(--tabs),minmax(0,1fr))] gap-1 xl:grid-cols-2" style={{ '--tabs': views.length } as React.CSSProperties} data-training-views={view}>
+    // One line of equal columns; from 1024 px the row sits in the tab's first column, two keys a line.
+    <div role="tablist" aria-label="Training views" className="grid grid-cols-[repeat(var(--tabs),minmax(0,1fr))] gap-1 lg:grid-cols-2" style={{ '--tabs': views.length } as React.CSSProperties} data-training-views={view}>
       {views.map(v => {
         const active = v.id === view;
         return (

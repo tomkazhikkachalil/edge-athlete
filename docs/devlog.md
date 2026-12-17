@@ -1,5 +1,19 @@
 # Development Log
 
+## December 16, 2026 (22:25) — Tablets after the Training redesign: two columns sideways, the top bar at 1024, the resume pill off the message box
+
+Tom paused the tablet work for the Training redesign, then asked to adapt to it and implement. The redesign was drawn at 375 and 1280 px, so its columns start at 1280: a tablet got the phone's one column both ways up (before the redesign, sideways got the large-screen version).
+
+**Checked first, no change needed.** On the new main the Dec 14 tablet fixes hold (workout side column, Messages split pane, feed rows). Every Training view, the Workout page and the builder fit upright (820) and sideways (1180); upright reads well as the phone's column and is left as drawn.
+
+**Changed.**
+- **Training, 1024 to 1279 px: two columns** (`TrainingTab.tsx`, CSS only). First column 320 px: profile card, Start workout, the tabs two a line (`TrainingTabs`), the Training focus with the ring above its keys (`OverviewDonut`). Second: the open view. The Progress picker no longer bleeds to the edges from 1024 (`ProgressView`); the muscle map's two-across is 1280's (`TrainingMuscles`). `useWideScreen` is untouched: nothing more is mounted or read under 1280.
+- **The top bar at 1024** (found in the 1024 picture; it was so before): the nav links ran under the 256 px search box. The box is 112 px from 1024 (no shortcut chip) and 256 with the chip from 1152 (`HeaderSearch.tsx`); the nav links no longer wrap (`AppHeader.tsx`).
+
+**Not changed:** under 768 and from 1280 everything renders as the redesign left it; the app's layout switch stays at 1024.
+
+**Proof.** `npm run verify` exit 0 (one source pin updated for the muscle map's breakpoint). Staging, own port: `e2e/tablet-screens.spec.ts` (now two tests: the ten screens, and the ten Training views with the column checks plus four views and the top bar at 1024 exactly) passes in `tablet-portrait` and `tablet-landscape`. The redesign's own specs pass on `mobile` and `desktop`, by area: `training-shell`, `training-states` (three columns at 1280, one on a phone), `training-progress`, `training-calendar`, `training-routines`, `training-body-goals`, `workout-muscles-view`; plus `training-mobile`, `messages-mobile`, `tab-bar`, `activities-doors` (the pill) on `mobile` and `chat-dock` on `desktop`. Pictures looked at.
+
 ## December 16, 2026 (21:06) — Maintenance pass: the checklist on `57caa1f7`, nothing to change
 
 Tom asked for the full maintenance checklist and for everything to be saved and on production for web, large screen, phone and the installed app. There was no uncommitted work: every change of the day was already merged (#1784 to #1793) and production serves `2b9c5141`, the last code change. This pass re-ran the checks on main and changed no code.
