@@ -6,6 +6,7 @@ import { useToast } from '@/components/Toast';
 import { refreshDrafts } from '@/hooks/useDrafts';
 import type { WorkoutRoutine } from '@/lib/workouts/routines';
 import { fetchJson, invalidate, readCached } from '@/lib/net/query-cache';
+import { viewerTimeZone } from '@/lib/calendar/venue-time';
 
 const ROUTINES_KEY = '/api/workout-routines';
 /** A routine changes only when the viewer acts (and every door that acts refreshes). */
@@ -72,6 +73,7 @@ export function useStartWorkout(enabled: boolean) {
         credentials: 'include',
         body: JSON.stringify({
           mode: 'live',
+          timeZone: viewerTimeZone(),
           ...(routineId ? { routineId } : {}),
           ...(title ? { title } : {}),
           ...(typeof opts.timed === 'boolean' ? { timed: opts.timed } : {}),

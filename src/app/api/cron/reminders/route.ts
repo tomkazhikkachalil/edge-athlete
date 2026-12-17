@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (news.sent > 0) console.log('[NEWS NOTIFY]', JSON.stringify(news));
     // "Still working out?" (Dec 17 2026): one bell per quiet stretch of a running workout. Never throws.
     const checkIns = await runWorkoutCheckIns(admin);
-    if (checkIns.sent > 0 || checkIns.failed > 0) console.log('[WORKOUT CHECK-IN]', JSON.stringify(checkIns));
+    if (checkIns.sent > 0 || checkIns.failed > 0 || checkIns.held > 0) console.log('[WORKOUT CHECK-IN]', JSON.stringify(checkIns));
     await recordJobSummary(admin, 'reminders', startedAt, { ok: true, ...summary, news, checkIns });
     return NextResponse.json({ ok: true, ...summary, news, checkIns });
   } catch (error) {

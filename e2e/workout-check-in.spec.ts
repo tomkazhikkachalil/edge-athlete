@@ -133,6 +133,26 @@ test('the server records at most 32 hours; the bell asks once per quiet stretch;
         expect(res.ok(), await readErrorBody(res)).toBe(true);
         expect(await bells()).toEqual([expect.objectContaining({ title: 'Still working out?' })]);
       }
+      // Quiet hours (347): "yes" starts a new quiet stretch and stores the zone. Where it is night, no bell; where it is day, one more.
+      const hourIn = (zone: string) => Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+      const zones = ['Pacific/Auckland', 'Asia/Kolkata', 'Europe/London', 'America/Toronto', 'America/Los_Angeles', 'Pacific/Honolulu'];
+      const night = zones.find(z => hourIn(z) >= 23 || hourIn(z) < 7)!;
+      const day = zones.find(z => hourIn(z) >= 9 && hourIn(z) < 21)!;
+      const quietAgain = async (zone: string, agoMs: number) => {
+        const yes = await api.patch(`/api/workouts/${id}`, { data: { stillGoing: { at: iso(Date.now() - agoMs), timeZone: zone } } });
+        expect(yes.ok(), await readErrorBody(yes)).toBe(true);
+        expect((await adminClient().from('workout_sessions').select('time_zone').eq('id', id).single()).data?.time_zone).toBe(zone);
+        const res = await api.get('/api/cron/reminders', { headers: { Authorization: `Bearer ${secret}` } });
+        expect(res.ok(), await readErrorBody(res)).toBe(true);
+        return (await res.json()).checkIns as { held: number };
+      };
+      expect((await quietAgain(night, 3.5 * H)).held).toBeGreaterThanOrEqual(1);
+      expect(await bells()).toHaveLength(1);
+      await quietAgain(day, 3.2 * H);
+      expect(await bells()).toHaveLength(2);
+      const bad = await api.patch(`/api/workouts/${id}`, { data: { stillGoing: { at: iso(Date.now() - 3.1 * H), timeZone: 'Mars/Olympus' } } });
+      expect(bad.ok(), await readErrorBody(bad)).toBe(true);
+      expect((await adminClient().from('workout_sessions').select('time_zone').eq('id', id).single()).data?.time_zone).toBe(day);
     }
     await page.goto(`/app/workout/${id}`);
     await expect(dialog(page, 'check-in-open')).toContainText('passed 32 hours', { timeout: 20_000 });

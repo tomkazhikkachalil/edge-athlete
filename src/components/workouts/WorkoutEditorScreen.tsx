@@ -47,6 +47,7 @@ import { DEFAULT_TRAINING_SETTINGS, type TrainingSettings } from '@/lib/workouts
 import { WorkoutLiveContext, type CalibrationState, type WorkoutLive } from './WorkoutLiveContext';
 import { finishDuration, isTimed, MAX_WORKOUT_S, workoutElapsedS } from '@/lib/workouts/timing';
 import { CHECK_IN_AFTER_MS, FINISH_ASK_AFTER_MS, isQuiet } from '@/lib/workouts/check-in';
+import { viewerTimeZone } from '@/lib/calendar/venue-time';
 import { CheckInDialog, EditTimeDialog } from './WorkoutTimeDialog';
 import { readGroupView, readTimerHidden, writeGroupView, writeTimerHidden } from '@/lib/workouts/timer-prefs';
 import ActionMenu from '@/components/ActionMenu';
@@ -744,7 +745,7 @@ export default function WorkoutEditorScreen({ mode, session, currentUserId, step
     setCheckIn(null);
     // Best effort: unsent, the question is simply asked again the next time the workout is opened.
     if (session) {
-      void fetch(`/api/workouts/${session.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ stillGoing: { at: new Date(at).toISOString() } }) }).catch(() => undefined);
+      void fetch(`/api/workouts/${session.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ stillGoing: { at: new Date(at).toISOString(), timeZone: viewerTimeZone() } }) }).catch(() => undefined);
     }
   };
 

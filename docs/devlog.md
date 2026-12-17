@@ -1,5 +1,17 @@
 # Development Log
 
+## December 17, 2026 (17:57) — The "Still working out?" bell waits for morning
+
+Tom, on the two questions the 08:45 entry left: "Go with best practice".
+
+**Decided.** The 3 hours and the 1 hour stand. The bell is held at night: every bell buzzes the phone within a minute (`src/lib/push/sweep-server.ts`), and a reminder the app makes itself should not do that at midnight.
+
+**Changed (migration 347).** `workout_sessions.time_zone`: the browser's zone when the workout is started, sent by the three live Start doors and again by "yes" to the question. The bell is held from 22:00 to 08:00 on that clock and sent at 08:00 if the workout is still quiet. An unknown zone is never night, so the workouts open today behave as before. The question on the workout and on Finish are asked at any hour. The job's summary counts `held`. Rules in `docs/specs/workouts-and-sessions.md`, "Dec 17 2026".
+
+**Not included.** Bells that other people cause (likes, messages, follows) still arrive at any hour; a person's own choice of quiet hours.
+
+**Owed from the 08:45 entry (#1802).** Merged as `61e60ea0` after a merge of main (the devlog conflicted with #1801's entry; both kept; `npm run verify` exit 0 on the result, 771 files, 7,880 tests). `/api/health` showed it. On production: `workout-check-in` passed, phone 2 and desktop 1; `check:schema:prod` exit 0; smoke 18 passed and 1 skipped, the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) the launch gate's. Not seen there: the scheduled job sending a bell.
+
 ## December 17, 2026 (08:45) — A workout left open asks "Still working out?"; 32 hours at most; the time can be corrected
 
 Tom, on the 45-hour workout the 01:30 entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
