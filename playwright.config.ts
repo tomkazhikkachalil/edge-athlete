@@ -143,8 +143,8 @@ export default defineConfig({
     // sideways (1180 x 820, an iPad Air) is past it and gets the large-screen
     // layout; held upright (820 x 1180) it is under it and gets the phone
     // layout. Two layout rulers (Chromium with touch, no device emulation),
-    // limited to the specs tagged @tablet for now: a pictures-first round, no
-    // app change. Widen the grep when tablets join the regular tracks.
+    // limited to the specs tagged @tablet. Those specs are @smoke too (Dec 16
+    // 2026), so the CI smoke job (`--grep @smoke`, every project) runs them here.
     {
       name: 'tablet-landscape',
       grep: /@tablet/,

@@ -16,7 +16,10 @@ import { seedTraining } from './helpers/training-seed';
 // For each main screen this pins which layout the tablet gets, and that
 // nothing runs off the side of the screen. With EA_SHOTS set it takes one
 // picture per screen (a QA account, no real athlete).
-// Runs only in the two tablet projects (@tablet).
+// Runs only in the two tablet projects (@tablet). Both tests are @smoke too
+// (Dec 16 2026, Tom: the tablet tests run in CI): the smoke job runs them in
+// `tablet-landscape` and `tablet-portrait` on every PR, so a change that breaks
+// a tablet layout fails its checks instead of waiting for a hand run.
 
 const SCREENS: ReadonlyArray<{ key: string; path: string; ready: (page: Page) => Promise<void> }> = [
   { key: 'feed', path: '/feed', ready: async page => { await expect(page.getByRole('banner').first()).toBeVisible({ timeout: 40_000 }); } },
@@ -32,7 +35,7 @@ const SCREENS: ReadonlyArray<{ key: string; path: string; ready: (page: Page) =>
 
 const unticked = (n: number, reps: number, weight: number) => ({ setNumber: n, reps, weight, weightUnit: 'lbs', durationSeconds: null, distance: null, distanceUnit: null, completedAt: null, media: [] });
 
-test('the tablet today: sideways is the large-screen layout, upright is the phone layout, nothing runs off the side @tablet', async ({ browser }) => {
+test('the tablet today: sideways is the large-screen layout, upright is the phone layout, nothing runs off the side @tablet @smoke', async ({ browser }) => {
   test.setTimeout(420_000);
   const project = test.info().project;
   const viewport = project.use.viewport as { width: number; height: number };
@@ -152,7 +155,7 @@ test('the tablet today: sideways is the large-screen layout, upright is the phon
 // The Training tab (redesigned Dec 14 to 16 2026 at two widths, 375 and 1280) on a tablet, both ways up:
 // every view, the Workout page and the routine builder, with the redesign's own seed. Nothing runs off
 // the side; with EA_SHOTS set, one picture per view.
-test('the Training tab on a tablet: every view, the Workout page and the builder fit @tablet', async ({ browser }) => {
+test('the Training tab on a tablet: every view, the Workout page and the builder fit @tablet @smoke', async ({ browser }) => {
   test.setTimeout(420_000);
   const project = test.info().project;
   const viewport = project.use.viewport as { width: number; height: number };
@@ -162,7 +165,8 @@ test('the Training tab on a tablet: every view, the Workout page and the builder
   const ctx = await browser.newContext({ viewport, hasTouch: true, storageState: state, extraHTTPHeaders: bypassHeaders() });
   const wide: string[] = [];
   try {
-    const seed = await seedTraining(api);
+    // Four weeks, not the seed's eight: every view has what it draws, at half the writes (this runs on every PR).
+    const seed = await seedTraining(api, { weeks: 4 });
     const page = await ctx.newPage();
     const views: ReadonlyArray<{ key: string; search: string }> = [
       { key: 'overview', search: '?tab=training' },

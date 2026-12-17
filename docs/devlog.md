@@ -1,5 +1,15 @@
 # Development Log
 
+## December 16, 2026 (23:48) — The tablet tests run in CI
+
+Tom: add the tablet tests to CI. Until now the two tablet projects ran only by hand, so a change could break a tablet layout and still merge.
+
+**Changed (tests and CI only, no app code).** Both tests in `e2e/tablet-screens.spec.ts` carry `@smoke` beside `@tablet`. The smoke job runs `--grep @smoke` over every project, and the tablet projects take `@tablet` tests only, so the job now runs the two tests in `tablet-landscape` and `tablet-portrait` (four runs) on every PR; no other project picks them up (`desktop` leaves `@tablet` out, the phone projects take `@mobile`). The Training test seeds four weeks instead of eight, half the writes. `ci.yml` and `playwright.config.ts` comments say so. The job's 25 minute ceiling is unchanged.
+
+**Proof.** This PR's own `smoke` check: it cannot pass without the four tablet runs passing on staging from a CI runner. The cost is about four more minutes of tests per smoke run (the job was 6.4 minutes on `44d882e4`).
+
+**Not covered by CI, as before:** the production probe is still by hand; pictures are taken only with `EA_SHOTS`; a real tablet is Tom's.
+
 ## December 16, 2026 (23:11) — The resume pill leaves the message box alone; #1795 merged
 
 **#1795** (Training in two columns from 1024, the top bar at 1024) merged as `5e250fef`. Before it merged, one more commit went onto it: the search box's 1152 step was written in px and lost to `lg:w-28` (Tailwind's breakpoints are rem; a px one is not ordered against them), so at 1152 to 1279 the box stayed 112 px with the shortcut chip squeezed in. It is `min-[72rem]` now, and the tablet spec pins 256 px at 1180 and 112 px at 1024. Seen in a picture, not by a test; the test came with the fix.
