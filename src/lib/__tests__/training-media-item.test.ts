@@ -48,7 +48,7 @@ describe('a training post as a grid tile', () => {
     expect(tab).toMatch(/item=\{toMediaItem\(post, currentUserId\)\}/);
     expect(tab).toMatch(/showNavigation=\{linkedPostId === null && shownActivityPosts\.length > 1\}/);
     expect(tab).toMatch(/const ACTIVITY_TILES_FIRST = 6;/);
-    const route = read('src/app/api/vitals/route.ts');
-    expect(route).toMatch(/display_order,\s*thumbnail_url,\s*blur_hash/);
+    const reader = read('src/lib/training/posts-server.ts');
+    expect(reader).toMatch(/display_order,\s*thumbnail_url,\s*blur_hash/);
   });
 });

@@ -3,38 +3,30 @@
 // Training's Calendar (Training tab redesign, Task D, Dec 15 2026): one month
 // on a Monday-first grid with up to three dots under a date (a workout, an
 // activity, a fitness test, a weigh-in), the selected day's entries under the
-// grid, then "Earlier this month". A workout opens its Workout page; an
+// grid, then "Earlier this month", then every session before the month
+// (EarlierWorkouts). A workout opens its Workout page; an
 // activity its own page. The owner's "+" on a day logs a past workout on that
 // date. The rules are pure (lib/training/calendar.ts); the server decides what
 // this reader receives (calendar-server.ts).
 
-import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronRight as Open, Plus } from 'lucide-react';
 import SetMediaThumb from '@/components/workouts/SetMediaThumb';
-import { ACTIVITY_TYPE_DEFS, isActivityType } from '@/lib/activities/catalog';
-import { formatDistance, type DistanceUnit } from '@/lib/activities/format';
+import type { DistanceUnit } from '@/lib/activities/format';
 import { useLiftUnit } from '@/hooks/useLiftUnit';
-import { formatDuration, formatVolume } from '@/lib/workouts/summary';
 import {
-  WEEKDAY_HEADS, calendarDayKey, dayDots, dayEntries, dayHeading, defaultDay, entriesInMonth, entryDay, isFutureDay, monthGrid, monthHeading, monthWindow,
-  otherEntries, shiftMonth, shortDay,
-  type CalendarEntry, type CalendarKind, type CalendarMonth, type CalendarWorkout,
+  WEEKDAY_HEADS, calendarDayKey, dayDots, dayEntries, dayHeading, defaultDay, entriesInMonth, isFutureDay, monthGrid, monthHeading, monthWindow,
+  otherEntries, shiftMonth,
+  type CalendarEntry, type CalendarMonth, type CalendarWorkout,
 } from '@/lib/training/calendar';
+import CalendarRow, { BestPill, KIND, KindDot, UnpostedTag, workoutLine } from './CalendarRow';
+import EarlierWorkouts from './EarlierWorkouts';
 import TrainingCard, { TrainingCardError, TrainingCardSkeleton, useCardLoad } from './TrainingCard';
 
 interface Answer {
   entries?: CalendarEntry[];
   hidden?: string;
 }
-
-/** What each dot is, in words (the legend, and each date's spoken label). */
-const KIND: Record<CalendarKind, { one: string; colour: string }> = {
-  workout: { one: 'Workout', colour: 'var(--gym-primary)' },
-  activity: { one: 'Activity', colour: 'var(--mech-gold)' },
-  test: { one: 'Fitness test', colour: 'var(--mech-text)' },
-  weighin: { one: 'Weigh-in', colour: 'var(--mech-good-text)' },
-};
 
 interface TrainingCalendarProps {
   profileId: string;
@@ -77,69 +69,9 @@ export default function TrainingCalendar({ profileId, canLog, firstName, month, 
     );
   }
 
-  const workoutLine = (w: CalendarWorkout) =>
-    [w.seconds > 0 ? formatDuration(w.seconds) : null, `${w.sets} set${w.sets === 1 ? '' : 's'}`, w.volumeLbs > 0 ? formatVolume(w.volumeLbs, chosenUnit ?? 'lb') : null].filter(Boolean).join(' · ');
-
-  const bestPill = (
-    <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-bold" style={{ color: 'var(--mech-gold-text)', boxShadow: 'inset 0 0 0 1.5px var(--mech-gold)' }} data-calendar-best="">
-      Best
-    </span>
-  );
-  /** A finished workout still waiting for its answer: the athlete's own words, a guardian's "Not posted". */
-  const unpostedTag = (id: string) => (
-    <span className="ea-gym-tag shrink-0" {...(canLog ? { 'data-workout-finish-posting': id } : { 'data-workout-not-posted': id })}>
-      {canLog ? 'Finish posting' : 'Not posted'}
-    </span>
-  );
-  const dot = (kind: CalendarKind) => <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: KIND[kind].colour }} aria-hidden="true" />;
-
+  const liftUnit = chosenUnit ?? 'lb';
   /** One row: the selected day's other entries, and every "Earlier this month" entry. */
-  const row = (e: CalendarEntry, withDate: boolean) => {
-    const date = withDate ? <span className="w-12 shrink-0 text-xs" style={{ color: 'var(--mech-label)' }}>{shortDay(entryDay(e) ?? '')}</span> : null;
-    const cls = 'ea-gym-line flex min-h-[48px] w-full items-center gap-3 py-2 text-left';
-    if (e.kind === 'workout') {
-      return (
-        <button type="button" onClick={() => onOpenWorkout(e.id)} className={`${cls} ea-interactive`} data-calendar-row="workout" data-calendar-entry={e.id}>
-          {date}
-          {dot('workout')}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{e.title}</span>
-            <span className="block truncate text-xs" style={{ color: 'var(--mech-label)' }}>{workoutLine(e)}</span>
-            {/* Under the name, never beside it: beside it the name is cut to two letters on a phone. */}
-            {e.unposted && <span className="mt-1 block">{unpostedTag(e.id)}</span>}
-          </span>
-          {e.best && bestPill}
-          <Open className="h-4 w-4 shrink-0" style={{ color: 'var(--mech-chevron)' }} aria-hidden="true" />
-        </button>
-      );
-    }
-    if (e.kind === 'activity') {
-      const label = isActivityType(e.type) ? ACTIVITY_TYPE_DEFS[e.type].label : 'Activity';
-      const facts = [e.seconds > 0 ? formatDuration(e.seconds) : null, e.distanceM && e.distanceM > 0 ? formatDistance(e.distanceM, unit) : null].filter(Boolean).join(' · ');
-      return (
-        <Link href={`/activities/${e.id}`} className={`${cls} ea-interactive`} data-calendar-row="activity" data-calendar-entry={e.id} data-activity-item={e.id}>
-          {date}
-          {dot('activity')}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold">{e.title || label}</span>
-            <span className="block truncate text-xs" style={{ color: 'var(--mech-label)' }}>{[label, facts].filter(Boolean).join(' · ')}{e.credit && <span data-activity-credit=""> · {e.credit}</span>}</span>
-          </span>
-          <Open className="h-4 w-4 shrink-0" style={{ color: 'var(--mech-chevron)' }} aria-hidden="true" />
-        </Link>
-      );
-    }
-    return (
-      <div className={cls} data-calendar-row={e.kind} data-calendar-entry={e.id}>
-        {date}
-        {dot(e.kind)}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{e.kind === 'test' ? e.label : 'Weigh-in'}</span>
-          <span className="block truncate text-xs" style={{ color: 'var(--mech-label)' }}>{KIND[e.kind].one}</span>
-        </span>
-        <span className="ea-mech-readout shrink-0 text-sm">{e.display}</span>
-      </div>
-    );
-  };
+  const row = (e: CalendarEntry, withDate: boolean) => <CalendarRow entry={e} withDate={withDate} canLog={canLog} liftUnit={liftUnit} unit={unit} onOpenWorkout={onOpenWorkout} />;
 
   const firstWorkout = onDayEntries.find((e): e is CalendarWorkout => e.kind === 'workout') ?? null;
   const restOfDay = onDayEntries.filter(e => e !== firstWorkout);
@@ -195,7 +127,7 @@ export default function TrainingCalendar({ profileId, canLog, firstName, month, 
         {kindsShown.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-2 text-xs" style={{ color: 'var(--mech-label)' }} data-calendar-legend="">
             {kindsShown.map(k => (
-              <li key={k} className="inline-flex items-center gap-1.5">{dot(k)}{KIND[k].one}</li>
+              <li key={k} className="inline-flex items-center gap-1.5"><KindDot kind={k} />{KIND[k].one}</li>
             ))}
           </ul>
         )}
@@ -228,10 +160,10 @@ export default function TrainingCalendar({ profileId, canLog, firstName, month, 
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-bold">{firstWorkout.title}</span>
-                <span className="mt-0.5 block truncate text-sm" style={{ color: 'var(--mech-label)' }} data-calendar-workout-line="">{workoutLine(firstWorkout)}</span>
-                {firstWorkout.unposted && <span className="mt-1 block">{unpostedTag(firstWorkout.id)}</span>}
+                <span className="mt-0.5 block truncate text-sm" style={{ color: 'var(--mech-label)' }} data-calendar-workout-line="">{workoutLine(firstWorkout, liftUnit)}</span>
+                {firstWorkout.unposted && <span className="mt-1 block"><UnpostedTag id={firstWorkout.id} canLog={canLog} /></span>}
               </span>
-              {firstWorkout.best && bestPill}
+              {firstWorkout.best && <BestPill />}
               <Open className="h-4 w-4 shrink-0" style={{ color: 'var(--mech-chevron)' }} aria-hidden="true" />
             </button>
           )}
@@ -255,6 +187,20 @@ export default function TrainingCalendar({ profileId, canLog, firstName, month, 
         <TrainingCard data-calendar-empty="month">
           <p className="text-sm" style={{ color: 'var(--mech-label)' }}>Nothing recorded in {monthHeading(month)}</p>
         </TrainingCard>
+      )}
+
+      {/* Everything before this month: the grid shows one month, and older workouts must not look gone. */}
+      {load.status === 'ready' && (
+        <EarlierWorkouts
+          key={`${profileId}:${window.from}:${reloadKey}`}
+          profileId={profileId}
+          before={window.from}
+          monthName={monthHeading(month)}
+          canLog={canLog}
+          liftUnit={liftUnit}
+          unit={unit}
+          onOpenWorkout={onOpenWorkout}
+        />
       )}
     </div>
   );

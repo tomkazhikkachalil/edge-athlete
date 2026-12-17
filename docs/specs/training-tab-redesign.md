@@ -420,3 +420,13 @@ Migration 346, approved by Tom Dec 16 2026. Rule: `workout_sessions`, `workout_e
 - **A new reader of these tables is a server file on the service-role client.** Never a component, a hook, a page, or the signed-in server client (`getServerClient`). Pinned by `src/lib/__tests__/workout-tables-server-only.test.ts`.
 - **The test of it.** `e2e/training-direct-read.spec.ts` asks the database directly as nobody, as a signed-in visitor and as the athlete: each read and each write is refused (42501), and the app's own routes still answer.
 - **Kept.** The 16 row rules stay in place, unreached, so the reversal is one GRANT.
+
+### Past workouts stay in sight (Dec 17 2026)
+
+The month grid replaced the History list in Task D and showed one month, with nothing to say that others held workouts. No migration.
+
+- **"Before <month>".** The Calendar's last card lists every workout and activity that started before the shown month, newest first, under each month's name, twenty at a time (`EarlierWorkouts.tsx`, over `training/history?kind=all&before=<the month's first midnight>`). Nothing earlier, no card; workouts private, no card. The gate, the privacy switch and the visitor's rows are the History route's own.
+- **One row.** A workout's time, sets, volume and "Best" come from one function (`calendar-entry.ts`), for the month's read and for this card; `CalendarRow.tsx` draws both.
+- **The Overview's key.** Under the eight weekly bars, "All N sessions" opens the Calendar (a history entry: Back returns). N is all-time, workouts and activities, for this reader.
+- **Training posts.** One reader (`posts-server.ts`): the first twenty arrive with the tab, the rest through `GET /api/profile/[profileId]/training/posts?cursor=`. The count under the heading is every post this reader may see.
+- Pinned by `training-past-workouts.test.ts` and `e2e/training-past-workouts.spec.ts`.

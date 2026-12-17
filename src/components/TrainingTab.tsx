@@ -166,6 +166,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     : '';
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetricEntry[]>([]);
   const [trainingPosts, setTrainingPosts] = useState<TrainingPost[]>([]);
+  // The first twenty posts arrive with the tab; `next` is where "Load more" goes on, `total` every post this reader may see.
+  const [postsNext, setPostsNext] = useState<string | null>(null);
+  const [postsTotal, setPostsTotal] = useState<number | null>(null);
+  const [morePosts, setMorePosts] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const postsEpoch = useRef(0);
   // Activities (runs, rides, swims recorded on the phone) are part of Training
   // since Oct 1 2026: they count in the week, the streak and the active
   // days. Their own gated read — "Only me" and the Training privacy aspect
@@ -312,6 +317,13 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
     if (next === 'records') window.history.pushState(null, '', `${window.location.pathname}${search}`);
     else window.history.replaceState(null, '', `${window.location.pathname}${search}`);
   };
+  /** The Overview's "All N sessions": a step to the Calendar (a history entry: Back returns to the Overview). */
+  const openAllSessions = () => {
+    setAddress({ view: 'calendar', show: null, lift: null });
+    setHistoryScope({ level: 'all' });
+    setCalendar(parseCalendarAddress({}, new Date()));
+    window.history.pushState(null, '', `${window.location.pathname}${trainingViewSearch('calendar')}`);
+  };
   /** From another place to a lift's page: a step, so a history entry — Back returns to where it was opened. */
   const openLiftPage = (ref: string) => {
     setAddress({ view: 'progress', show: null, lift: ref });
@@ -404,7 +416,11 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           }
           const data = await bodyMetricsRes.json();
           setBodyMetrics(data.vitals || []);
+          postsEpoch.current += 1; // a "Load more" still on its way belongs to the list this replaces
           setTrainingPosts(data.trainingPosts || []);
+          setPostsNext(typeof data.trainingPostsNext === 'string' ? data.trainingPostsNext : null);
+          setPostsTotal(typeof data.trainingPostsTotal === 'number' ? data.trainingPostsTotal : null);
+          setMorePosts('idle');
           setAthleteBirthday(data.athleteBirthday || null);
           // The names the route sends. Until Dec 10 2026 this read the two names from before the
           // Oct 14 rename, so height, weight, age and the saved privacy switches never arrived.
@@ -471,6 +487,24 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
   const wide = useWideScreen();
   const [showAllActivity, setShowAllActivity] = useState(false);
   const shownActivityPosts = showAllActivity ? trainingPosts : trainingPosts.slice(0, ACTIVITY_TILES_FIRST);
+  const postCount = Math.max(postsTotal ?? 0, trainingPosts.length);
+  const loadMorePosts = async () => {
+    if (!postsNext || morePosts === 'loading') return;
+    const epoch = postsEpoch.current;
+    setMorePosts('loading');
+    try {
+      const res = await fetch(`/api/profile/${profileId}/training/posts?cursor=${encodeURIComponent(postsNext)}`, { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error(String(res.status));
+      const data = await res.json();
+      if (epoch !== postsEpoch.current) return;
+      const got: TrainingPost[] = Array.isArray(data.posts) ? data.posts : [];
+      setTrainingPosts(old => [...old, ...got.filter(post => !old.some(o => o.id === post.id))]);
+      setPostsNext(typeof data.next === 'string' ? data.next : null);
+      setMorePosts('idle');
+    } catch {
+      if (epoch === postsEpoch.current) setMorePosts('failed');
+    }
+  };
 
   // "Workouts per week": the last 8 weeks, workouts and activities, the count above each bar.
   // Under the bars: the first week's date at the left and "This week" at the right, on a line of their own
@@ -657,6 +691,10 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
               bars
             );
           })()}
+          {/* The bars are eight weeks; every session, however old, is listed on the Calendar. The number is all-time. */}
+          <button type="button" onClick={openAllSessions} className="ea-gym-key mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-semibold" data-training-all-sessions={streakStarts?.length ?? ''}>
+            {streakStarts ? (streakStarts.length === 1 ? 'See the session' : `All ${streakStarts.length} sessions`) : 'All sessions'}
+          </button>
         </TrainingCard>
       )}
 
@@ -707,7 +745,7 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
           <div>
             <h3 className="text-base font-bold text-primary">Training posts</h3>
             {trainingPosts.length > 0 && (
-              <p className="text-xs text-muted mt-0.5">{trainingPosts.length} post{trainingPosts.length !== 1 ? 's' : ''}</p>
+              <p className="text-xs text-muted mt-0.5">{postCount} post{postCount !== 1 ? 's' : ''}</p>
             )}
           </div>
           {isOwnProfile && (
@@ -749,14 +787,22 @@ export default function TrainingTab({ profileId, currentUserId, isOwnProfile = f
                 onClick={() => setShowAllActivity(true)}
                 className="ea-interactive tr-pill w-full flex items-center justify-center gap-2 py-3 rounded-full border border-border text-sm font-semibold text-brand-fg-strong"
               >
-                Show all {trainingPosts.length} posts
+                {postsNext ? 'Show more posts' : `Show all ${trainingPosts.length} posts`}
                 <ChevronDown className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
-            {showAllActivity && trainingPosts.length >= 20 && (
-              <div className="text-center py-4">
-                <p className="text-xs text-faint">Showing the most recent 20 posts</p>
-              </div>
+            {showAllActivity && postsNext && (
+              <>
+                {morePosts === 'failed' && <p className="text-center text-sm text-secondary" role="alert">More posts could not be loaded.</p>}
+                <button
+                  onClick={() => void loadMorePosts()}
+                  disabled={morePosts === 'loading'}
+                  className="ea-interactive tr-pill w-full flex items-center justify-center gap-2 py-3 rounded-full border border-border text-sm font-semibold text-brand-fg-strong disabled:opacity-50"
+                  data-training-posts-more=""
+                >
+                  {morePosts === 'loading' ? 'Loading…' : morePosts === 'failed' ? 'Try again' : 'Load more'}
+                </button>
+              </>
             )}
           </div>
         )}

@@ -160,6 +160,8 @@ const REVIEWED_SELF_SCOPED: Record<string, string> = {
     'Training pins (Training redesign PR 7): resolveActivityAccess, then the Training privacy records aspect; a pin holds no value — each is resolved for THIS viewer through the bests reader and the test rows (pinned in training-pins.test.ts)',
   'profile/[profileId]/training/timeline':
     'Training timeline (one wave, phase 2): History\'s own gate — resolveActivityAccess, then the Training privacy workouts aspect; a non-owner never receives a hidden or undecided workout, nor an Only-me activity (timeline-server.ts)',
+  'profile/[profileId]/training/posts':
+    'Training posts past the first twenty: the Training tab\'s own gate —resolveActivityAccess, then the whole-tab Training privacy switch; a non-owner receives published public posts only (posts-server.ts, pinned in training-past-workouts.test.ts)',
   'profile/[profileId]/training/history':
     'Training History (Training redesign PR 4): the SAME gate as the activities list — resolveActivityAccess, then the Training privacy workouts aspect; a non-owner receives completed, shown, decided workouts and non-"Only me" activities only (pinned in training-history.test.ts)',
   'profile/[profileId]/contest-media':

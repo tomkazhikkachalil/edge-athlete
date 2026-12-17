@@ -1,5 +1,23 @@
 # Development Log
 
+## December 17, 2026 (01:30) — Past workouts are in sight again on a profile
+
+Tom: past workouts are missing on athlete profiles for visitors; find everything missing, historical data included, with one real athlete as the test case.
+
+**What was found (read only, with Tom's go-ahead for that athlete's production rows).** Nothing was lost. All 20 of the athlete's workouts are stored, finished, posted and not hidden, and production already sent all 20 to a signed-out visitor. The page did not show them:
+- The month grid replaced the History list (Task D of the Training redesign). It shows one month and said nothing about the others: 12 of the 20 were behind the "previous month" arrow.
+- The Overview, where a visitor lands, has eight weekly bars and no way to a list; three workouts were older than the bars.
+- `GET /api/vitals` read the newest 20 training posts and the page called that the total. The 21st post would have pushed the first one off the profile without a word.
+- Three workouts hold sets with no values. They are blank in the database, so there is nothing to restore; only the athlete can fill them in.
+
+**Changed (no migration, no data touched).** The Calendar's last card, "Before <month>", lists every earlier workout and activity by month, twenty at a time. The Overview has "All N sessions". Training posts page past twenty and the count is the true one. The details are in `docs/specs/training-tab-redesign.md`, "Past workouts stay in sight".
+
+**Proof.** `npm run verify` exit 0 (770 test files, 7,865 tests, the build). `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`: exit 0. Staging, local build, one project at a time: `e2e/training-past-workouts.spec.ts` (new: a visitor, both profile addresses, 26 older workouts and 23 posts all reached, a hidden and an undecided workout never shown, private switches) passed at large and phone width; at large width `training-visitor-payload`, `training-calendar`, `training-states`, `training-guardian-view` and `training` passed; at phone width `training-visitor-payload`, `training-calendar`, `training-states`, `training-history`, `activities-profile` and `training-mobile` passed. Pictures looked at: the Overview and the Calendar, both widths, light.
+
+**Not run.** WebKit, Android, Brave, Firefox; dark.
+
+**Open with Tom.** A workout left open overnight keeps the whole time as its duration (one reads about 45 hours). The athlete can correct it; a rule for it would be its own change.
+
 ## December 17, 2026 (00:33) — Maintenance pass: the checklist on `b72517d9`, nothing to change
 
 Tom asked for the full maintenance checklist. Main and production were both on `b72517d9` (#1798, the tablet tests in CI); nothing was uncommitted. This pass re-ran every check on main and changed no code.

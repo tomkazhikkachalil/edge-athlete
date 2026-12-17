@@ -20,6 +20,19 @@ export function parseHistoryKind(value: string | null | undefined): HistoryKind 
 
 export const HISTORY_PAGE = 20;
 
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * `?before=`: only sessions that started before this instant (the first
+ * midnight of the month the Calendar shows, in the reader's time zone).
+ * Strict shape only; null = not an instant, and the route refuses it.
+ */
+export function parseHistoryBefore(value: string | null | undefined): string | null {
+  if (!value || !INSTANT.test(value)) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
 /** What orders a row: when it started, then its id (the cursor's two halves). */
 export interface HistoryKey {
   startedAt: string;
