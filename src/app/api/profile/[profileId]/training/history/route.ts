@@ -6,7 +6,7 @@ import { countActivities, decodeCursor, listActivitySessions, readWeeklyTotals, 
 import { clientToday } from '@/lib/activities/totals';
 import { aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
-import { parseHistoryKind } from '@/lib/training/history';
+import { parseHistoryBefore, parseHistoryKind } from '@/lib/training/history';
 import { listTrainingHistory } from '@/lib/training/history-server';
 import { readSessionStarts } from '@/lib/training/timeline-server';
 import { listWorkoutSessions } from '@/lib/workouts/read-server';
@@ -18,6 +18,8 @@ import { listWorkoutSessions } from '@/lib/workouts/read-server';
  *
  *   ?kind=all|workouts|activities   which sessions (anything else = all)
  *   ?cursor=<opaque>                the next page (20 a page, keyset over both tables)
+ *   ?before=<ISO instant>           only sessions that started before it (the Calendar's
+ *                                   "Before <month>": the shown month's first midnight)
  *   → { items: [{ kind: 'workout', session } | { kind: 'activity', activity }], next, isOwner }
  *     The first page of ?kind=activities also carries the activities' last
  *     twelve weeks (`totals`) and their `count`.
@@ -73,10 +75,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const cursor = decodeCursor(rawCursor);
     if (rawCursor && !cursor) return NextResponse.json({ error: 'Invalid cursor' }, { status: 400, headers: NO_STORE });
 
+    const rawBefore = url.searchParams.get('before');
+    const before = parseHistoryBefore(rawBefore);
+    if (rawBefore && !before) return NextResponse.json({ error: 'Invalid before' }, { status: 400, headers: NO_STORE });
+
     const firstActivitiesPage = kind === 'activities' && !cursor;
     const today = clientToday(url.searchParams.get('today'));
     const [list, totals, count] = await Promise.all([
-      listTrainingHistory(admin, profileId, access.audience, kind, cursor),
+      listTrainingHistory(admin, profileId, access.audience, kind, cursor, before),
       firstActivitiesPage ? readWeeklyTotals(admin, profileId, access.audience, today) : Promise.resolve(null),
       firstActivitiesPage ? countActivities(admin, profileId, access.audience) : Promise.resolve(null),
     ]);

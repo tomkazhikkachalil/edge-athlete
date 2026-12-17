@@ -30,7 +30,7 @@ export interface HistoryCursor {
 /** The cursor's filter, the same spelling listActivities uses (the values are a strict ISO timestamp and a uuid — decodeCursor admits nothing else). */
 const past = (c: HistoryCursor) => `started_at.lt."${c.startedAt}",and(started_at.eq."${c.startedAt}",id.lt.${c.id})`;
 
-async function readWorkouts(admin: SupabaseClient, profileId: string, isOwner: boolean, cursor: HistoryCursor | null): Promise<HistoryEntry[] | null> {
+async function readWorkouts(admin: SupabaseClient, profileId: string, isOwner: boolean, cursor: HistoryCursor | null, before: string | null): Promise<HistoryEntry[] | null> {
   let q = admin
     .from('workout_sessions')
     .select(WORKOUT_SESSION_SELECT)
@@ -40,6 +40,7 @@ async function readWorkouts(admin: SupabaseClient, profileId: string, isOwner: b
     .order('id', { ascending: false })
     .limit(HISTORY_PAGE + 1);
   if (!isOwner) q = q.is('profile_hidden_at', null).not('share_decided_at', 'is', null);
+  if (before) q = q.lt('started_at', before);
   if (cursor) q = q.or(past(cursor)); // hardening-ok: decodeCursor admits a strict ISO timestamp + a uuid only
   const { data, error } = await q;
   if (error) {
@@ -53,7 +54,7 @@ async function readWorkouts(admin: SupabaseClient, profileId: string, isOwner: b
   return projectWorkoutsFor(rows, isOwner).map(session => ({ kind: 'workout' as const, id: session.id, startedAt: session.started_at, session }));
 }
 
-async function readActivities(admin: SupabaseClient, profileId: string, audience: ActivityAudience, cursor: HistoryCursor | null): Promise<HistoryEntry[] | null> {
+async function readActivities(admin: SupabaseClient, profileId: string, audience: ActivityAudience, cursor: HistoryCursor | null, before: string | null): Promise<HistoryEntry[] | null> {
   let q = admin
     .from('activities')
     .select(ACTIVITY_COLUMNS)
@@ -62,6 +63,7 @@ async function readActivities(admin: SupabaseClient, profileId: string, audience
     .order('id', { ascending: false })
     .limit(HISTORY_PAGE + 1);
   if (audience !== 'owner') q = q.eq('only_me', false);
+  if (before) q = q.lt('started_at', before);
   if (cursor) q = q.or(past(cursor)); // hardening-ok: decodeCursor admits a strict ISO timestamp + a uuid only
   const { data, error } = await q;
   if (error) {
@@ -71,17 +73,18 @@ async function readActivities(admin: SupabaseClient, profileId: string, audience
   return ((data ?? []) as unknown as ActivityRow[]).map(row => ({ kind: 'activity' as const, id: row.id, startedAt: row.started_at, activity: projectActivity(row, audience) }));
 }
 
-/** One page of History for this audience: newest first, `next` when there is more. */
+/** One page of History for this audience: newest first, `next` when there is more. `before` (an ISO instant) leaves out everything from that moment on. */
 export async function listTrainingHistory(
   admin: SupabaseClient,
   profileId: string,
   audience: ActivityAudience,
   kind: HistoryKind,
-  cursor: HistoryCursor | null
-): Promise<{ ok: true; items: HistoryEntry[]; next: string | null } | { ok: false }> {
+  cursor: HistoryCursor | null,
+  before: string | null = null
+):Promise<{ ok: true; items: HistoryEntry[]; next: string | null } | { ok: false }> {
   const [workouts, activities] = await Promise.all([
-    kind === 'activities' ? Promise.resolve<HistoryEntry[]>([]) : readWorkouts(admin, profileId, audience === 'owner', cursor),
-    kind === 'workouts' ? Promise.resolve<HistoryEntry[]>([]) : readActivities(admin, profileId, audience, cursor),
+    kind === 'activities' ? Promise.resolve<HistoryEntry[]>([]) : readWorkouts(admin, profileId, audience === 'owner', cursor, before),
+    kind === 'workouts' ? Promise.resolve<HistoryEntry[]>([]) : readActivities(admin, profileId, audience, cursor, before),
   ]);
   if (!workouts || !activities) return { ok: false };
   const { items, more } = mergeHistoryPage<HistoryEntry>([workouts, activities]);

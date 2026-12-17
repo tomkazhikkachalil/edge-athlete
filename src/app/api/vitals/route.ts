@@ -3,7 +3,7 @@ import { isUuid } from '@/lib/uuid';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { filterTrainingRows, aspectHidden } from '@/lib/training-privacy';
 import { fetchTrainingPrivacy } from '@/lib/training-privacy-server';
-import { toProxyUrl } from '@/lib/media/proxy-url';
+import { listTrainingPosts } from '@/lib/training/posts-server';
 import { reportRouteError } from '@/lib/observability/report';
 import { TESTED_MAX_SOURCE, TESTED_MAX_SOURCES } from '@/lib/workouts/tested-max';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
@@ -103,67 +103,11 @@ async function readTrainingRows(request: NextRequest): Promise<NextResponse | Re
       return NextResponse.json({ error: 'Failed to load body metrics' }, { status: 500 });
     }
 
-    // Fetch training posts for this profile (post_category = 'training',
-    // migration 077 — 'training' is a category, not a sport_key, since then).
-    // Non-owners (even permitted viewers of a public profile) must NOT see
-    // the athlete's PRIVATE training posts — filter to public for them.
-    let trainingQuery = supabase
-      .from('posts')
-      .select(`
-        id,
-        caption,
-        sport_key,
-        post_category,
-        stats_data,
-        visibility,
-        created_at,
-        likes_count,
-        comments_count,
-        saves_count,
-        profile:profile_id (
-          id,
-          first_name,
-          middle_name,
-          last_name,
-          full_name,
-          avatar_url,
-          handle
-        ),
-        media:post_media (
-          id,
-          media_url,
-          media_type,
-          display_order,
-          thumbnail_url,
-          blur_hash
-        ),
-        likes:post_likes (
-          profile_id
-        )
-      `)
-      .eq('profile_id', profileId)
-      .eq('post_category', 'training')
-      // Published only, owner included (269): the owner's hidden results are
-      // listed by results/hidden-list.ts, never here; a draft or a moderated
-      // post has no place in Training Activity.
-      .eq('status', 'published')
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    if (!isOwner) {
-      trainingQuery = trainingQuery.eq('visibility', 'public');
-    }
-    // The viewer's OWN like only (Oct 4 2026): the card tests
-    // `likes.some(l => l.profile_id === viewer)`, and a full like list is
-    // capped at 1000 rows by PostgREST — the heart went empty on a popular post.
-    if (currentUserId) {
-      trainingQuery = trainingQuery.eq('likes.profile_id', currentUserId);
-    }
-
-    const { data: trainingPostsRaw, error: postsError } = await trainingQuery;
-
-    if (postsError) {
-      reportRouteError('Error fetching training posts:', postsError);
+    // The first page of the training posts (posts-server.ts: which rows this
+    // reader receives); the rest are GET /api/profile/[profileId]/training/posts.
+    const trainingPosts = await listTrainingPosts(supabase, profileId, { isOwner, viewerId: currentUserId, cursor: null });
+    if (!trainingPosts.ok) {
+      reportRouteError('Error fetching training posts:', trainingPosts.error);
       // Non-fatal: return the body metrics even if posts fail
     }
 
@@ -176,18 +120,10 @@ async function readTrainingRows(request: NextRequest): Promise<NextResponse | Re
       // Aspect filter: body rows drop when body is private, the rest when
       // records is private. Owners always get everything.
       vitals: filterTrainingRows(bodyMetrics || [], privacy, isOwner),
-      // Training posts are ordinary posts — their media is post media, proxied
-      // under each post's id (governed by the post rule).
-      trainingPosts: (trainingPostsRaw || []).map((p) => {
-        const post = p as { id: string; media?: Array<{ media_url: string }> };
-        return {
-          ...post,
-          media: (post.media || []).map((m) => ({
-            ...m,
-            media_url: toProxyUrl(m.media_url, { type: 'post', id: post.id }) ?? m.media_url,
-          })),
-        };
-      }),
+      trainingPosts: trainingPosts.ok ? trainingPosts.posts : [],
+      // Every post this reader may see (null = the count failed), and where the next page starts.
+      trainingPostsTotal: trainingPosts.ok ? trainingPosts.total : null,
+      trainingPostsNext: trainingPosts.ok ? trainingPosts.next : null,
       // dob is what Edit Profile saves; birthday is a legacy column kept as
       // fallback. Owner's side only: it dates the "age at this entry" notes,
       // and a run of those would let a visitor work the birthday out.

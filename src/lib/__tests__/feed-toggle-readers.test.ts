@@ -50,8 +50,10 @@ describe('the feed is a switch (269)', () => {
 
 describe('training is Training\'s; nothing leaks (269)', () => {
   it('Training Activity and the public profile read published rows only; the public grid drops training posts and the count follows', () => {
-    const trainingApi = code('src/app/api/vitals/route.ts');
-    expect(trainingApi).toMatch(/\.eq\('post_category', 'training'\)\s*\.eq\('status', 'published'\)/);
+    // The posts' one reader since Dec 17 2026 (the tab's first page and "Load more"): the page AND its count.
+    const trainingPosts = code('src/lib/training/posts-server.ts');
+    expect(trainingPosts.match(/\.eq\('post_category', 'training'\)\s*\.eq\('status', 'published'\)/g)?.length).toBe(2);
+    expect(trainingPosts).toMatch(/\.eq\('post_category', 'training'\)\s*\.eq\('status', 'published'\)/);
     // Since 280 the public profile's four published-only predicates live in the
     // bundle function; the route keeps the split and the formula.
     const bundle = code('database/migrations/280_public_profile_bundle.sql');

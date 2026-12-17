@@ -13,11 +13,10 @@ import { isActivityType } from '@/lib/activities/catalog';
 import { sourceName } from '@/lib/activities/connections';
 import type { ActivityAudience } from '@/lib/activities/visibility';
 import type { TrainingPrivacy } from '@/lib/training-privacy';
-import { sessionSeconds } from '@/lib/workouts/dashboard';
 import { proxyWorkoutMedia, sortNestedWorkouts } from '@/lib/workouts/read-server';
-import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
-import { computeSummary } from '@/lib/workouts/summary';
+import type { ServerWorkoutSession } from '@/lib/workouts/serialize';
 import type { CalendarClip, CalendarEntry } from './calendar';
+import { calendarWorkout } from './calendar-entry';
 
 /** A month never holds more: a row past this is dropped and the answer says so. */
 export const CALENDAR_MAX = 400;
@@ -117,22 +116,7 @@ export async function readTrainingCalendar(
 
   const entries: CalendarEntry[] = [];
   for (const session of sessions) {
-    const exercises = serverToEntries(session);
-    const summary = computeSummary(exercises);
-    entries.push({
-      kind: 'workout',
-      id: session.id,
-      at: session.started_at,
-      title: session.title || 'Workout',
-      // The Overview's rule (sessionSeconds): the stored duration, else end minus start, 0 when untimed.
-      seconds: sessionSeconds({ timed: typeof session.timed === 'boolean' ? session.timed : null, duration_seconds: num(session.duration_seconds), ended_at: session.ended_at, started_at: session.started_at }),
-      sets: summary.totalSets,
-      volumeLbs: Math.round(summary.totalVolumeLbs),
-      best: (summary.pbCount ?? 0) > 0,
-      clip: firstClip(session),
-      // The athlete's side: a finished workout still waiting for its "post it or not" answer says so on its row.
-      ...(isOwner && !(session as unknown as { share_decided_at?: string | null }).share_decided_at ? { unposted: true } : {}),
-    });
+    entries.push(calendarWorkout(session, isOwner, firstClip(session)));
   }
   for (const r of (activities.data ?? []) as Array<Record<string, unknown>>) {
     entries.push({
