@@ -4,6 +4,7 @@ import { faMedal } from '@/lib/icons/fa/medal';
 import { faTowerBroadcast } from '@/lib/icons/fa/tower-broadcast';
 import { faUser } from '@/lib/icons/fa/user';
 import type { FaIconDef } from '@/lib/icons/fa-icon';
+import { SPORTS_HOME_PATH } from './sports-nav';
 /**
  * The phone tab bar (Events program, phase 2b, B4 — Tom: FIVE tabs, Feed ·
  * Sports · Live · Calendar · Profile, mirroring the desktop header's places;
@@ -27,7 +28,7 @@ export interface TabBarLink {
 /** The header's `placeLinksWithLive` order — Live in the middle. */
 export const TAB_BAR_LINKS: ReadonlyArray<TabBarLink> = [
   { key: 'feed', path: '/feed', label: 'Feed', icon: faHouse },
-  { key: 'sports', path: '/sports', label: 'Sports', icon: faMedal },
+  { key: 'sports', path: SPORTS_HOME_PATH, label: 'Sports', icon: faMedal },
   { key: 'live', path: '/live', label: 'Live', icon: faTowerBroadcast },
   { key: 'calendar', path: '/calendar', label: 'Calendar', icon: faCalendarDays },
   { key: 'profile', path: '/athlete', label: 'Profile', icon: faUser },

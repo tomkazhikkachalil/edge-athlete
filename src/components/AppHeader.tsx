@@ -11,6 +11,7 @@ import { formatDisplayName, getInitials } from '@/lib/formatters';
 import { AvatarImage } from '@/components/OptimizedImage';
 import CreateSheet from '@/components/CreateSheet';
 import { activeNavPath } from '@/lib/nav-active';
+import { SPORTS_HOME_PATH } from '@/lib/sports-nav';
 import NotificationBell from '@/components/NotificationBell';
 import MessagesBell from '@/components/messages/MessagesBell';
 import HeaderSearch from '@/components/HeaderSearch';
@@ -256,7 +257,7 @@ export default function AppHeader({ onCreatePost, onCreateSport, onEditProfile }
   const placeLinks: NavLink[] = [
     { path: '/feed', label: 'Feed', icon: faHouse },
     // Events program: Sports replaces Explore (Explore is the section's first place).
-    { path: '/sports', label: 'Sports', icon: faMedal },
+    { path: SPORTS_HOME_PATH, label: 'Sports', icon: faMedal },
     { path: '/calendar', label: 'Calendar', icon: faCalendarDays },
     { path: '/athlete', label: 'Profile', icon: faUser },
   ];

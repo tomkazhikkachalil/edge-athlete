@@ -4,7 +4,7 @@
  * page must never read as Sports in one and Feed in the other. Extracted
  * verbatim from AppHeader.isActivePath; returns a strict boolean. Pure.
  */
-import { isSportsPath } from './sports-nav';
+import { isSportsPath, SPORTS_HOME_PATH } from './sports-nav';
 
 export function activeNavPath(pathname: string | null | undefined, path: string): boolean {
   if (!pathname) return false;
@@ -16,6 +16,6 @@ export function activeNavPath(pathname: string | null | undefined, path: string)
   // you were literally watching a live round.
   if (path === '/live') return pathname === '/live' || pathname.startsWith('/live/');
   // The Sports section is /sports/* AND an event's own page (/events/*).
-  if (path === '/sports') return isSportsPath(pathname);
+  if (path === '/sports' || path === SPORTS_HOME_PATH) return isSportsPath(pathname);
   return pathname === path;
 }

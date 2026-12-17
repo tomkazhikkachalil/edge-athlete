@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import AppHeader from '@/components/AppHeader';
+import RouteLoading from '@/components/RouteLoading';
 import CalendarPage from '@/components/calendar/CalendarPage';
 
 // useSearchParams must live under Suspense (house rule) — this tiny reader
@@ -37,11 +38,8 @@ export default function CalendarRoute() {
   }, [user, loading, initialAuthCheckComplete, router]);
 
   if (loading || !initialAuthCheckComplete || !user) {
-    return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand"></div>
-      </div>
-    );
+    // The same view as calendar/loading.tsx — one hand-off.
+    return <RouteLoading message="Loading your calendar..." />;
   }
 
   return (

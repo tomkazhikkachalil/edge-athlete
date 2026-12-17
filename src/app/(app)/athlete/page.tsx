@@ -21,6 +21,7 @@ import ProfilePhotoViewer from '@/components/profile/ProfilePhotoViewer';
 import type { ProfilePhotoSlot } from '@/lib/profiles/photo-paths';
 import { LazyPostDetailModal as PostDetailModal } from '@/components/profile/lazy-tabs';
 import AppHeader from '@/components/AppHeader';
+import RouteLoading from '@/components/RouteLoading';
 
 // Heavy / rarely-open modals — split into their own chunks. Cuts First Load
 // JS on /athlete (~257 kB → lighter, modals fetch on open).
@@ -295,15 +296,8 @@ export default function AthleteProfilePage() {
 
   // Show loading state during initial auth resolution
   if (loading || !initialAuthCheckComplete) {
-    return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
-          <p className="mt-4 text-secondary font-medium">Checking your session...</p>
-          <p className="mt-1 text-sm text-muted">This should only take a moment</p>
-        </div>
-      </div>
-    );
+    // The same view as athlete/loading.tsx — one hand-off.
+    return <RouteLoading message="Loading..." />;
   }
 
   // If no user after loading is complete, don't render anything (redirect will happen)
@@ -314,15 +308,7 @@ export default function AthleteProfilePage() {
   // Show the UI even while data is loading - progressive loading approach
   // Only show skeleton if we have no profile data at all
   if (dataLoading && !profile) {
-    return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-brand mx-auto"></div>
-          <p className="mt-4 text-secondary font-medium">Loading your profile...</p>
-          <p className="mt-1 text-sm text-muted">Getting everything ready</p>
-        </div>
-      </div>
-    );
+    return <RouteLoading message="Loading..." />;
   }
 
   return (
