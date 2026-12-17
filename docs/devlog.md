@@ -1,5 +1,17 @@
 # Development Log
 
+## December 16, 2026 (19:49) — Close-out: no older tombstone to clean on production; the dev-tool update's production proof
+
+Tom, Dec 16: "clean up the older tombstones on production, and finish the last bit of this build".
+
+**The older tombstones.** The earlier entry left one item open: an account that departed before #1788 would keep its `training_settings` and `guardian_profile_switches` rows. Looked for, read only, with the service role on both databases: the profiles stamped `departed_at`, then the rows of the two tables under those ids. Production: 0 departed profiles, so 0 rows left behind. Staging: 0 and 0. Nothing was deleted because there was nothing to delete; every account that departs from here on goes through the fixed engine.
+
+**Owed from the last entry.** #1790 merged as `17371b8f`; CI's verify, smoke and guardrails passed; `/api/health` showed the commit; the production smoke probe passed 15 at large width and 3 at phone width, with the three known launch-gate failures (`landing`, `org-site`, `tab-bar` signed out) and no other.
+
+**Where the day ends.** The Training tab redesign (Tasks 0, A to H, F2) and the four follow-ups are live: #1788 (departed accounts), #1789 (`semver`, the set-clip resume), #1790 (dev tools). `npm audit` finds 0 with and without dev packages. Tom's decisions: pinned bests stay, the unused week and month folds stay.
+
+**Still open, none blocking.** The account export lists neither settings table. A guardian switch row keeps naming a departed person as its last editor (`updated_by`), as two older guardian tables do. The tombstone test runs only where an admin address is on the build, which is not CI. This entry's own merge is docs only, so production's commit does not move for it.
+
 ## December 16, 2026 (19:28) — The dev-tool advisories: `vitest`, `vite`, `typescript-eslint`
 
 Tom, Dec 16: "look into the dev-tool advisories", then "yes, update them and open the pull request".
