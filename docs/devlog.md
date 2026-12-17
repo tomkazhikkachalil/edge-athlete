@@ -1,5 +1,13 @@
 # Development Log
 
+## December 16, 2026 (23:11) — The resume pill leaves the message box alone; #1795 merged
+
+**#1795** (Training in two columns from 1024, the top bar at 1024) merged as `5e250fef`. Before it merged, one more commit went onto it: the search box's 1152 step was written in px and lost to `lg:w-28` (Tailwind's breakpoints are rem; a px one is not ordered against them), so at 1152 to 1279 the box stayed 112 px with the shortcut chip squeezed in. It is `min-[72rem]` now, and the tablet spec pins 256 px at 1180 and 112 px at 1024. Seen in a picture, not by a test; the test came with the fix.
+
+**The resume pill** (listed Dec 14, in the approved plan as its own PR): with a workout in progress the pill floats at the bottom of the screen under 1024 px, and on an open conversation that is where the message box is. `pillShows` (`src/lib/sessions/pill.ts`) now takes the conversation param and the screen size: on `/messages` with a conversation open, under 1024, no pill. The conversation list keeps it; a large screen keeps it (there it sits under the header). `ResumePill` reads the param, so it is mounted under a `Suspense` like the tab bar.
+
+**Proof.** `npm run verify` exit 0 (7,855 tests, one case added: the rule, the wiring and the `Suspense`). Staging, own port: the tablet spec's first test now starts a workout and checks the pill on the list and on an open conversation, both ways up (gone upright, kept sideways); `messages-mobile`, `activities-doors` (the pill's own spec), `tab-bar` on `mobile`; `chat-dock` on `desktop`.
+
 ## December 16, 2026 (22:25) — Tablets after the Training redesign: two columns sideways, the top bar at 1024, the resume pill off the message box
 
 Tom paused the tablet work for the Training redesign, then asked to adapt to it and implement. The redesign was drawn at 375 and 1280 px, so its columns start at 1280: a tablet got the phone's one column both ways up (before the redesign, sideways got the large-screen version).

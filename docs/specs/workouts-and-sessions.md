@@ -66,7 +66,9 @@ the recording engine lives at the app ROOT; recordings stay DEVICE-ONLY
 the pill. **The pill** (`src/components/sessions/ResumePill.tsx`,
 root-mounted; rules pure in `src/lib/sessions/pill.ts`): while a workout
 or a round is in progress (or a recording on THIS phone), one pill on
-every signed-in page the tab bar knows — never on a session's own screen
+every signed-in page the tab bar knows (but not on an open conversation
+under 1024 px, where the pill would float over the message box: `pillShows`
+takes the `c` param and the screen size, Dec 16 2026) — never on a session's own screen
 (`sessions/paths.ts isSessionScreen`, the ONE list `reopenSkipsPath`
 shares) — the kind, a clock DERIVED from `DraftItem.clockStartAt` (a
 round's `created_at`, a workout's `started_at`, a recording's start plus

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useDrafts } from '@/hooks/useDrafts';
+import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useRecording } from '@/components/activities/record/RecordingProvider';
 import { ACTIVITY_TYPE_DEFS } from '@/lib/activities/catalog';
 import { formatDistance, readUnitPreference } from '@/lib/activities/format';
@@ -31,6 +32,9 @@ import FaIcon from '@/components/FaIcon';
 export default function ResumePill() {
   const router = useRouter();
   const pathname = usePathname();
+  // An open conversation's message box is where the pill floats under 1024 px (read under a Suspense, like the tab bar).
+  const conversationParam = useSearchParams().get('c');
+  const largeScreen = useIsDesktop();
   const { user, initialAuthCheckComplete } = useAuth();
   const drafts = useDrafts(!!user);
   // Re-render when a session screen publishes a new number.
@@ -45,7 +49,7 @@ export default function ResumePill() {
   const candidates = recordingItems.length > 0 ? [...recordingItems, ...drafts.inProgress].sort(newestFirst) : drafts.inProgress;
   // An unposted finished workout rides the pill when nothing is in progress (Training fixes PR 4).
   const item = signedIn ? pickPillSession(candidates, drafts.drafts) : null;
-  if (!item || !pillShows({ pathname, signedIn })) return null;
+  if (!item || !pillShows({ pathname, signedIn, conversationParam, largeScreen })) return null;
   const href = item.kind === 'recording' ? '/activities/record' : item.href;
   return <Pill item={item} onOpen={() => router.push(href)} distance={item.kind === 'recording' ? now => rec.engine?.totals(now, null)?.distanceM ?? null : undefined} />;
 }

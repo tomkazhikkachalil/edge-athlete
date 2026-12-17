@@ -26,11 +26,16 @@ export function pickPillSession(inProgress: ReadonlyArray<DraftItem>, drafts: Re
  * allowlist at every width — a thread's composer, the event wizard and the
  * live stat strip own their bottom edge and go without), never on a
  * session's own screen, never signed out or while auth boots.
+ *
+ * An open conversation on `/messages` (`conversationParam`, the `c` search
+ * param): under 1024 px the pill floats at the bottom, where the message box
+ * is, so it goes without (Dec 16 2026: it sat over the box on a phone and on
+ * an upright tablet). On a large screen the pill is under the header and stays.
  */
-export function pillShows(input: { pathname: string | null | undefined; signedIn: boolean }): boolean {
+export function pillShows(input: { pathname: string | null | undefined; signedIn: boolean; conversationParam?: string | null; largeScreen?: boolean }): boolean {
   if (!input.signedIn) return false;
   if (isSessionScreen(input.pathname)) return false;
-  return showsTabBar(input.pathname);
+  return showsTabBar(input.pathname, input.largeScreen ? null : input.conversationParam);
 }
 
 /** Seconds on the clock since `clockStartAt` — derived from the timestamp, never counted (a closed app or a locked phone changes nothing). A paused recording's clock stands at `clockPausedAt`. */

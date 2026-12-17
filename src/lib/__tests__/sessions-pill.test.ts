@@ -31,6 +31,19 @@ describe('where the pill shows', () => {
       expect(pillShows({ pathname: p, signedIn: true }), p).toBe(false);
     }
   });
+  it('an open conversation goes without the pill under 1024 px (the message box is there); the list and a large screen keep it', () => {
+    expect(pillShows({ pathname: '/messages', signedIn: true })).toBe(true);
+    expect(pillShows({ pathname: '/messages', signedIn: true, conversationParam: null })).toBe(true);
+    expect(pillShows({ pathname: '/messages', signedIn: true, conversationParam: 'c1' })).toBe(false);
+    expect(pillShows({ pathname: '/messages', signedIn: true, conversationParam: 'c1', largeScreen: false })).toBe(false);
+    expect(pillShows({ pathname: '/messages', signedIn: true, conversationParam: 'c1', largeScreen: true })).toBe(true);
+    // `c` means a conversation on /messages only.
+    expect(pillShows({ pathname: '/feed', signedIn: true, conversationParam: 'c1' })).toBe(true);
+    const pill = read('src/components/sessions/ResumePill.tsx');
+    expect(pill).toMatch(/pillShows\(\{ pathname, signedIn, conversationParam, largeScreen \}\)/);
+    // The param is read under a Suspense, like the tab bar's.
+    expect(read('src/app/(app)/layout.tsx')).toMatch(/<Suspense fallback=\{null\}>\s*<ResumePill \/>\s*<\/Suspense>/);
+  });
   it('the session-screen list is ONE list, shared with the reopen prompt', () => {
     for (const p of ['/live/gp1', '/activities/record', '/app/workout/w1', '/athlete/drafts', '/athlete/drafts/p1', null]) {
       expect(isSessionScreen(p)).toBe(true);
