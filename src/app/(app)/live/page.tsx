@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import AppHeader from '@/components/AppHeader';
+import RouteLoading from '@/components/RouteLoading';
 import LiveNowStrip from '@/components/LiveNowStrip';
 
 /**
@@ -20,11 +21,8 @@ export default function LivePage() {
   }, [user, loading, router]);
 
   if (loading || !user) {
-    return (
-      <div className="min-h-screen bg-brand-soft flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-brand"></div>
-      </div>
-    );
+    // The same view as live/loading.tsx — one hand-off.
+    return <RouteLoading message="Loading..." />;
   }
 
   return (

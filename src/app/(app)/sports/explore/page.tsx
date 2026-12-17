@@ -13,6 +13,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
+import RouteLoading from '@/components/RouteLoading';
 import SportsSubnav from '@/components/sports/SportsSubnav';
 import ExploreCoursesSection from '@/components/golf/ExploreCoursesSection';
 import ExploreOrgsSection from '@/components/affiliations/ExploreOrgsSection';
@@ -82,7 +83,7 @@ const postProfile = (p: ExplorePost): ExplorePostProfile | null =>
 // page (Next 16); the page body lives in ExploreInner for that reason only.
 export default function ExplorePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<RouteLoading message="Loading..." />}>
       <ExploreInner />
     </Suspense>
   );

@@ -1,5 +1,21 @@
 # Development Log
 
+## December 17, 2026 (08:35) — A tap on a tab answers at once
+
+Tom: the app is loading and moving slow; find how it can be faster. Then: build the loading screens, all the way to production.
+
+**What was found.** Measured on a build of main against staging, phone width, CPU slowed ×4, 60 ms of network delay. Four of the five tabs had no loading view, so after a tap the old page sat still until the server answered: Sports 224–264 ms, Live 193–394, Calendar 319–573, Profile 536–799. Feed, which has one, answered in 32–47. Sports also cost two trips, because its link pointed at `/sports`, a redirect. Not the cause: production's server and database (about 0.15 s a request, 45–58 ms in the database), the bundle (132 KB root), the feed's scrolling.
+
+**Changed (no migration).** `loading.tsx` for `/sports/explore`, `/live`, `/calendar`, `/athlete` and `/messages`; each page's own waiting branch shows the same view. The Sports link in the header, the drawer and the tab bar goes to `/sports/explore`; `/sports` still answers 307. An experiment with the same change answered in 12–85 ms, two runs. The rule is number 17 in `docs/specs/performance-budgets.md`.
+
+**Weight.** Root bundle 132 KB before and after; API calls on the open path 14 before and after; database trips 0 added.
+
+**Proof.** `npm run verify` exit 0 (770 test files, 7,866 tests, the build); typecheck and lint again after the browser test was added: 0. `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`: exit 0. Staging, local build: `e2e/tab-tap-feedback.spec.ts` (new: the server's answer is held and the loading view must be up anyway) passed on mobile, webkit-mobile and android; `tab-bar`, `sports-nav` and `perf-feed` passed on mobile and desktop, `messages-mobile` on mobile, `tablet-screens` upright. `perf-feed` failed once, 15 calls against 14 (`/api/messages` twice), right after `messages-mobile` on the same account; alone it passed at 14, twice on mobile and once on desktop.
+
+**Not run.** Brave, Firefox; a real phone.
+
+**Still slow, not touched.** The own profile (about 1.3 s) and the Calendar (about 1.2 s) load again on every visit: neither uses the read cache. Training loads in three steps, one after another. A few reads are made twice.
+
 ## December 17, 2026 (01:30) — Past workouts are in sight again on a profile
 
 Tom: past workouts are missing on athlete profiles for visitors; find everything missing, historical data included, with one real athlete as the test case.
