@@ -33,6 +33,7 @@ type Board = { rows: Array<{ profileId: string; gross: number | null; thru: numb
 // The production probe leaves E2E_ADMIN_EMAIL unset and skips it.
 test('an adult with results departs as a name-only tombstone; other players\' results stand', { tag: '@smoke' }, async () => {
   test.skip(!adminEmail, 'E2E_ADMIN_EMAIL unset — set it to an address in the target build\'s ADMIN_EMAILS');
+  test.skip(process.env.E2E_TARGET === 'prod', 'purges an account through the owner\'s door: never against production');
   test.setTimeout(240_000);
   const admin = adminClient();
   const stamp = Date.now();

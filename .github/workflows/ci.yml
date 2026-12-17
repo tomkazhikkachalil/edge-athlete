@@ -128,8 +128,11 @@ jobs:
       # test in e2e/account-departure.spec.ts runs instead of skipping: a QA
       # address the spec creates and deletes, and a throwaway session secret
       # (signed and verified in-run; the build lives and dies on this runner).
-      ADMIN_EMAILS: edgeqa-admin@edgeathlete.ca
-      E2E_ADMIN_EMAIL: edgeqa-admin@edgeathlete.ca
+      # CI's OWN address, not the one a local run uses (edgeqa-admin@): creating
+      # the QA admin deletes any profile already on that address, so a shared
+      # one would let a local run and a smoke run delete each other's admin.
+      ADMIN_EMAILS: edgeqa-admin-ci@edgeathlete.ca
+      E2E_ADMIN_EMAIL: edgeqa-admin-ci@edgeathlete.ca
       ADMIN_SESSION_SECRET: ci-admin-session-secret-placeholder-0123456789
     steps:
       - name: Gate on secrets

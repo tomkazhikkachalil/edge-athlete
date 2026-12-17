@@ -43,6 +43,7 @@ test('the file carries the account\'s own rows and nothing of another\'s; the do
     // The account's own Training switches are a section; the guardian's switches are not.
     expect(file.data).toHaveProperty('training_settings');
     expect(file.data).not.toHaveProperty('guardian_profile_switches');
+    expect(JSON.stringify(file.data.training_settings)).not.toContain('guardian_allows');
     expect(file.truncated).toEqual([]);
 
     // The door, at phone width: the browser downloads the file.

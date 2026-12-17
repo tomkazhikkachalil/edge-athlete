@@ -96,13 +96,17 @@ column too (`inlineProfileKeys`: a `CREATE TABLE` line or an `ADD COLUMN …
 REFERENCES`), so a table written that way cannot pass unclassified;
 `training_settings` and `guardian_profile_switches` are `goes`. A FAMILY's
 editor stamps are cleared on a kept row (`DEPARTED_EDITOR_STAMPS`:
-`athlete_controls.updated_by`, `control_asks.decided_by`,
+`athlete_controls.updated_by`, `athlete_family_settings.updated_by`,
+`control_agreements.decided_by`, `control_asks.decided_by`,
 `guardian_profile_switches.updated_by`), as a full erase would: a guardian
 who departs no longer stays named on a child's settings. Every other "who
-did it" key keeps pointing at the name-only row on purpose. The tombstone
-test (`e2e/account-departure.spec.ts`) is in the smoke set: CI's build
-carries the QA admin address and a throwaway console secret; the production
-probe leaves `E2E_ADMIN_EMAIL` unset and skips it.
+did it" column keeps pointing at the name-only row on purpose, including
+who asked for a change (`control_agreements.requested_by`) and the family
+activity log (`family_activity.actor_id`). The tombstone test
+(`e2e/account-departure.spec.ts`) is in the smoke set: CI's build carries
+its own QA admin address (`edgeqa-admin-ci@`, never the local one) and a
+throwaway console secret; the test refuses `E2E_TARGET=prod` and skips
+without `E2E_ADMIN_EMAIL`.
 
 ## Convention 27 — Results are never lost: a person controls how their profile LOOKS; only Edge Athlete support makes a recorded result leave the backend (Results-kept round — the untag rule, Sep 26 2026, #928–#932, mig 241 the ONLY DDL)
 
@@ -141,8 +145,9 @@ safety machinery (risk signals, reports, blocks, mutes), and rows that
 merely name the account in someone else's thing. Since Dec 16 2026 the
 account's own Training switches (`training_settings`) are a section; a
 guardian's controls over the profile (`athlete_controls`, `control_asks`,
-`guardian_profile_switches`) are the guardian's decisions and stay out (the
-test holds both). A section is cut at
+`guardian_profile_switches`) are the guardian's decisions and stay out, and
+the Training row leaves without `guardian_allows` (a section's `omit` list;
+the test holds all three). A section is cut at
 5,000 rows and named in `truncated` (the file must always arrive under
 Vercel's 4.5 MB). The door is Settings → Account → "Your data", above the
 Danger Zone; the browser's own download is the only thing that happens.
