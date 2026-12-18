@@ -6,7 +6,7 @@ import { formatElapsed } from '@/lib/workouts/summary';
 import ActionMenu from '@/components/ActionMenu';
 import SetMediaThumb from './SetMediaThumb';
 import ExerciseName from './ExerciseName';
-import type { SetMediaUploads } from './useSetMediaUploads';
+import { SET_PHOTO_OUTPUT, type SetMediaUploads } from './useSetMediaUploads';
 import { planPickAttach } from '@/lib/media/capture-attach';
 import { pendingIdOf } from '@/lib/workouts/set-media-pending';
 import { placeCaretAtEnd } from '@/lib/workouts/name-field';
@@ -43,7 +43,7 @@ export const SET_MEDIA_EDITOR_CONFIG: EditorConfig = {
   aspectRatios: ['free', '1:1', '4:5'],
   allowVideo: true, // trim/split/cover via WebCodecs; degrades to pass-through without it
   maxAssets: MAX_MEDIA_PER_SET,
-  output: { maxDimension: 1600, mime: 'image/jpeg', quality: 0.85 },
+  output: SET_PHOTO_OUTPUT,
 };
 const SET_MEDIA_MAX_BYTES = MAX_UPLOAD_BYTES; // the one upload cap (upload-rules.ts)
 

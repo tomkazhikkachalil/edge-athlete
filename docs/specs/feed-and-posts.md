@@ -217,3 +217,27 @@ Proof lives in `e2e/post-audience`, `feed-toggle`, `activities-record` (the revi
 **One location (321).** `posts.location_label` (1 to 120 characters) and `location_place_id`: picked from the app's place search or typed as written; the card shows it beside the time.
 
 Proof lives in `e2e/general-composer.spec.ts` (the page, the slide's gesture, save draft, the size ladder on every engine), `e2e/post-attach.spec.ts`, `e2e/post-audience.spec.ts`, `e2e/helpers/composer.ts` (`slidePost`); `composer-rules.test.ts`, `post-attachment.test.ts`, `composer-draft.test.ts`.
+
+## One way into a post from the feed, and a carousel that holds its next photo ready (Tom, Dec 18 2026, zero DDL)
+
+Tom: a workout post with media could not be opened from the feed the way a post opens on the athlete page, and swiping through a post's photos was slow. His rule: the way into media plus stats is the SAME for sport posts, workouts and activities.
+
+**The post window opens from the feed.** In the feed a tap on a post's photo, or on its stats block (a sport post's stat card, the workout card, an activity's card), opens the post window (`PostDetailModal`), the popup the athlete page opens, with the media and the stats together.
+- `PostCard onOpen(postId, mediaIndex)` is the door; only the feed passes it. A draft and the composer's preview open nothing.
+- What has a job of its own inside a stats block keeps it: a button ("Sets", "All muscles"), a link, a name, a video, anything marked `data-post-open-skip`. A click React bubbles up from a portal is not a tap on the block; selected text is not a tap.
+- An activity's card is still a link to the activity: in the feed its plain tap opens the window first, and inside the window it is the door to the activity. A new-tab click goes to the activity either way.
+- A video keeps its tap for play; a small expand button on it is its way in.
+- The window opens AT ONCE on the post the feed already holds (`initialPost`, read at mount: the host mounts the window when it opens), on the photo that was tapped (`initialMediaIndex`), and refreshes quietly behind. A failed quiet refresh leaves what is on screen. A like or a comment made inside it is passed back (`onPostChange`), so the card behind says the same.
+- The browser's Back closes the window and stays on the feed (`useBackCloses`: one history entry while open; the window's own Close takes it back off).
+- Inside the window (`PostCard mediaViewer`, on every surface that opens it) a tap on the photo opens it full screen in the house viewer (`MediaLightbox`); the card stays on the photo the viewer ended on.
+
+**A swipe is never a tap.** `src/lib/media/carousel.ts` (zero imports, pinned): a horizontal drag of 50 px or more is a swipe, and a click within 400 ms of a swipe's end belongs to the swipe.
+
+**The neighbours are held ready.** The card mounted one picture at a time, so the next photo began its download (and, on a public account, its on-demand resize by the image optimizer) only after the swipe.
+- Once a card with several items is on screen or within 200 px (`useOnScreen`), the NEXT photo is mounted unseen under the shown one with the same `sizes` hint, so the copy held is the copy the swipe shows; the PREVIOUS one too once the person has moved (`neighbourIndexes`). A card nobody touches costs one extra picture, never two. Photos only: a video's bytes are never fetched before its tap.
+- The shown photo's tile is keyed by its media id: a swipe paints the new photo's blur placeholder at once, and the old photo never lingers while the new one arrives.
+- The full-screen viewer holds both neighbours the same way.
+
+**A set's photo is stored at 1600 px.** An unedited camera photo taken in a workout uploaded at its full size (only the post composer ran the post-time resize). The workout's upload queue now runs the composer's own rule (`prepareImageForUpload`, `SET_PHOTO_OUTPUT`) in the upload task, after the tile is on screen. The original is not kept. Photos stored before this are not rewritten.
+
+Proof lives in `e2e/feed-post-open.spec.ts` and `src/lib/media/__tests__/carousel.test.ts`.

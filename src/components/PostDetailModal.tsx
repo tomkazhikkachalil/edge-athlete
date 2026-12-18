@@ -56,6 +56,13 @@ interface PostDetailModalProps {
   showNavigation?: boolean;
   onEdit?: (postId: string) => void;
   onDelete?: (postId: string, mode?: 'delete') => void;
+  /** The feed (Dec 18 2026): the post the list already holds. The window opens on it at once, with no spinner, and
+   *  refreshes quietly behind. Only for a host that MOUNTS the window when it opens (the seed is read at mount). */
+  initialPost?: unknown;
+  /** The photo the window opens on (the one tapped in the feed). */
+  initialMediaIndex?: number;
+  /** A like or a comment count changed inside the window: the list behind it stays true. */
+  onPostChange?: (postId: string, patch: { likes_count?: number; comments_count?: number; likes?: { profile_id: string }[] }) => void;
   /** Open the viewer's own score entry as soon as the shared-round scorecard
    *  is available (the feed's "continue scoring" banner). */
 }
@@ -69,8 +76,18 @@ export default function PostDetailModal({
   showNavigation = false,
   onEdit,
   onDelete,
+  initialPost,
+  initialMediaIndex,
+  onPostChange,
 }: PostDetailModalProps) {
-  const [post, setPost] = useState<PostData | null>(null);
+  const seed = initialPost && typeof initialPost === 'object' && (initialPost as { id?: unknown }).id === postId ? (initialPost as PostData) : null;
+  const [post, setPost] = useState<PostData | null>(seed);
+  // The post on screen: when it is already the one asked for (the feed's seed), the fetch refreshes quietly, with
+  // no spinner and no error screen. Declared before the fetch effect on purpose: it has run by the first fetch.
+  const shownIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    shownIdRef.current = post?.id ?? null;
+  }, [post]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,7 +104,8 @@ export default function PostDetailModal({
           return;
         }
 
-        setLoading(true);
+        const quiet = shownIdRef.current === postId;
+        if (!quiet) setLoading(true);
         setError(null);
 
         try {
@@ -134,7 +152,8 @@ export default function PostDetailModal({
           setPost(transformedPost);
         } catch (err: unknown) {
           console.error('Error fetching post:', err);
-          setError(err instanceof Error ? err.message : 'Failed to load post');
+          // A quiet refresh that failed leaves the post that is on screen; only a first load shows the error.
+          if (!quiet) setError(err instanceof Error ? err.message : 'Failed to load post');
         } finally {
           setLoading(false);
         }
@@ -246,6 +265,7 @@ export default function PostDetailModal({
           likes_count: data.likesCount,
           likes: liked ? [{ profile_id: currentUserId }] : []
         }) : null);
+        onPostChange?.(postId, { likes_count: data.likesCount, likes: liked ? [{ profile_id: currentUserId }] : [] });
       }
     } catch (err) {
       console.error('Error toggling like:', err);
@@ -258,6 +278,7 @@ export default function PostDetailModal({
       ...prev,
       comments_count: newCount
     }) : null);
+    onPostChange?.(postId, { comments_count: newCount });
   };
 
   if (!isOpen) return null;
@@ -339,6 +360,9 @@ export default function PostDetailModal({
               onRemoved={onClose}
               onCommentCountChange={handleCommentCountChange}
               showActions={true}
+              // Inside the window a tap on the photo opens it full screen (Dec 18 2026).
+              mediaViewer
+              initialMediaIndex={initialMediaIndex}
             />
           )}
         </div>

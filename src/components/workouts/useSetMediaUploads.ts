@@ -32,6 +32,26 @@ import {
   replacePendingMedia,
 } from '@/lib/workouts/set-media-pending';
 import { useMediaUploadQueue } from '@/components/media/useMediaUploadQueue';
+import { prepareImageForUpload } from '@/lib/media/post-time-resize';
+import type { OutputConfig } from '@/lib/media/types';
+
+/**
+ * What a set's photo is stored as: the editor's output, and (Dec 18 2026) the cap an UNEDITED photo is brought
+ * down to on its way up. A camera photo used to upload at its full size (12 MP, several MB) because only the
+ * post composer ran the resize; every viewer of the shared workout then paid for it on each photo.
+ */
+export const SET_PHOTO_OUTPUT: OutputConfig = { maxDimension: 1600, mime: 'image/jpeg', quality: 0.85 };
+
+/**
+ * The queue's prepare step for a set's photo: the composer's own rule (post-time-resize.ts — JPEG / PNG / WebP
+ * over the cap only; never throws, a failure uploads the file as it is). It runs in the upload task, after the
+ * tile is on screen. The untouched original is not kept: a set photo has no later re-edit from its source.
+ */
+async function prepareSetPhoto(file: File) {
+  if (!file.type.startsWith('image/')) return null;
+  const prepared = await prepareImageForUpload(file, SET_PHOTO_OUTPUT);
+  return prepared.resized ? { file: prepared.file, width: prepared.width, height: prepared.height } : null;
+}
 import { grabPreviewsInto } from '@/components/media/grab-poster';
 import type { QueueItem } from '@/lib/media/upload-queue';
 
@@ -89,7 +109,7 @@ export function useSetMediaUploads({ sessionId, getExercises, commit, notify }: 
     if (next !== read()) write(next);
   }, []);
 
-  const uploads = useMediaUploadQueue({ sessionId, onStored, notify });
+  const uploads = useMediaUploadQueue({ sessionId, onStored, notify, prepare: prepareSetPhoto });
   const { queue, items } = uploads;
 
   // A landed clip keeps its local preview under the STORED url; a poster that

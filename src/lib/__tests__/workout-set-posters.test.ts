@@ -56,7 +56,10 @@ describe("the sweep keeps a clip's poster", () => {
 describe('source pins — the workout clips on the house queue', () => {
   it('useSetMediaUploads is an adapter over useMediaUploadQueue, grabs a poster after the tile, writes it by URL; the thumbs and the share carry it', () => {
     const hook = read('src/components/workouts/useSetMediaUploads.ts');
-    expect(hook).toMatch(/useMediaUploadQueue\(\{ sessionId, onStored, notify \}\)/);
+    // Dec 18 2026: the queue also runs the composer's resize on an unedited photo (a set's photo is stored at 1600 px).
+    expect(hook).toMatch(/useMediaUploadQueue\(\{ sessionId, onStored, notify, prepare: prepareSetPhoto \}\)/);
+    expect(hook).toMatch(/prepareImageForUpload\(file, SET_PHOTO_OUTPUT\)/);
+    expect(hook).toMatch(/SET_PHOTO_OUTPUT: OutputConfig = \{ maxDimension: 1600, mime: 'image\/jpeg', quality: 0\.85 \}/);
     expect(hook).not.toMatch(/uploadPostMedia/);
     expect(hook).toMatch(/grabPreviewsInto\(queue, localId, file\)/);
     const grab = read('src/components/media/grab-poster.ts');
