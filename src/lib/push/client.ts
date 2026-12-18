@@ -134,13 +134,22 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.register(SW_PATH, { scope: '/' });
 }
 
+function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function postSubscription(sub: PushSubscription): Promise<boolean> {
   const json = sub.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
   const response = await fetch('/api/push/subscriptions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } }),
+    // The zone is this device's clock for quiet hours (348); re-sent on every app open by syncPush.
+    body: JSON.stringify({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth }, timeZone: deviceTimeZone() }),
   });
   return response.ok;
 }
