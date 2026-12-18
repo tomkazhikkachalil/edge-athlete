@@ -1202,4 +1202,4 @@ Staging: applied Dec 16 2026, result `346 APPLIED | 0 | 4 | 4 | 16 | 346`; `npm 
 
 `347_workout_time_zone.sql` (quiet hours for the "Still working out?" bell; Tom, Dec 17 2026: "best practice"). One column, `workout_sessions.time_zone text`, NULL = unknown, with a length check (`workout_sessions_time_zone_check`, 1 to 64). The app validates the name (`src/lib/calendar/time-zones.ts`). Writers: `POST /api/workouts` (a live start) and `PATCH /api/workouts/[id]` (`stillGoing`). Read only by `src/lib/workouts/check-in-server.ts`. No backfill; no new grant (the table is service-role only since 346). **Runs before the merge**: the new code selects and writes the column. Reversal: `ALTER TABLE public.workout_sessions DROP COLUMN time_zone;`. Expected result: `347 APPLIED | 1 | 1 | 0 | 347`.
 
-Staging: applied Dec 17 2026, the expected row.
+Staging: applied Dec 17 2026, the expected row; `npm run check:schema` exit 0. Production: applied Dec 17 2026 by Tom, the same row; `npm run check:schema:prod` exit 0 ("Ledger OK", head 347).
