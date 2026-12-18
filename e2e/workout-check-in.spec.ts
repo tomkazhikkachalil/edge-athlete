@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './helpers/test';
 import { adminClient, apiAs, E2E_TARGET, loadQaUser, readErrorBody } from './helpers/qa-user';
+import { slideConfirm } from './helpers/workouts';
 
 // Dec 17 2026: a workout left open recorded everything up to Finish (one read
 // 45 hours). Now a quiet workout asks "Still working out?", Finish after a
@@ -72,6 +73,46 @@ test('a quiet workout asks; leaving the page is not activity; "no" records the l
     const fixed = await sessionOf(api, id);
     expect(fixed.duration_seconds).toBe(4500);
     expect(Date.parse(fixed.ended_at) - Date.parse(fixed.started_at)).toBe(4500_000);
+  } finally {
+    if (id) await api.delete(`/api/workouts/${id}`);
+    await api.dispose();
+  }
+});
+
+test('a workout started by a tap stores the zone the browser is in (347) @mobile', { tag: '@mobile' }, async ({ page }) => {
+  test.setTimeout(90_000);
+  const api = await apiAs('state.json');
+  let id = '';
+  try {
+    await page.goto('/app/workout/start');
+    await slideConfirm(page.locator('[data-workout-start]'));
+    await page.waitForURL(/\/app\/workout\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    id = page.url().match(/\/app\/workout\/([0-9a-f-]{36})/)![1];
+    const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(zone).toBeTruthy();
+    expect((await adminClient().from('workout_sessions').select('time_zone').eq('id', id).single()).data?.time_zone).toBe(zone);
+  } finally {
+    if (id) await api.delete(`/api/workouts/${id}`);
+    await api.dispose();
+  }
+});
+
+// Production only, and only when asked (E2E_WAIT_FOR_SCHEDULE=1): the schedule
+// runs every 10 minutes, so this waits for it. Staging has no schedule.
+test('the schedule itself sends the bell on production', async () => {
+  test.skip(E2E_TARGET !== 'prod' || process.env.E2E_WAIT_FOR_SCHEDULE !== '1', 'waits up to 13 minutes for production\'s own schedule');
+  test.setTimeout(15 * 60_000);
+  const api = await apiAs('state.json');
+  const me = loadQaUser('user.json');
+  let id = '';
+  try {
+    id = await agedWorkout(api, 4 * H, 3.2 * H);
+    const hourIn = (zone: string) => Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+    const day = ['Pacific/Auckland', 'Asia/Kolkata', 'Europe/London', 'America/Toronto', 'America/Los_Angeles', 'Pacific/Honolulu'].find(z => hourIn(z) >= 9 && hourIn(z) < 20)!;
+    expect((await adminClient().from('workout_sessions').update({ time_zone: day }).eq('id', id)).error).toBeNull();
+    await expect
+      .poll(async () => ((await adminClient().from('notifications').select('id').eq('user_id', me.id).eq('metadata->>check_in_workout_id', id)).data ?? []).length, { timeout: 13 * 60_000, intervals: [30_000] })
+      .toBe(1);
   } finally {
     if (id) await api.delete(`/api/workouts/${id}`);
     await api.dispose();

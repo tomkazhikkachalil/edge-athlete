@@ -1,5 +1,17 @@
 # Development Log
 
+## December 18, 2026 (09:20) — The check-in bell's quiet hours are live (`22956bc6`); what was left unproven is now tested
+
+Tom: make the final updates and finish what is left.
+
+**On production.** Tom ran migration 347 (the expected row); `check:schema:prod` exit 0, ledger head 347. #1804 merged as `22956bc6` after a merge of main (the devlog conflicted with #1805's entry; both kept; `npm run verify` exit 0, 771 files, 7,887 tests). Its smoke check was cancelled once by another branch's push (one smoke slot) and passed when re-run. `/api/health` showed the commit. `workout-check-in` passed there, phone and desktop; smoke 18 passed and 1 skipped, the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) the launch gate's.
+
+**Added (tests only, `e2e/workout-check-in.spec.ts`).** A workout started by a tap stores the browser's zone. A second test waits for production's own schedule to send the bell; it runs only with `E2E_WAIT_FOR_SCHEDULE=1` (up to 13 minutes) and is skipped everywhere else.
+
+**Proof.** Staging, local build of main: the spec passed on mobile, webkit-mobile, android, brave-android and firefox-mobile, 3 tests each. Production: the tapped start stored the zone (phone width, 3 passed); the schedule sent one bell to a test account's quiet workout in 5.6 minutes.
+
+**Not seen.** A bell held overnight by production's schedule and sent at 08:00 (the hold is proven on staging and by the unit tests); a real phone; dark.
+
 ## December 17, 2026 (17:57) — The "Still working out?" bell waits for morning
 
 Tom, on the two questions the 08:45 entry left: "Go with best practice".
