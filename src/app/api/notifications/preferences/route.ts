@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { parseBody } from '@/lib/validation';
 import { reportRouteError } from '@/lib/observability/report';
+import { isQuietMinute, QUIET_DEFAULT_END_MIN, QUIET_DEFAULT_START_MIN } from '@/lib/push/quiet-hours';
 
 export async function GET(request: NextRequest) {
   try {
@@ -96,9 +97,16 @@ const PreferencesSchema = z
     // minutes. ON by default; never locked (children are never urgent
     // recipients — their synthetic address is structurally unmailed).
     urgent_email_enabled: z.boolean(),
+    // Quiet hours (348): social phone notifications wait between these two
+    // times on the person's own clock. Minutes of the day, in half hours.
+    quiet_hours_enabled: z.boolean(),
+    quiet_start_min: z.number().refine(isQuietMinute, 'quiet_start_min must be a half hour of the day'),
+    quiet_end_min: z.number().refine(isQuietMinute, 'quiet_end_min must be a half hour of the day'),
   })
   .partial()
   .strict();
+
+const QUIET_FIELDS = ['quiet_hours_enabled', 'quiet_start_min', 'quiet_end_min'] as const;
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -129,6 +137,21 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // Quiet hours must begin and end at different times: judged on the row as it will be.
+    const touchesQuiet = QUIET_FIELDS.some(f => updates[f] !== undefined);
+    if (updates.quiet_start_min !== undefined || updates.quiet_end_min !== undefined) {
+      const { data: current } = await supabaseAdmin
+        .from('notification_preferences')
+        .select('quiet_start_min, quiet_end_min')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      const start = updates.quiet_start_min ?? current?.quiet_start_min ?? QUIET_DEFAULT_START_MIN;
+      const end = updates.quiet_end_min ?? current?.quiet_end_min ?? QUIET_DEFAULT_END_MIN;
+      if (start === end) {
+        return NextResponse.json({ error: 'Quiet hours must start and end at different times' }, { status: 400 });
+      }
+    }
+
     const { data: preferences, error } = await supabaseAdmin
       .from('notification_preferences')
       .update(updates)
@@ -139,6 +162,18 @@ export async function PATCH(request: NextRequest) {
     if (error) {
       reportRouteError('[NOTIFICATIONS API] Error updating preferences:', error);
       return NextResponse.json({ error: 'Failed to update preferences' }, { status: 500 });
+    }
+
+    // What is waiting is judged again by the next sweep (within a minute):
+    // sent if the new hours say so, held again if they do not. Best effort —
+    // unsent, the rows are released at the time they already carry.
+    if (touchesQuiet) {
+      const { error: releaseError } = await supabaseAdmin
+        .from('notifications')
+        .update({ push_held_until: new Date().toISOString() })
+        .eq('user_id', user.id)
+        .not('push_held_until', 'is', null);
+      if (releaseError) reportRouteError('[NOTIFICATIONS API] Error releasing held notifications:', releaseError);
     }
 
     return NextResponse.json({

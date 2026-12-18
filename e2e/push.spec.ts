@@ -146,6 +146,146 @@ test('phone notifications: a new notification is pushed once, decrypts to the ri
   }
 });
 
+// Quiet hours (mig 348, Dec 18 2026): the social ones wait, the time-sensitive
+// ones do not, and what waited is sent when the hours end.
+const QUIET_DEFAULT = { quiet_hours_enabled: true, quiet_start_min: 1320, quiet_end_min: 480 };
+const hourIn = (zone: string) => Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+const ZONES = ['Pacific/Auckland', 'Asia/Tokyo', 'Asia/Kolkata', 'Europe/London', 'America/Sao_Paulo', 'America/Toronto', 'America/Los_Angeles', 'Pacific/Honolulu'];
+
+test('quiet hours: at night a like waits and a reminder is pushed; the like arrives when the hours end; the person\'s own hours are used', async ({ page }) => {
+  test.setTimeout(120_000);
+  test.skip(E2E_TARGET === 'prod', 'the stand-in push service exists only beside the local server');
+  test.skip(!process.env.CRON_SECRET, 'CRON_SECRET is not in the local env');
+  const user = loadQaUser('user.json');
+  const admin = adminClient();
+  const created: string[] = [];
+  let mock: PushMock | null = null;
+  const prefs = (data: Record<string, unknown>) => page.request.patch('/api/notifications/preferences', { data });
+  try {
+    mock = await startPushMock();
+    await page.goto('/feed');
+    // The settings row exists from here on (the GET makes it), at its defaults.
+    expect((await page.request.get('/api/notifications/preferences')).ok()).toBe(true);
+    expect((await prefs(QUIET_DEFAULT)).ok()).toBe(true);
+    await sweep(page.request);
+
+    // A phone where it is the middle of the night right now, and a zone where it is the middle of the day.
+    const night = ZONES.find(z => hourIn(z) >= 23 || hourIn(z) < 7)!;
+    const day = ZONES.find(z => hourIn(z) >= 10 && hourIn(z) < 20)!;
+    const device = mock.newDevice();
+    const subscribe = (timeZone?: string) =>
+      page.request.post('/api/push/subscriptions', { data: { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth }, ...(timeZone ? { timeZone } : {}) } });
+    const zoneStored = async () => (await admin.from('push_subscriptions').select('time_zone').eq('endpoint', device.endpoint).single()).data?.time_zone;
+    expect((await subscribe(night)).status()).toBe(201);
+    expect(await zoneStored()).toBe(night);
+    // A nonsense zone, or an older page that sends none, never loses the known one.
+    expect((await subscribe('Mars/Olympus')).status()).toBe(201);
+    expect((await subscribe()).status()).toBe(201);
+    expect(await zoneStored()).toBe(night);
+
+    const mine = () => mock!.deliveries.filter(d => d.deviceId === device.id).map(d => d.payload?.id);
+    const heldUntil = async (id: string) => (await admin.from('notifications').select('push_held_until').eq('id', id).single()).data?.push_held_until as string | null;
+
+    const like = await insertNotification(user.id, { type: 'like', title: 'QA liked your post' });
+    const reminder = await insertNotification(user.id, { type: 'event_reminder', title: 'QA practice in an hour' });
+    created.push(like, reminder);
+    const first = await sweep(page.request);
+    expect(first.held).toBeGreaterThanOrEqual(1);
+    expect(mine()).toEqual([reminder]);
+    const until = await heldUntil(like);
+    expect(until).toBeTruthy();
+    expect(Date.parse(until!)).toBeGreaterThan(Date.now());
+    // It is in the bell all the while.
+    const bell = await (await page.request.get('/api/notifications?limit=20')).json();
+    expect(JSON.stringify(bell)).toContain(like);
+
+    // Still night: another run sends nothing.
+    await sweep(page.request);
+    expect(mine()).toEqual([reminder]);
+
+    // Equal times are refused; a time off the half hour is refused.
+    expect((await prefs({ quiet_start_min: 480 })).status()).toBe(400);
+    expect((await prefs({ quiet_end_min: 455 })).status()).toBe(400);
+    expect(await heldUntil(like)).toBe(until);
+
+    // Their own hours, still covering now (all day but one half hour that is not now): it stays held.
+    const nowMin = hourIn(night) * 60;
+    const gap = (nowMin + 12 * 60) % 1440;
+    expect((await prefs({ quiet_start_min: (gap + 30) % 1440, quiet_end_min: gap })).ok()).toBe(true);
+    const again = await sweep(page.request);
+    expect(again.released).toBeGreaterThanOrEqual(1);
+    expect(mine()).toEqual([reminder]);
+    expect(await heldUntil(like)).toBeTruthy();
+
+    // The hours end (switched off): the like is sent on the next run, once.
+    expect((await prefs({ quiet_hours_enabled: false })).ok()).toBe(true);
+    await sweep(page.request);
+    expect(mine()).toEqual([reminder, like]);
+    expect(await heldUntil(like)).toBeNull();
+    await sweep(page.request);
+    expect(mine()).toEqual([reminder, like]);
+
+    // Daytime on the default hours: a like goes at once.
+    expect((await prefs(QUIET_DEFAULT)).ok()).toBe(true);
+    expect((await subscribe(day)).status()).toBe(201);
+    const noon = await insertNotification(user.id, { type: 'like', title: 'QA liked it at noon' });
+    created.push(noon);
+    await sweep(page.request);
+    expect(mine()).toEqual([reminder, like, noon]);
+  } finally {
+    await prefs(QUIET_DEFAULT).catch(() => undefined);
+    await mock?.close();
+    await cleanup(user.id, created);
+  }
+});
+
+test('quiet hours in Settings: on by default, the hours can be changed and switched off, and the section fits a phone @mobile', { tag: '@mobile' }, async ({ page }) => {
+  test.setTimeout(90_000);
+  const admin = adminClient();
+  const user = loadQaUser('user.json');
+  const stored = async () => (await admin.from('notification_preferences').select('quiet_hours_enabled, quiet_start_min, quiet_end_min').eq('user_id', user.id).single()).data;
+  try {
+    expect((await page.request.get('/api/notifications/preferences')).ok()).toBe(true);
+    expect((await page.request.patch('/api/notifications/preferences', { data: QUIET_DEFAULT })).ok()).toBe(true);
+    await page.goto('/settings?tab=notifications');
+    const section = page.locator('[data-quiet-hours-section]');
+    await expect(section).toBeVisible({ timeout: 20_000 });
+    const toggle = section.getByRole('switch', { name: 'Quiet hours' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(section.locator('[data-quiet-hours="start"]')).toHaveValue('1320');
+    await expect(section.locator('[data-quiet-hours="end"]')).toHaveValue('480');
+    await expect(section.locator('[data-quiet-hours-note]')).toContainText('safety alerts still come through');
+
+    // Nothing in the section is wider than the screen.
+    const box = await section.boundingBox();
+    const view = page.viewportSize()!;
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(view.width + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+    await section.locator('[data-quiet-hours="start"]').selectOption('1380');
+    await expect.poll(async () => (await stored())?.quiet_start_min).toBe(1380);
+    await section.locator('[data-quiet-hours="end"]').selectOption('390');
+    await expect.poll(async () => (await stored())?.quiet_end_min).toBe(390);
+
+    // The same time twice is refused on the spot and nothing is stored.
+    await section.locator('[data-quiet-hours="end"]').selectOption('1380');
+    await expect(page.getByText('Quiet hours must start and end at different times')).toBeVisible();
+    expect((await stored())?.quiet_end_min).toBe(390);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(section.locator('[data-quiet-hours="start"]')).toHaveCount(0);
+    await expect.poll(async () => (await stored())?.quiet_hours_enabled).toBe(false);
+
+    // It is the account's, so it is there after a reload.
+    await page.reload();
+    await expect(page.locator('[data-quiet-hours-section]').getByRole('switch', { name: 'Quiet hours' })).toHaveAttribute('aria-checked', 'false', { timeout: 20_000 });
+  } finally {
+    await page.request.patch('/api/notifications/preferences', { data: QUIET_DEFAULT }).catch(() => undefined);
+  }
+});
+
 test('phone notifications on production: the every-minute job claims a new notification by itself (and tries the device once the keys exist)', async ({ page }) => {
   test.setTimeout(180_000);
   test.skip(E2E_TARGET !== 'prod', 'the push-sweep pg_cron job runs on production only');

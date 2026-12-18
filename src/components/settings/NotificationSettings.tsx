@@ -5,6 +5,8 @@ import SectionInfo, { InfoButton, InfoPanel, useInfoDisclosure } from '@/compone
 import { useToast } from '@/components/Toast';
 import Toggle from '@/components/settings/Toggle';
 import PhoneNotificationsSection from '@/components/push/PhoneNotificationsSection';
+import QuietHoursSection, { type QuietValues } from '@/components/settings/QuietHoursSection';
+import { quietPrefsFrom } from '@/lib/push/quiet-hours';
 import FaIcon from '@/components/FaIcon';
 import { faUserShield } from '@/lib/icons/fa/user-shield';
 
@@ -27,9 +29,18 @@ interface Preferences {
   club_updates_enabled: boolean;
   email_enabled: boolean;
   urgent_email_enabled: boolean;
+  // Quiet hours (348). Absent from a row read before the migration: the defaults then.
+  quiet_hours_enabled?: boolean | null;
+  quiet_start_min?: number | null;
+  quiet_end_min?: number | null;
 }
 
-type PrefKey = keyof Preferences;
+type PrefKey = Exclude<keyof Preferences, 'quiet_hours_enabled' | 'quiet_start_min' | 'quiet_end_min'>;
+
+function quietPrefsRow(prefs: Preferences): QuietValues {
+  const q = quietPrefsFrom(prefs);
+  return { quiet_hours_enabled: q.enabled, quiet_start_min: q.startMin, quiet_end_min: q.endMin };
+}
 
 const GROUPS: Array<{ title: string; items: Array<{ key: PrefKey; label: string; description: string }> }> = [
   {
@@ -148,6 +159,12 @@ export default function NotificationSettings() {
 
       {/* Phone notifications (248) — this device, the icon's number */}
       <PhoneNotificationsSection />
+
+      {/* Quiet hours (348) — when the social ones may buzz a phone */}
+      <QuietHoursSection
+        values={quietPrefsRow(prefs)}
+        onSaved={next => setPrefs(current => (current ? { ...current, ...next } : current))}
+      />
 
       {/* Email delivery — a separate channel from the in-app toggles below */}
       <div className="mb-8">

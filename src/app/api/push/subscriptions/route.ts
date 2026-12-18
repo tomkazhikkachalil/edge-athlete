@@ -4,6 +4,7 @@ import { getServerAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { parseBody } from '@/lib/validation';
 import { isMissingTableError } from '@/lib/orgs/validate';
 import { reportRouteError } from '@/lib/observability/report';
+import { isValidTimeZone } from '@/lib/calendar/time-zones';
 
 // ── /api/push/subscriptions (mig 248) ───────────────────────────────────────
 // A device turning phone notifications on (POST) or off (DELETE) for the
@@ -21,6 +22,7 @@ const SubscribeSchema = z.object({
     p256dh: z.string().min(16).max(200),
     auth: z.string().min(8).max(100),
   }),
+  timeZone: z.string().max(200).optional(),
 });
 
 const UnsubscribeSchema = z.object({
@@ -46,6 +48,9 @@ export async function POST(request: NextRequest) {
         auth: parsed.data.keys.auth,
         user_agent: request.headers.get('user-agent')?.slice(0, 400) ?? null,
         failure_count: 0,
+        // 348: the device's zone, for quiet hours. Left alone when an older
+        // page does not send one; unreadable is unknown, never a refusal.
+        ...(parsed.data.timeZone && isValidTimeZone(parsed.data.timeZone) ? { time_zone: parsed.data.timeZone } : {}),
       },
       { onConflict: 'endpoint' }
     );
