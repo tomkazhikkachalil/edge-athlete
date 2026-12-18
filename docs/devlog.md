@@ -10,6 +10,8 @@ Tom, looking at the calendar: the event colour is a little too strong and sticks
 
 **Not run.** No e2e spec (nothing asserts a colour); WebKit, Android, Brave, Firefox; a real phone; contrast was judged by eye, not measured.
 
+**Live (#1805, `420b693e`).** `/api/health` reports the commit. Before the merge: `npm audit --omit=dev` 0, guardrails 0, blocklists 0. `check:schema` and `check:schema:prod`: every policy, function, trigger and grant owned; both report ledger drift for 347 (`347_workout_time_zone.sql` is recorded on both databases, its file is in the open #1804), not this change. Production smoke probe, one project at a time: desktop 15 passed, 1 skipped, 2 failed (`landing`, `org-site`); mobile 3 passed, 1 failed (`tab-bar`'s signed-out step); the three known ones behind the launch gate. The new colours were not looked at on production (the probe has no calendar picture).
+
 ## December 17, 2026 (08:45) — A workout left open asks "Still working out?"; 32 hours at most; the time can be corrected
 
 Tom, on the 45-hour workout the 01:30 entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
