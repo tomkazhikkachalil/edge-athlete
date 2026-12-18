@@ -24,6 +24,7 @@ import { reportRouteError } from '@/lib/observability/report';
 import { proxyWorkoutMedia, sortNestedWorkouts, WORKOUT_SESSION_SELECT } from '@/lib/workouts/read-server';
 import { projectWorkoutsFor } from '@/lib/workouts/visitor-projection';
 import { MAX_WORKOUT_S } from '@/lib/workouts/timing';
+import { isValidTimeZone } from '@/lib/calendar/time-zones';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
 
 /**
@@ -397,6 +398,8 @@ export async function POST(request: NextRequest) {
           started_at: now,
           last_activity_at: now,
           ...(typeof body.timed === 'boolean' ? { timed: body.timed } : {}),
+          // 347: where the workout is, for the check-in bell's quiet hours. Unreadable = unknown, never a refusal.
+          ...(typeof body.timeZone === 'string' && isValidTimeZone(body.timeZone) ? { time_zone: body.timeZone } : {}),
           ...(routineId ? { routine_id: routineId } : {}),
         })
         .select()

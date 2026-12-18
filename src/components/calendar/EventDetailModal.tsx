@@ -30,6 +30,7 @@ import { faEnvelope } from '@/lib/icons/fa/envelope';
 import { faLocationDot } from '@/lib/icons/fa/location-dot';
 import { faPeopleGroup } from '@/lib/icons/fa/people-group';
 import MyRideLine from '@/components/family/MyRideLine';
+import { viewerTimeZone } from '@/lib/calendar/venue-time';
 
 // The event's home: full details, live guest list with per-person status,
 // the organizer's running tally, and the viewer's respond buttons. The
@@ -240,7 +241,7 @@ export default function EventDetailModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ mode: 'live', eventId: event.id }),
+        body: JSON.stringify({ mode: 'live', timeZone: viewerTimeZone(), eventId: event.id }),
       });
       const data = await res.json().catch(() => null);
       if (res.status === 409 && data?.activeSessionId) {

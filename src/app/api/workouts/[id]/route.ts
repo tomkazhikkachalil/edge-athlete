@@ -8,6 +8,7 @@ import { healStoredMediaUrl, toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
 import { clampAt, finishDuration, planPause, planResume, planTimeEdit } from '@/lib/workouts/timing';
 import { refreshWorkoutPostStats } from '@/lib/workouts/post-stats-server';
+import { isValidTimeZone } from '@/lib/calendar/time-zones';
 import { resolveActivityAccess } from '@/lib/activities/read-server';
 
 // Viewer-dependent (the owner's draft, a follower's view, a block): never a shared cache's.
@@ -121,7 +122,7 @@ export async function GET(
  * PATCH /api/workouts/[id] — owner only.
  * Body: { title?, notes?, postId?, decided?: true, hidden?: boolean, finish?: { endedAt },
  *         pause?: { at }, resume?: { at }, timed?: boolean, effort?: 1–10 | null,
- *         stillGoing?: { at }, durationSeconds?: number }
+ *         stillGoing?: { at, timeZone? }, durationSeconds?: number }
  * stillGoing (Dec 17 2026): "Yes" to "Still working out?" — activity at `at`, so the
  * next check-in counts from there. durationSeconds: a FINISHED workout's time,
  * corrected by its owner (1 minute to 32 hours; the end follows).
@@ -196,7 +197,9 @@ export async function PATCH(
     if (body.stillGoing !== undefined) {
       if (session.status !== 'active') return NextResponse.json({ error: 'Workout is already finished' }, { status: 409 });
       const at = new Date(clampAt(body.stillGoing?.at, Date.parse(session.started_at), Date.now())).toISOString();
-      const { error } = await supabase.from('workout_sessions').update({ last_activity_at: at }).eq('id', id).eq('status', 'active').lt('last_activity_at', at);
+      // 347: "yes" also says where they are now (a workout started before the column has none).
+      const zone = typeof body.stillGoing?.timeZone === 'string' && isValidTimeZone(body.stillGoing.timeZone) ? { time_zone: body.stillGoing.timeZone as string } : {};
+      const { error } = await supabase.from('workout_sessions').update({ last_activity_at: at, ...zone }).eq('id', id).eq('status', 'active').lt('last_activity_at', at);
       if (error) {
         reportRouteError('Error answering the workout check-in:', error);
         return NextResponse.json({ error: 'Failed to update workout' }, { status: 500 });

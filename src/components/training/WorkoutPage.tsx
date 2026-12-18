@@ -32,6 +32,7 @@ import { entriesToRoutineExercises } from '@/lib/workouts/routines';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import { computeSummary, formatDuration, formatSetLine, formatVolume, splitUnit } from '@/lib/workouts/summary';
 import TrainingCard, { TrainingCardError, TrainingCardSkeleton } from './TrainingCard';
+import { viewerTimeZone } from '@/lib/calendar/venue-time';
 
 type State = { kind: 'loading' } | { kind: 'gone' } | { kind: 'error' } | { kind: 'ready'; session: ServerWorkoutSession };
 
@@ -186,7 +187,7 @@ export default function WorkoutPage({ sessionId, isOwnProfile, guardianView = fa
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ mode: 'live', fromSessionId: session.id, ...(session.title ? { title: session.title } : {}) }),
+        body: JSON.stringify({ mode: 'live', timeZone: viewerTimeZone(), fromSessionId: session.id, ...(session.title ? { title: session.title } : {}) }),
       });
       const data = await res.json().catch(() => null);
       // One workout at a time: the one in progress is resumed, as every other Start does.

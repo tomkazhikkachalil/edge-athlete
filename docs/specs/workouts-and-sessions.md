@@ -441,12 +441,13 @@ The Training routes answer a full guardian as the owner (`resolveActivityAccess`
 - The activity's own page (`/activities/[id]`) is different on purpose: there a full guardian keeps the controls, because every write on that page lands on the child's account (`activities.md`, Dec 11 2026).
 - Pinned by `training-guardian-view.test.ts` and `e2e/training-guardian-view.spec.ts`.
 
-## Dec 17 2026 — "Still working out?", 32 hours at most, and a time you can correct (Tom; zero DDL)
+## Dec 17 2026 — "Still working out?", 32 hours at most, and a time you can correct (Tom; migration 347 for the bell's quiet hours)
 
 Finish used to record everything up to the tap, so a workout left open over a weekend read 45 hours. Tom: marathons and 24-hour races are real, nothing past about 32 hours is, and the app may ask. Nothing is cut short early. Rules in `check-in.ts` and `timing.ts`, both pure.
 
 - **Quiet** = a running clock (active, timed, not paused) with nothing logged. A paused or untimed workout is never asked about: no time is being counted.
 - **After 3 hours** (`CHECK_IN_AFTER_MS`) the owner gets one bell, "Still working out?", from `/api/cron/reminders` (every 10 minutes; `check-in-server.ts`). One per quiet stretch: the bells are the memory, keyed on the workout and its `last_activity_at`. It is a `session_reminder` with its OWN metadata key (`check_in_workout_id`), so it never silences the 7-day reminder, which dedupes on `workout_session_id`.
+- **Quiet hours for the bell (migration 347; Tom, Dec 17: "best practice").** Every bell buzzes the phone within a minute, so this one is held from 22:00 to 08:00 (`QUIET_FROM_HOUR`, `QUIET_UNTIL_HOUR`) on the wall clock of `workout_sessions.time_zone`, the browser's zone when the workout was started (the three live Start doors send it; "yes" to the question updates it). Held, it is sent at 08:00 if the workout is still quiet. An unknown or unreadable zone is never night, and never refuses a start. Only the bell is held: the questions below are asked at any hour. The 3 hours and the 1 hour stand.
 - **The workout asks the same** when it is opened, or comes back on screen, after 3 quiet hours: keep going (`PATCH { stillGoing: { at } }` moves `last_activity_at`, only ever forward), finished at the last thing logged, finished just now, or a typed time. With nothing logged (a race) there is no "last set" answer.
 - **Finish after 1 quiet hour** (`FINISH_ASK_AFTER_MS`) asks when it ended instead of assuming now.
 - **32 hours** (`MAX_WORKOUT_S`) is the most a workout records, pauses excluded: `finishDuration` (so the PATCH and the 7-day sweep), the live clock and the pill, and Log Past Workout (it was 24).
