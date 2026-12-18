@@ -1,5 +1,11 @@
 # Development Log
 
+## December 18, 2026 (18:35) — The feed's post popup is live (`33e39a2e`), production proof
+
+**On production.** #1810 merged as `33e39a2e` with verify, smoke and guardrails green; `/api/health` showed it. `e2e/feed-post-open.spec.ts` passed there on mobile and on desktop (the popup from the photo and from the stats, a workout and a sport post, the next photo held ready, Back closes it). Smoke on desktop: 15 passed and 1 skipped; the two failures (`landing`, `org-site`) are the launch gate's.
+
+**Not seen on production.** The time of a real photo's first view against its second; a workout photo taken on a phone landing at 1600 px (the resize runs on the device, proven by its pinned rule and the composer's use of the same function); webkit-mobile, android, a real phone; dark.
+
 ## December 18, 2026 (18:19) — A post opens from the feed as a popup, and its photos swipe without the wait
 
 Tom: a workout post with media could not be opened from the feed the way a post opens on the athlete page, and swiping through a post's photos was slow (on a public account). His rule: the way into media plus stats is the same for sport posts, workouts and activities, and from the feed it is the popup.
