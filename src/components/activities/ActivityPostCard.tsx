@@ -19,7 +19,12 @@ import RouteThumb from './RouteThumb';
 import FaIcon from '@/components/FaIcon';
 import { activityGlyph } from '@/lib/activities/activity-icons';
 
-export default function ActivityPostCard({ statsData }: { statsData: unknown }) {
+/**
+ * `onOpenPost` (the feed, Dec 18 2026): every kind of post opens the same way, so in the feed the card's tap opens
+ * the post window first; inside the window the card is its door to the activity, as before. Still a link either
+ * way: a new-tab click (a modifier key, the middle button) keeps going to the activity.
+ */
+export default function ActivityPostCard({ statsData, onOpenPost }: { statsData: unknown; onOpenPost?: () => void }) {
   const [unit] = useState<DistanceUnit>(() => (typeof window === 'undefined' ? 'km' : readUnitPreference()));
   if (!isActivityPostStats(statsData)) return null;
   const s = statsData;
@@ -30,7 +35,13 @@ export default function ActivityPostCard({ statsData }: { statsData: unknown }) 
   const cells = tilesFor(src, derived, unit, 4);
   const line = s.details ? detailLine(s.activity_type, s.details, unitSystemOf(unit)) : null;
   return (
-    <Link href={`/activities/${s.activity_id}`} className="mt-3 block rounded-lg border border-border bg-surface-muted/40 overflow-hidden ea-interactive" data-activity-post-card={s.activity_id}>
+    <Link href={`/activities/${s.activity_id}`} className="mt-3 block rounded-lg border border-border bg-surface-muted/40 overflow-hidden ea-interactive" data-activity-post-card={s.activity_id}
+      onClick={onOpenPost ? e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        onOpenPost();
+      } : undefined}
+    >
       {s.route_preview && (
         <div className="bg-brand-soft/60 text-brand-fg">
           <RouteThumb preview={s.route_preview} className="block h-36 w-full" w={320} h={144} />

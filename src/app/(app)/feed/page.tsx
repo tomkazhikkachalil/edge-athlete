@@ -1,6 +1,7 @@
 'use client';
 
 import { HIDDEN_NOTICE } from '@/lib/results/kinds';
+import { useBackCloses } from '@/hooks/useBackCloses';
 import { rememberLike, rememberLikes } from '@/lib/likes/store';
 import { useEffect, useState, useRef, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
@@ -166,6 +167,13 @@ export default function FeedPage() {
 
   // Search-result deep link (/feed?post=)
   const [deepLinkPostId, setDeepLinkPostId] = useState<string | null>(null);
+  // A post opened from its card (Dec 18 2026): ONE way in for every kind of post — a tap on the photo or on the
+  // stats block opens the post window on the photo that was tapped. Stable: PostCard is memoized.
+  const [openPost, setOpenPost] = useState<{ id: string; mediaIndex: number } | null>(null);
+  const handleOpenPost = useCallback((postId: string, mediaIndex: number) => setOpenPost({ id: postId, mediaIndex }), []);
+  const closeOpenPostNow = useCallback(() => setOpenPost(null), []);
+  // The browser's Back closes the window; it does not leave the feed.
+  const closeOpenPost = useBackCloses(openPost !== null, closeOpenPostNow);
   const loadInFlightRef = useRef(false);
   // Keyset cursor (hardening round): the server's nextCursor is the ONLY
   // pagination state — no more page-counter offset math (offset degraded on
@@ -767,6 +775,7 @@ export default function FeedPage() {
                       onCommentCountChange={handleCommentCountChange}
                       showActions={true}
                       onReposted={handleReposted}
+                      onOpen={handleOpenPost}
                     />
                   ))}
                   
@@ -848,6 +857,31 @@ export default function FeedPage() {
           }}
           post={editingPost}
           onPostUpdated={handlePostUpdated}
+        />
+      )}
+
+      {/* A post opened from its card: the window opens at once on the post the list holds, then refreshes quietly.
+          Mounted only while open (the window reads its seed at mount). */}
+      {openPost && (
+        <PostDetailModal
+          key={openPost.id}
+          postId={openPost.id}
+          isOpen={true}
+          onClose={closeOpenPost}
+          currentUserId={user?.id}
+          initialPost={posts.find(p => p.id === openPost.id)}
+          initialMediaIndex={openPost.mediaIndex}
+          // A like or a comment inside the window: the card behind it says the same.
+          onPostChange={(postId, patch) => setPosts(prev => prev.map(p => (p.id === postId ? { ...p, ...patch } : p)))}
+          onDelete={(postId, mode) => {
+            handleDelete(postId, mode);
+            closeOpenPost();
+          }}
+          // Close first: EditPostModal must not sit under the window's z-[60] overlay.
+          onEdit={(postId) => {
+            closeOpenPost();
+            handleEdit(postId);
+          }}
         />
       )}
 

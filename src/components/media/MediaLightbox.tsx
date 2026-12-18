@@ -19,6 +19,7 @@ import Image from 'next/image';
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { useOptimizedSrc } from './useOptimizedSrc';
 import type { CollageItem } from './MediaCollage';
+import { neighbourIndexes, swipeStep } from '@/lib/media/carousel';
 import FaIcon from '@/components/FaIcon';
 import { faChevronLeft } from '@/lib/icons/fa/chevron-left';
 import { faChevronRight } from '@/lib/icons/fa/chevron-right';
@@ -77,8 +78,8 @@ export default function MediaLightbox({
     if (touchStartX.current === null) return;
     const deltaX = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
-    if (Math.abs(deltaX) < 50) return;
-    go(deltaX < 0 ? 1 : -1);
+    const step = swipeStep(deltaX);
+    if (step !== 0) go(step);
   };
 
   if (!item) return null;
@@ -127,6 +128,16 @@ export default function MediaLightbox({
         ) : (
           <LightboxImage key={item.id} url={item.url} alt={item.alt || 'Media'} />
         )}
+        {/* The photos beside this one, held ready unseen (Dec 18 2026): the swipe shows a picture the browser
+            already has. Photos only; a video's bytes wait for its turn. */}
+        {neighbourIndexes(index, items.length, true, false)
+          .map(i => items[i])
+          .filter(n => n && n.kind === 'image')
+          .map(n => (
+            <div key={n.id} className="pointer-events-none absolute inset-0 opacity-0" aria-hidden="true" data-lightbox-ready="">
+              <LightboxImage url={n.url} alt="" />
+            </div>
+          ))}
 
         {hasPrev && (
           <button

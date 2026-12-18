@@ -1,5 +1,19 @@
 # Development Log
 
+## December 18, 2026 (18:19) — A post opens from the feed as a popup, and its photos swipe without the wait
+
+Tom: a workout post with media could not be opened from the feed the way a post opens on the athlete page, and swiping through a post's photos was slow (on a public account). His rule: the way into media plus stats is the same for sport posts, workouts and activities, and from the feed it is the popup.
+
+**Found.** The feed card's photo was a plain picture for every kind of post; the post window (`PostDetailModal`) opened only from the athlete page's tiles and from a search link. The slow swipe had three causes: the card mounted one picture at a time, so the next photo's download (and its on-demand resize by the image optimizer) began after the swipe; the old photo stayed on screen until the new one arrived, so the swipe looked ignored; and an unedited workout photo was stored at full camera size, because only the post composer ran the resize.
+
+**Changed (zero DDL).** In the feed a tap on a post's photo or on its stats block opens the post window at once, from the post the feed holds, on the photo that was tapped; inside it a tap on the photo opens the full-screen viewer; Back closes the window and stays on the feed. The carousel holds its next photo ready once the card is on screen (the previous one too after the first move), as does the viewer. A swipe is never a tap. A set's photo is brought down to 1600 px on its way up. The rules are in `docs/specs/feed-and-posts.md`, "One way into a post from the feed".
+
+**Mine, not asked for.** The expand button on a video; the photo in the window asking for a 900 px picture on a large screen (600 px read soft there); a like or comment made in the window updating the card behind it.
+
+**Proof.** `npm run verify` exit 0 (773 files, 7,920 tests, the build, the syntax floor); `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`, `npm run check:schema`, `check:schema:prod`: exit 0. Staging, local build: `e2e/feed-post-open.spec.ts` on desktop, mobile and webkit-mobile (the popup at 375 px and the viewer looked at in screenshots); `workout-card` (desktop, mobile), `workout-capture` (mobile), `feed-post`, `post-views`, `perf-feed`, `post-attach`, `activities-sport-session` (desktop) passed.
+
+**Not run, not measured.** No timing of a real photo's first and second view was taken: the full-size upload was confirmed by reading the workout's upload path, not by weighing a stored file. The swipe step of the test is skipped on webkit-mobile (its harness refuses a hand-built touch; the rule is unit-tested). android, brave-android, firefox-mobile, the tablets; a real phone; dark. Photos stored before this keep their size. One known rough edge: a link followed from inside the window leaves its history entry behind, so Back from that page takes one extra press to pass the feed.
+
 ## December 18, 2026 (10:29) — The social quiet hours are live (`915ecdff`), production proof
 
 **On production.** Tom ran migration 348 (the expected row); `check:schema:prod` exit 0, ledger head 348. #1808 merged as `915ecdff` with verify, smoke and guardrails green; `/api/health` showed it. At phone width the Settings test passed (the default 22:00 to 08:00, the hours changed, the same time twice refused, switched off, kept after a reload). The every-minute job claimed a new notification by itself on the new code. Smoke: 18 passed and 1 skipped; the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) are the launch gate's.

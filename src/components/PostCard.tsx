@@ -20,6 +20,11 @@ import MediaTile from './media/MediaTile';
 import VideoFrame from './media/VideoFrame';
 import { useProcessingRefresh } from './media/useProcessingRefresh';
 import MediaStatStrip from './media/MediaStatStrip';
+import MediaLightbox from './media/MediaLightbox';
+import { clampIndex, clickBelongsToSwipe, neighbourIndexes, swipeStep } from '@/lib/media/carousel';
+import { useOnScreen } from '@/hooks/useOnScreen';
+import { createPortal } from 'react-dom';
+import { faUpRightAndDownLeftFromCenter } from '@/lib/icons/fa/up-right-and-down-left-from-center';
 import { GolfMediaPlate } from './golf/GolfPostPanel';
 import { buildStatHighlights } from '@/lib/sports/post-stat-highlights';
 import { buildPostHeadline } from '@/lib/sports/post-headline';
@@ -200,6 +205,13 @@ function SportGlyph({ sportKey, color }: { sportKey: string; color: string }) {
   return createElement(getSportIcon(sportKey), { size: 14, style: { color } });
 }
 
+/** The optimizer hint for a post's media, shared by the shown photo and the ones held ready: the SAME hint is what
+ *  makes the held copy the one the swipe shows. */
+const POST_MEDIA_SIZES = '(max-width: 640px) 100vw, 600px';
+/** Inside the post window the photo is drawn wider on a large screen (the window is up to 896 px): a 600 px
+ *  picture stretched there read soft. A phone asks for the same picture as the feed did. */
+const POST_WINDOW_MEDIA_SIZES = '(max-width: 640px) 100vw, 900px';
+
 /** The card's post row — exported for a PREVIEW built on the screen (the workout's preview step, Training fixes PR 4). */
 export type PostCardPost = Post;
 
@@ -228,6 +240,13 @@ interface PostCardProps {
   preview?: boolean;
   /** One-shot: open the viewer's own score entry once the shared-round
    *  scorecard is available (resume-banner deep link). */
+  /** The feed (Dec 18 2026): a tap on the post's photo or on its stats block opens the post window, on the photo
+   *  that was tapped. ONE way in for every kind of post. Must be stable (the card is memoized). */
+  onOpen?: (postId: string, mediaIndex: number) => void;
+  /** Inside the post window: a tap on the photo opens it full screen in the app's viewer. */
+  mediaViewer?: boolean;
+  /** The photo the card starts on (the one tapped in the feed). */
+  initialMediaIndex?: number;
 }
 
 function PostCard({
@@ -244,6 +263,9 @@ function PostCard({
   onPosted,
   inReview = false,
   preview = false,
+  onOpen,
+  mediaViewer = false,
+  initialMediaIndex,
 }: PostCardProps) {
   const router = useRouter();
   // PR 8: while the worker still owes a fresh post's playable file, the card
@@ -285,7 +307,12 @@ function PostCard({
       setCoPostBusy(false);
     }
   };
-  const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
+  const [currentMediaIndex, setCurrentMediaIndex] = useState(() => clampIndex(initialMediaIndex, post.media?.length ?? 0));
+  // The carousel holds its neighbours ready (carousel.ts): the next photo once the card is on screen, the previous
+  // one too once the person has moved. `mediaMoved` is that "has moved".
+  const [mediaMoved, setMediaMoved] = useState(false);
+  // The full-screen viewer, inside the post window only.
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   // The tab's liked truth first, the row second (src/lib/likes/store.ts):
   // a refetch that resolved nobody cannot empty a heart this tab filled.
   const [isLiked, setIsLiked] = useState(likedFor(post.id, post.likes, currentUserId));
@@ -399,6 +426,8 @@ function PostCard({
   const [postBusy, setPostBusy] = useState(false);
   const isDraft = post.status === 'draft' && postedNowId !== post.id;
   useViewBeacon(cardRef, { postId: post.id, enabled: !actingAs && !isDraft && currentUserId !== post.profile.id });
+  // The carousel's neighbours wait for the card to be on screen (or close): a feed of cards nobody reached fetches nothing extra.
+  const mediaOnScreen = useOnScreen(cardRef, (post.media?.length ?? 0) > 1);
   const playedRef = useRef(false);
 
   // Re-sync the optimistic local state when the post prop itself changes (a
@@ -673,12 +702,15 @@ function PostCard({
 
   const nextMedia = () => {
     if (post.media.length > 1) {
+      setMediaMoved(true);
       setCurrentMediaIndex((prev) => (prev + 1) % post.media.length);
     }
   };
 
   // Touch swipe for the media carousel (mobile has no hover/arrow affordance)
   const touchStartX = useRef<number | null>(null);
+  // When the last swipe ended: the click the browser may send after it belongs to the swipe, it opens nothing.
+  const lastSwipeAt = useRef<number | null>(null);
   const handleMediaTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
   };
@@ -686,16 +718,44 @@ function PostCard({
     if (touchStartX.current === null) return;
     const deltaX = e.changedTouches[0].clientX - touchStartX.current;
     touchStartX.current = null;
-    if (Math.abs(deltaX) < 50) return; // ignore taps/small drags
-    if (deltaX < 0) nextMedia();
+    const step = swipeStep(deltaX);
+    if (step === 0) return; // a tap or a small drag
+    // The event's own clock (the same timeline as performance.now(), which the tap reads).
+    lastSwipeAt.current = e.timeStamp;
+    if (step > 0) nextMedia();
     else prevMedia();
   };
 
   const prevMedia = () => {
     if (post.media.length > 1) {
+      setMediaMoved(true);
       setCurrentMediaIndex((prev) => (prev - 1 + post.media.length) % post.media.length);
     }
   };
+
+  // ONE way into a post (Dec 18 2026, Tom): in the feed a tap on the photo or on the stats block opens the post
+  // window; inside the window a tap on the photo opens it full screen. A draft and the composer's preview open nothing.
+  const canOpen = !!onOpen && !preview && !isDraft;
+  const tapMedia = (index: number) => {
+    if (clickBelongsToSwipe(lastSwipeAt.current, performance.now())) return;
+    if (canOpen) onOpen?.(post.id, index);
+    else if (mediaViewer) setViewerIndex(index);
+  };
+  const mediaTappable = canOpen || mediaViewer;
+  const mediaSizes = mediaViewer ? POST_WINDOW_MEDIA_SIZES : POST_MEDIA_SIZES;
+  // The stats block's tap. Anything with a job of its own inside it keeps that job ("Sets", a link, a name), and a
+  // click that React bubbles up from a portal (a viewer opened from inside the block) is not a tap on the block.
+  const openFromStats = canOpen
+    ? (e: React.MouseEvent<HTMLElement>) => {
+        const target = e.target as Element | null;
+        if (!target || !e.currentTarget.contains(target)) return;
+        const own = target.closest('a, button, input, select, textarea, label, summary, video, [role="button"], [role="dialog"], [data-post-open-skip]');
+        if (own && own !== e.currentTarget && e.currentTarget.contains(own)) return;
+        // Selecting text is not a tap.
+        if (typeof window !== 'undefined' && (window.getSelection()?.toString() ?? '') !== '') return;
+        onOpen?.(post.id, currentMediaIndex);
+      }
+    : undefined;
 
   // "Not this one": the post is gone from the athlete's lists at once.
   if (coPostAnswer === 'declined') {
@@ -1042,15 +1102,31 @@ function PostCard({
 
               The frame also gives the stat strip something stable to sit on. */}
           <div className={`relative w-full bg-gray-900 ${isWorkoutPost ? 'aspect-video' : golfHighlights ? 'h-[250px] sm:h-[380px]' : 'aspect-[4/5] sm:aspect-square'}`}>
+            {/* The neighbours, held ready (Dec 18 2026): mounted unseen under the shown item, in the SAME size
+                the card shows them, so the browser already has the picture when the swipe lands. Photos only: a
+                video's bytes are never fetched before its tap. */}
+            {(mediaOnScreen ? neighbourIndexes(currentMediaIndex, shownMedia.length, mediaMoved, true) : [])
+              .map(i => shownMedia[i])
+              .filter(m => m && m.media_type === 'image')
+              .map(m => (
+                <div key={m.id} className="pointer-events-none absolute inset-0 opacity-0" aria-hidden="true" data-post-media-ready="">
+                  <MediaTile src={m.media_url} kind="image" alt="" className="h-full w-full" sizes={mediaSizes} />
+                </div>
+              ))}
             {shownMedia[currentMediaIndex].media_type === 'image' ? (
-              <MediaTile
-                src={shownMedia[currentMediaIndex].media_url}
-                blurHash={shownMedia[currentMediaIndex].blur_hash}
-                kind="image"
-                alt="Post media"
-                className="absolute inset-0 h-full w-full"
-                sizes="(max-width: 640px) 100vw, 600px"
-              />
+              // Keyed by the item: a swipe mounts the new photo's own tile, so its blur placeholder paints at
+              // once and the old photo never lingers while the new one arrives.
+              <div key={shownMedia[currentMediaIndex].id} className="absolute inset-0" data-post-media-shown={currentMediaIndex}>
+                <MediaTile
+                  src={shownMedia[currentMediaIndex].media_url}
+                  blurHash={shownMedia[currentMediaIndex].blur_hash}
+                  kind="image"
+                  alt={canOpen ? 'Open post' : mediaViewer ? 'Open photo full screen' : 'Post media'}
+                  className="h-full w-full"
+                  sizes={mediaSizes}
+                  onClick={mediaTappable ? () => tapMedia(currentMediaIndex) : undefined}
+                />
+              </div>
             ) : (
               // VideoFrame (Oct 13 2026): the poster first — nothing is fetched
               // from the video until the tap mounts it (the feed is an
@@ -1068,7 +1144,7 @@ function PostCard({
                 fit="contain"
                 alt="Post video"
                 className="absolute inset-0 h-full w-full"
-                sizes="(max-width: 640px) 100vw, 600px"
+                sizes={mediaSizes}
                 // Impact (252): 3 s of playback is one play (per person per day).
                 onTimeUpdate={e => {
                   if (!playedRef.current && e.currentTarget.currentTime >= 3 && !actingAs && currentUserId !== post.profile.id) {
@@ -1077,6 +1153,18 @@ function PostCard({
                   }
                 }}
               />
+            )}
+            {/* A video keeps its tap for play; this is its way into the post window (or, inside it, the viewer). */}
+            {mediaTappable && shownMedia[currentMediaIndex].media_type === 'video' && (
+              <button
+                type="button"
+                onClick={() => tapMedia(currentMediaIndex)}
+                className="absolute right-2 top-2 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
+                aria-label={canOpen ? 'Open post' : 'Open video full screen'}
+                data-post-media-expand=""
+              >
+                <FaIcon icon={faUpRightAndDownLeftFromCenter} className="text-sm" />
+              </button>
             )}
 
             {/* Broadcast-style lower third. Only on the FIRST item — it labels
@@ -1272,6 +1360,8 @@ function PostCard({
         )}
 
         {/* Sport-specific post body (golf scorecard, stats) — dispatched by sport_key */}
+        {/* The stats block is a way into the post window (feed only); what has a job of its own inside keeps it. */}
+        <div onClick={openFromStats} className={canOpen ? 'cursor-pointer' : undefined} data-post-open-stats={canOpen ? 'sport' : undefined}>
         <SportPostBody
           sportKey={post.sport_key}
           golfRound={post.golf_round}
@@ -1283,6 +1373,7 @@ function PostCard({
           onExpandScorecard={groupScorecard ? () => setShowFullScorecard(true) : undefined}
           sportEvent={post.sport_event ?? null}
         />
+        </div>
 
         {/* Shared Round Scorecard — LIVE rounds only.
             A finished round is fully described by the card above (course,
@@ -1323,12 +1414,16 @@ function PostCard({
         {/* Workout card — shared Training sessions (compact summary from
             denormalized stats_data; Details lazy-fetches the breakdown) */}
         {post.stats_data?.type === 'workout_session' && (
-          <WorkoutPostCard statsData={post.stats_data} hasMedia={!!post.media && post.media.length > 0} />
+          <div onClick={openFromStats} className={canOpen ? 'cursor-pointer' : undefined} data-post-open-stats={canOpen ? 'workout' : undefined}>
+            <WorkoutPostCard statsData={post.stats_data} hasMedia={!!post.media && post.media.length > 0} />
+          </div>
         )}
 
         {/* Activity card (245) — a shared run / ride / hike, drawn from the
             server-written stats_data; the card itself opens the activity */}
-        {post.stats_data?.type === 'activity' && <ActivityPostCard statsData={post.stats_data} />}
+        {post.stats_data?.type === 'activity' && (
+          <ActivityPostCard statsData={post.stats_data} onOpenPost={canOpen ? () => onOpen?.(post.id, currentMediaIndex) : undefined} />
+        )}
 
       </div>
 
@@ -1623,6 +1718,25 @@ function PostCard({
             setShowFullScorecard(true);
           }}
         />
+      )}
+
+      {/* The post window's full-screen viewer. Portalled to the body: a fixed layer inside the window is caught by
+          its scroll box, and the body's end sits above the window (both z-[60]; the later one wins). React still
+          bubbles the portal's clicks to the card, so they stop at its edge. */}
+      {viewerIndex !== null && shownMedia?.[viewerIndex] && typeof document !== 'undefined' && createPortal(
+        <div onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} data-post-media-viewer="">
+          <MediaLightbox
+            items={shownMedia.map(m => ({ id: m.id, url: m.media_url, kind: m.media_type, thumbnailUrl: m.thumbnail_url, alt: 'Post media' }))}
+            index={viewerIndex}
+            onIndexChange={setViewerIndex}
+            onClose={() => {
+              // The card stays on the photo the viewer ended on.
+              setCurrentMediaIndex(clampIndex(viewerIndex, shownMedia.length));
+              setViewerIndex(null);
+            }}
+          />
+        </div>,
+        document.body,
       )}
 
       {challengeOpen && challengePrefill && (
