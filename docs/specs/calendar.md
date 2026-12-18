@@ -2,6 +2,10 @@
 
 > The calendar's rules were only in the devlog until Nov 6 2026 (Jul 28 2026 "calendar" and Aug 29 "series zones" entries). This file starts with the one rule that round changed; extend it as later rounds touch the calendar.
 
+## Event colours (Dec 17 2026)
+
+An accepted event on the grid is a **tint**, never a solid fill: `soft` as the background, `text` as the ink, `edge` as a 2 px left border, all from `CATEGORY_COLORS` (`src/lib/calendar/categories.ts`, static class strings). A pending invite stays outlined, dashed and faded on the surface colour. The solid `bg` is for small marks only (the round header badge, dots).
+
 ## Convention 58 — A repeating event's schedule changes from one event on, as a split (Nov 6 2026, migration 302)
 
 Every occurrence of a series is a real `events` row (057/058, at most 104, a never-ending series six months ahead through the daily cron); the series row (`event_series`) holds the RULE only — no anchor of its own: `extendRecurringSeries` (`src/lib/calendar/series-server.ts`) steps from the EARLIEST row's `starts_at` and `timezone`. RSVPs, reminders, carpools, posts and contests hang on occurrence rows. So a changed rule or zone is never a rewrite of the rows in place; it is a **split**, what the old copy told people to do by hand, in one tap:

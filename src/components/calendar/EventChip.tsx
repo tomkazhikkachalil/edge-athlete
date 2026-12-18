@@ -10,8 +10,9 @@ import { faPeopleGroup } from '@/lib/icons/fa/people-group';
 
 // Visual-state rules (Google/Outlook convention, per the product brief):
 //   pending invite  → outlined + dashed + faded (holds the slot, needs a reply)
-//   accepted/owner  → solid category fill
-//   maybe           → solid with a leading "?" marker
+//   accepted/owner  → soft category tint, category ink, full-strength left edge
+//                       (Dec 17 2026: the solid fills were too loud on the grid)
+//   maybe           → the same tint with a leading "?" marker
 // Declined events never reach the client (server-filtered).
 // Org-merged events (my_status null) render solid — they're the org's
 // schedule, not a pending invite — with a small people marker.
@@ -45,12 +46,12 @@ export function EventChip({
       className={`w-full text-left rounded px-1.5 py-0.5 text-xs leading-tight truncate transition border ${
         pending
           ? `bg-surface border-dashed ${color.border} ${color.text} opacity-70`
-          : `${color.bg} border-transparent text-white`
+          : `${color.soft} ${color.text} border-transparent border-l-2 ${color.edge}`
       }`}
     >
       {maybe && <span className="font-bold mr-0.5">?</span>}
       {showTime && !event.all_day && (
-        <span className={`mr-1 ${pending ? '' : 'text-white/80'}`}>
+        <span className={`mr-1 ${pending ? '' : 'opacity-80'}`}>
           {eventTimeLabel(event)}
           {venue && <span className="opacity-80"> · {venue}</span>}
         </span>
@@ -61,7 +62,7 @@ export function EventChip({
       {event.personDots?.map((dot, i) => (
         <span
           key={i}
-          className={`inline-block w-1.5 h-1.5 rounded-full ml-1 align-middle ring-1 ring-white/70 ${dot}`}
+          className={`inline-block w-1.5 h-1.5 rounded-full ml-1 align-middle ring-1 ring-surface ${dot}`}
         />
       ))}
     </button>
@@ -102,7 +103,7 @@ export function EventBlock({
       className={`absolute rounded-md px-1.5 py-0.5 text-xs text-left overflow-hidden border transition z-10 ${
         pending
           ? `bg-surface border-dashed ${color.border} ${color.text} opacity-70`
-          : `${color.bg} border-white/20 text-white`
+          : `${color.soft} ${color.text} border-transparent border-l-2 ${color.edge}`
       }`}
     >
       <span className="font-medium block truncate">
@@ -113,12 +114,12 @@ export function EventBlock({
         {event.personDots?.map((dot, i) => (
           <span
             key={i}
-            className={`inline-block w-1.5 h-1.5 rounded-full ml-1 align-middle ring-1 ring-white/70 ${dot}`}
+            className={`inline-block w-1.5 h-1.5 rounded-full ml-1 align-middle ring-1 ring-surface ${dot}`}
           />
         ))}
       </span>
       {!event.all_day && (
-        <span className={`block truncate ${pending ? '' : 'text-white/80'}`}>
+        <span className={`block truncate ${pending ? '' : 'opacity-80'}`}>
           {format(new Date(Date.parse(event.starts_at)), 'h:mm a')}
           {venue && <span className="opacity-80"> · {venue}</span>}
         </span>

@@ -1,5 +1,15 @@
 # Development Log
 
+## December 17, 2026 (22:28) — Calendar events are a soft tint, not a solid block
+
+Tom, looking at the calendar: the event colour is a little too strong and sticks out.
+
+**Changed (no migration, no data touched).** An accepted event on the calendar (the Month and Agenda chip, the Week and Day block) was a solid `-600` fill with white text. It is now the category's tint (`-100`, `-950` in dark) with the category's ink and a 2 px full-strength left edge. `CATEGORY_COLORS` (`src/lib/calendar/categories.ts`) gains `soft` and `edge`; `bg` stays for the round badge in the detail and preview headers. Unchanged: a pending invite (outlined, dashed, faded), the phone month's dots, the filter chips, the feed widget. The tint and the edge are my choice, not Tom's.
+
+**Proof.** `npm run verify` exit 0 (771 files, 7,880 tests). Staging, local build: one event of each category, pictures looked at for Month, Week, Day and Agenda at large and phone width, light and dark (dark set by the attribute on the page, not through the theme switch).
+
+**Not run.** No e2e spec (nothing asserts a colour); WebKit, Android, Brave, Firefox; a real phone; contrast was judged by eye, not measured.
+
 ## December 17, 2026 (08:45) — A workout left open asks "Still working out?"; 32 hours at most; the time can be corrected
 
 Tom, on the 45-hour workout the 01:30 entry left open: marathons and 24-hour races happen, nothing beyond about 32 hours does, and the app could check in to see if they are still working out.
