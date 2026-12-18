@@ -1,5 +1,11 @@
 # Development Log
 
+## December 18, 2026 (10:29) — The social quiet hours are live (`915ecdff`), production proof
+
+**On production.** Tom ran migration 348 (the expected row); `check:schema:prod` exit 0, ledger head 348. #1808 merged as `915ecdff` with verify, smoke and guardrails green; `/api/health` showed it. At phone width the Settings test passed (the default 22:00 to 08:00, the hours changed, the same time twice refused, switched off, kept after a reload). The every-minute job claimed a new notification by itself on the new code. Smoke: 18 passed and 1 skipped; the three failures (`tab-bar`'s signed-out step, `landing`, `org-site`) are the launch gate's.
+
+**Not seen on production.** A social notification held and then sent: the stand-in push service exists only beside the local server, so that sequence is proven on staging and by the unit tests. A real phone; dark; brave-android.
+
 ## December 18, 2026 (09:46) — Quiet hours for the social phone notifications
 
 Tom: "add quiet hours for likes, messages and follows too". His answers: all the social types are held; each held one is sent when the hours end; on by default, and a person can turn it off and set their own hours.
