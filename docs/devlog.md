@@ -1,5 +1,19 @@
 # Development Log
 
+## December 18, 2026 (09:46) — Quiet hours for the social phone notifications
+
+Tom: "add quiet hours for likes, messages and follows too". His answers: all the social types are held; each held one is sent when the hours end; on by default, and a person can turn it off and set their own hours.
+
+**Changed (migration 348).** The one sender (`src/lib/push/sweep-server.ts`) marks a social row `push_held_until` while it is the person's quiet time, and each run sends the marks that have come due. The clock is the zone of the person's most recently used device, which a device now reports when it is turned on and on every app open. Settings → Notifications has a Quiet hours switch with From and Until in half hours. Reminders, event changes, live rounds, rides, safety alerts and a guardian's asks buzz at any hour. The rules are in `docs/specs/install-and-push.md`, "Quiet hours".
+
+**As built, where it is narrower than "each one is sent".** The morning obeys the sender's existing burst rule: the newest three per person, likes on one post and messages in one conversation as one. More than that stays in the bell. A person whose devices have reported no zone yet (they have not opened the app since this change) has nothing held.
+
+**Not included.** A choice per type; the workout check-in on the person's own hours (it keeps 22:00 to 08:00 where the workout was started); email.
+
+**Proof.** `npm run verify` exit 0 (772 files, 7,910 tests, the build); `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`, `npm run check:schema`: exit 0. Staging, local build with the stand-in push service: `e2e/push.spec.ts` on desktop (the held like, the reminder that goes, the person's own hours, the release) and on mobile (4 passed); the Settings test also on webkit-mobile, android and firefox-mobile; `messaging-notifications`, `notifications-clear` and `follow-request` on desktop.
+
+**Not run.** brave-android; a real phone; dark; no screenshot of the Settings section was looked at (the test checks it fits a phone's width). Nothing on production yet: it waits for migration 348 there.
+
 ## December 18, 2026 (09:20) — The check-in bell's quiet hours are live (`22956bc6`); what was left unproven is now tested
 
 Tom: make the final updates and finish what is left.
