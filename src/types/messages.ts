@@ -93,6 +93,8 @@ export interface Message {
   reactions?: AggregatedReaction[];
   gif_reactions?: Message[];
   reply_to?: ReplyPreview | null;
+  /** The sender's own screen only (Dec 18 2026): on screen before the server answered, or its send failed. Never stored, never sent. */
+  pending?: 'sending' | 'failed';
 }
 
 export interface Conversation {

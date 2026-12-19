@@ -1,5 +1,25 @@
 # Development Log
 
+## December 18, 2026 (20:34) — Chats: a message on screen at once, an incoming message without a read, a thread that opens in half the time
+
+The fourth pull request of Tom's Dec 18 list ("Group chats: load and send faster"). Zero DDL. It applies to every chat, not only groups.
+
+**Measured first (staging, local build, medians of 12).** A send answered in about 900 ms and the sender's bubble waited for it. `GET /api/messages/[id]` took about 975 ms, and every incoming message made each open chat call it again (`?limit=1`, about 1,050 ms) before the message drew.
+
+**Changed.** A text message is drawn "Sending…" at once with an id the sender's device chose; the answer and the live event are the same message by id. Sends leave one conversation in the order typed. A failed send stays with Retry and Remove, and a Retry can never make a second message (the route answers a taken id with the stored message). The notifications run after the answer (`waitUntil`). A plain incoming text message is drawn from the live event and the members the chat holds: no read. The thread route reads in three stages instead of one read after another. Rules: `docs/specs/messaging.md`, the Dec 18 section.
+
+**Found on the way.** Two sends in flight together were stored in either order (the first run of the new test showed it): hence the ordered line. The read after a live event asked for the newest ONE message, so of two quick messages the first was drawn from the bare row (no sender, media unproxied): it asks for 5 now.
+
+**Measured after.** Thread: about 550 ms (was 975). A plain incoming message: no read (was about 1,050 ms). Send: about 710 ms (was 900), and the sender no longer waits for it.
+
+**Not done from the plan.** Showing the list from a cache while it loads: the list is already held by the app-wide provider between screens, so nothing was added. The bubble was not memoized (no measurement asked for it).
+
+**Proof.** `npm run verify` exit 0 (below). Staging, local build: `e2e/chat-speed.spec.ts` on desktop, mobile and webkit-mobile (the bubble while the POST is held, two pending at once, stored in the order typed, a failed send kept, Retry stores once, Remove stores nothing, the same id twice is one row, another sender gets 409, an incoming text with zero thread reads, a reply with one); `direct-message`, `chat-dock`, `media-proxy-messages`, `messages-youtube`, `profile-message`, `family-chats-closing` on desktop; `messages-mobile` on mobile. The failed bubble was looked at in a screenshot at 390 px.
+
+**Also: #1813 (the workout post's three keys) and #1814 (the fill-in rule and script) are merged.** Their production checks are in the next entry.
+
+**Not run.** android, brave-android, firefox-mobile, tablets, a real phone, dark. The dock's mini thread has no test of its own for the pending bubble (it shares the rule and the message box with the chat window). No timing on production. A group with a managed member in quiet hours was not sent to with the new id (the holds path is unchanged and still before the answer).
+
 ## December 18, 2026 (19:57) — Older workout posts get their muscles: the rule, the script, staging filled, production COUNTED only
 
 The third pull request of Tom's Dec 18 list. His words: "Fill them in… Ask for a backup first, a test run on a copy of the data, and a count of the posts affected before it runs on production. Posts with no saved workout to pull from stay at 'No muscle data'."

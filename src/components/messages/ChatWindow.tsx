@@ -21,6 +21,8 @@ import { loadDraft, saveDraft } from '@/components/chat-dock/drafts';
 import type { Message, Conversation, AggregatedReaction } from '@/types/messages';
 import { requestDockConversation } from '@/lib/chat-dock-open';
 import { useToast } from '@/components/Toast';
+import { EVENT_READ_LIMIT, dropPending, markFailed, markSending, mergeMessage, messageFromEvent } from '@/lib/messages/pending';
+import { postPendingMessage } from '@/lib/messages/send-client';
 import ConfirmModal from '@/components/ConfirmModal';
 import ReportSheet from '@/components/tickets/ReportSheet';
 import FaIcon from '@/components/FaIcon';
@@ -63,6 +65,11 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
     () => (conversation?.participants ?? []).filter(p => !p.left_at).map(p => p.profile),
     [conversation]
   );
+  // The live handler reads the members without re-subscribing when they change.
+  const membersRef = useRef(activeParticipantProfiles);
+  useEffect(() => {
+    membersRef.current = activeParticipantProfiles;
+  }, [activeParticipantProfiles]);
   // Draft persistence (dummy-proofing round) — same store as the dock.
   const initialDraft = useMemo(() => loadDraft(conversationId), [conversationId]);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,32 +174,29 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         async (payload: { new: unknown }) => {
           const newMsg = payload.new as Message;
 
-          // All messages — including GIF reactions — flow through the same
-          // fetch-full-and-prepend path. GIF reactions render as standalone
-          // messages with a QuotedReply preview of their parent.
-          const res = await fetch(`/api/messages/${conversationId}?limit=1`);
+          // A plain text message is drawn from the event and the members this
+          // chat holds — no read (Dec 18 2026: every message cost each open
+          // chat a refetch of the thread, about a second on staging). Only a
+          // message that needs more asks the server (`messageFromEvent` says
+          // which): media, a shared post or profile, a reply, a GIF reaction.
+          const local = messageFromEvent(newMsg, membersRef.current) as Message | null;
+          if (local) {
+            setMessages(prev => mergeMessage(prev, local));
+            if (local.sender_id !== currentUserId) markConversationRead(conversationId);
+            return;
+          }
+          const res = await fetch(`/api/messages/${conversationId}?limit=${EVENT_READ_LIMIT}`);
           if (res.ok) {
             const d = await res.json();
             const full = (d.messages as Message[]).find(m => m.id === newMsg.id);
             const msg = full ?? newMsg;
-            setMessages(prev => {
-              if (prev.some(m => m.id === msg.id)) return prev;
-              // Re-sort: two quick INSERT events resolve their fetches in any
-              // order, so a plain prepend can misorder the list.
-              return [msg, ...prev].sort((a, b) =>
-                new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-              );
-            });
+            // `mergeMessage` re-sorts: two quick events resolve their reads in any order.
+            setMessages(prev => mergeMessage(prev, msg));
             if (msg.sender_id !== currentUserId) {
               markConversationRead(conversationId);
             }
           } else {
-            setMessages(prev => {
-              if (prev.some(m => m.id === newMsg.id)) return prev;
-              return [newMsg, ...prev].sort((a, b) =>
-                new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-              );
-            });
+            setMessages(prev => mergeMessage(prev, newMsg));
           }
         }
       )
@@ -307,12 +311,27 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         },
       };
     }
-    setMessages(prev => {
-      if (prev.some(m => m.id === enriched.id)) return prev;
-      return [enriched, ...prev];
-    });
+    // One id is one message: the pending bubble, then the stored copy over it (src/lib/messages/pending.ts).
+    setMessages(prev => mergeMessage(prev, enriched));
     addOptimisticMessage(conversationId, enriched);
   }, [conversationId, addOptimisticMessage]);
+
+  /** A pending text message's send failed: its bubble stays, marked. */
+  const handleSendFailed = useCallback((messageId: string) => {
+    setMessages(prev => markFailed(prev, messageId));
+  }, []);
+
+  /** Retry on a failed bubble: the same message, the same id. */
+  const handleRetry = useCallback(async (message: Message) => {
+    setMessages(prev => markSending(prev, message.id));
+    const result = await postPendingMessage(conversationId, message);
+    setMessages(prev => (result.ok ? mergeMessage(prev, result.message) : markFailed(prev, message.id)));
+  }, [conversationId]);
+
+  /** Remove on a failed bubble: it was never stored. */
+  const handleDropPending = useCallback((messageId: string) => {
+    setMessages(prev => dropPending(prev, messageId));
+  }, []);
 
   const handleDeleteMessage = useCallback(async (messageId: string) => {
     try {
@@ -937,6 +956,8 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
                   onReply={handleReply}
                   onScrollToMessage={handleScrollToMessage}
                   onMessageEdited={handleMessageEdited}
+                  onRetry={handleRetry}
+                  onDropPending={handleDropPending}
                   participants={activeParticipantProfiles}
                   roleLabel={bubbleRole(conversation?.participants.find(p => p.profile_id === msg.sender_id))}
                 />
@@ -983,6 +1004,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         conversationId={conversationId}
         currentUserId={currentUserId}
         onSend={handleSend}
+        onSendFailed={handleSendFailed}
         replyingTo={replyingTo}
         onCancelReply={handleCancelReply}
         initialText={initialDraft}

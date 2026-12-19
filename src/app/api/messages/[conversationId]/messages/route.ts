@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { waitUntil } from '@vercel/functions';
 import { UUID_RE } from '@/lib/uuid';
 import { getSupabaseAdmin, requireActiveWriter } from '@/lib/auth-server';
 import { extractHandles } from '@/lib/mentions';
@@ -23,6 +24,16 @@ export async function POST(
 
     if (!type) {
       return NextResponse.json({ error: 'Message type is required' }, { status: 400 });
+    }
+    // Chat speed (Dec 18 2026): the sender's screen shows the message before
+    // this route answers, so the SENDER names the message's id. The bubble,
+    // the live event and this answer are then one message by id, and a Retry
+    // after a lost answer sends the same id: it is the same message, never a
+    // second one (see the insert below). Optional: a send without it gets
+    // the database's id, as before.
+    const clientId: string | null = body.id === undefined || body.id === null ? null : body.id;
+    if (clientId !== null && (typeof clientId !== 'string' || !UUID_RE.test(clientId))) {
+      return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
     }
 
     // ONE pass over the rows every rule below reads (scale round 2 leftovers,
@@ -242,21 +253,7 @@ export async function POST(
     }
 
     // Insert message
-    const { data: message, error: msgError } = await supabase
-      .from('messages')
-      .insert({
-        ...(quietFor ? { quiet_for: quietFor, deliver_after: deliverAfter } : {}),
-        conversation_id: conversationId,
-        sender_id: user.id,
-        type,
-        content: content?.trim() || null,
-        media_url: media_url || null,
-        media_type: media_type || null,
-        shared_post_id: shared_post_id || null,
-        shared_profile_id: shared_profile_id || null,
-        parent_message_id: parent_message_id || null,
-      })
-      .select(`
+    const MESSAGE_SELECT = `
         id,
         conversation_id,
         sender_id,
@@ -278,8 +275,36 @@ export async function POST(
           avatar_url,
           handle
         )
-      `)
+      `;
+    const { data: message, error: msgError } = await supabase
+      .from('messages')
+      .insert({
+        ...(clientId ? { id: clientId } : {}),
+        ...(quietFor ? { quiet_for: quietFor, deliver_after: deliverAfter } : {}),
+        conversation_id: conversationId,
+        sender_id: user.id,
+        type,
+        content: content?.trim() || null,
+        media_url: media_url || null,
+        media_type: media_type || null,
+        shared_post_id: shared_post_id || null,
+        shared_profile_id: shared_profile_id || null,
+        parent_message_id: parent_message_id || null,
+      })
+      .select(MESSAGE_SELECT)
       .single();
+
+    // The id is taken: this is a Retry of a send whose answer was lost. The
+    // message is there already — answer with it (200, not 201) and do
+    // nothing else: its holds and its notifications went out the first time.
+    // Anyone else's id, or another conversation's, is a plain conflict.
+    if (clientId && msgError?.code === '23505') {
+      const { data: existing } = await supabase.from('messages').select(MESSAGE_SELECT).eq('id', clientId).eq('conversation_id', conversationId).eq('sender_id', user.id).maybeSingle();
+      if (!existing) {
+        return NextResponse.json({ error: 'Failed to send message' }, { status: 409 });
+      }
+      return NextResponse.json({ message: { ...existing, media_url: toProxyUrl(existing.media_url, { type: 'message', id: existing.id }, { visibility: 'private' }) }, already_sent: true });
+    }
 
     if (msgError || !message) {
       reportRouteError('POST /api/messages/[id]/messages insert error:', msgError);
@@ -297,6 +322,12 @@ export async function POST(
     }
     const heldMembers = new Set(groupHolds.map(h => h.profile_id));
 
+    // Chat speed (Dec 18 2026): the message is stored and its holds are set,
+    // so the sender is ANSWERED NOW. The bells (a block read, the
+    // notification rows, the mentions) were three more trips the sender
+    // waited for; they run after the answer, kept alive by `waitUntil`.
+    // Nothing in them decides what the sender sees.
+    const notifyEveryone = async () => {
     // Fan out notifications to non-muted, non-sender active participants —
     // the rows from the one pass above. Held children (131) are excluded —
     // their bell rings on approval, via the conversation simply appearing
@@ -375,6 +406,9 @@ export async function POST(
         }
       }
     }
+
+    };
+    waitUntil(notifyEveryone().catch(e => reportRouteError('POST /api/messages/[id]/messages notify error:', e)));
 
     // Proxy the media so the sender's optimistic render uses the authorized
     // path, not a raw public URL (matches what the list GET returns).

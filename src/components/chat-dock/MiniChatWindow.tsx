@@ -43,7 +43,6 @@ export default function MiniChatWindow({
   onClose: () => void;
   onOpenFull: () => void;
 }) {
-  const thread = useMiniThread(conversation.id, currentUserId, minimized);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A managed athlete's lever, in the dock too (the full chat has it in its header).
   const showGuardian = useShowGuardian(conversation.id);
@@ -55,6 +54,7 @@ export default function MiniChatWindow({
     () => (conversation.participants ?? []).filter(p => !p.left_at).map(p => p.profile),
     [conversation]
   );
+  const thread = useMiniThread(conversation.id, currentUserId, minimized, activeParticipantProfiles);
   const { title, avatarUrl, initials, isGroup } = identity;
   const online = isConversationPartnerOnline(identity, onlineIds);
 
@@ -161,6 +161,8 @@ export default function MiniChatWindow({
                 onGifReact={thread.setGifReactingMessageId}
                 onReply={thread.handleReply}
                 onMessageEdited={thread.handleMessageEdited}
+                onRetry={thread.handleRetry}
+                onDropPending={thread.handleDropPending}
                 participants={activeParticipantProfiles}
                 roleLabel={bubbleRole((conversation.participants ?? []).find(p => p.profile_id === message.sender_id))}
               />
@@ -186,6 +188,7 @@ export default function MiniChatWindow({
           conversationId={conversation.id}
           currentUserId={currentUserId}
           onSend={thread.handleSend}
+          onSendFailed={thread.handleSendFailed}
           replyingTo={thread.replyingTo}
           onCancelReply={thread.handleCancelReply}
           initialText={initialDraft}
