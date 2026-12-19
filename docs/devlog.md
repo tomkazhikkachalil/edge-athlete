@@ -1,5 +1,21 @@
 # Development Log
 
+## December 19, 2026 (00:29) — The grid tile follows Tom's preview
+
+Tom sent the tile brief again (the same text as Dec 18, now the one spec) with a preview canvas to match. The brief was already live; the preview differed from what shipped, so this pass brings the tile to it. Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".
+
+**The 23:23 entry is live.** #1819 merged as `e670cb39`; `/api/health` showed it at 23:38; `e2e/profile-grid-tile.spec.ts` (both bodies) passed on production, mobile then desktop.
+
+**Changed, each from the preview.** The tile is 174 : 212 (it was a square). Dark theme: the violet-tinted edge of the dark dialect (`rgb(139 92 246 / 0.3)`); light keeps the page's line. The score is mono and coloured on a photo too (the media trace's light green at even or under, white over par); it was white on every photo. A video's play mark is a small circle top-right; the centred one is hidden inside a tile. A round plate is top-left again with the number TO PAR in its colour (Dec 18 had centred the gross: that was a change of what the plate says, now undone), and the row under it repeats course and score. The time reads "3h ago", "1 mo ago". The fade uses the warm near-black, a little heavier under the rows.
+
+**Found while doing it.** A plate now reads from the corner where badges sit (Hidden on an owner's hidden round, the count on a round whose photo failed): the plate's words start below any badge. The fixture gained both cases.
+
+**Kept from the app, not the preview.** The hole strip is `RoundTrace` (the preview draws fixed 4 px bars). On a plate the panel is in flow under the plate, not laid over it with a fade, so the two cannot touch. The preview is dark at one phone width; light and the other widths are mine.
+
+**Proof.** `npm run verify` exit 0 (779 files, 7,957 tests); audit, guardrails, blocklists exit 0. The tile test (media grid and Tagged tab, 16 tiles, seven widths, light and dark, measured; now also the shape, the play mark, the score's colour on a photo, the plate's figure, "1 mo ago") passed on desktop, mobile, webkit-mobile (staging, local build). `tagged`, `profile-buckets`, `results-hide`, `likes` passed on desktop. Screenshots read at 375 dark, 320 light (Tagged), 1440 light.
+
+**Not covered.** Same as the two entries below: one test image for every photo, no real phone, android / firefox-mobile / tablets not run, iOS 15's fixed scale not seen. The taller tile also shows in the Training tab, event and organization grids (the same component).
+
 ## December 18, 2026 (23:23) — The Tagged tab's tile is the same tile
 
 Tom, after the 22:38 entry: "Do the same for the Tagged tab's tile." Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".

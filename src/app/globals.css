@@ -1754,12 +1754,18 @@ html:has(.org-scope[data-theme="dark"]) body {
   --tu: 1.7px;
   --tile-pad: clamp(6px, calc(var(--tu) * 5), 12px);
   --tile-gap: clamp(3px, calc(var(--tu) * 2.4), 7px);
-  --tile-title: clamp(11px, calc(var(--tu) * 7), 16px);
-  --tile-score: clamp(17px, calc(var(--tu) * 12.5), 30px);
+  /* The tile's shape: a little taller than wide, so the panel never crowds the picture. */
+  aspect-ratio: 174 / 212;
+  /* One edge for every tile: the page's line in light, the violet-tinted ring of the dark dialect in dark. */
+  --tile-edge: var(--border-default);
+  --tile-edge-strong: var(--border-strong);
+  border-color: var(--tile-edge);
+  --tile-title: clamp(11px, calc(var(--tu) * 7.2), 16px);
+  --tile-score: clamp(14px, calc(var(--tu) * 9.2), 22px);
   --tile-meta: clamp(10px, calc(var(--tu) * 6), 13px);
   --tile-micro: clamp(9.5px, calc(var(--tu) * 5.4), 12px);
   --tile-face: clamp(16px, calc(var(--tu) * 11), 26px);
-  --tile-figure: clamp(26px, calc(var(--tu) * 25), 62px);
+  --tile-figure: clamp(30px, calc(var(--tu) * 33), 76px);
   --tile-glyph: clamp(30px, calc(var(--tu) * 24), 56px);
   --trace-u: clamp(1px, calc(var(--tu) * 0.62), 1.6px);
   --tile-soft: var(--text-tertiary);
@@ -1778,12 +1784,13 @@ html:has(.org-scope[data-theme="dark"]) body {
   height: var(--untag);
 }
 .ea-tile-untag > svg { width: 58%; height: 58%; }
-/* A plate under that control keeps its words clear of the corner: the top
- * line is centred between two corners' worth of room, a caption starts below it. */
+/* A plate under that control keeps its words clear of the corner: they start below it. */
 .ea-tile[data-tile-corner] { --tile-corner: calc(clamp(22px, calc(var(--tu) * 13), 28px) + var(--tile-gap)); }
-.ea-tile[data-tile-corner] .ea-tile-plate-figure > .ea-tile-micro:first-child { max-width: calc(100% - var(--tile-corner) * 2); }
+.ea-tile[data-tile-corner] .ea-tile-plate-figure,
 .ea-tile[data-tile-corner] .ea-tile-plate-text { padding-top: calc(var(--tile-pad) + var(--tile-corner)); }
 .ea-tile[data-tile-corner] .ea-tile-caption { -webkit-line-clamp: 3; }
+[data-theme="dark"] .ea-tile { --tile-edge: rgb(139 92 246 / 0.3); --tile-edge-strong: rgb(139 92 246 / 0.6); }
+@media (hover: hover) { .ea-tile:hover { border-color: var(--tile-edge-strong); } }
 @supports (container-type: inline-size) {
   .ea-tile-grid-box { container-type: inline-size; }
   .ea-tile-grid { --tile-min: clamp(7.5rem, 23cqw, 13rem); gap: clamp(6px, 1.2cqw, 12px); }
@@ -1791,7 +1798,13 @@ html:has(.org-scope[data-theme="dark"]) body {
   .ea-tile-wrap { container-type: inline-size; --tu: 1cqw; }
 }
 /* Over a picture the words are light in both themes: a picture is the same in both. */
-.ea-tile[data-tile-media="yes"] { --tile-soft: rgb(255 255 255 / 0.84); --tile-ring: rgb(0 0 0 / 0.45); }
+.ea-tile[data-tile-media="yes"] {
+  --tile-soft: rgb(255 255 255 / 0.84);
+  --tile-ring: rgb(0 0 0 / 0.45);
+  /* The score keeps its colour on a photo: the dialect's light green (as the trace's), plain white over par. */
+  --mech-good: #34d399;
+  --mech-text: #fff;
+}
 
 /* The panel: rows stacked in flow, so they cannot sit on each other. */
 .ea-tile-panel {
@@ -1809,18 +1822,19 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-tile[data-tile-media="yes"] .ea-tile-panel {
   position: absolute;
   inset: auto 0 0 0;
-  padding-top: calc(var(--tile-pad) * 3.6);
+  padding-top: calc(var(--tile-pad) * 3.4);
   color: #fff;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+  /* The app's warm near-black, solid under the rows and eased out above the first. */
   background: linear-gradient(
     to top,
-    rgb(0 0 0 / 0.88) 0%,
-    rgb(0 0 0 / 0.8) 30%,
-    rgb(0 0 0 / 0.62) 52%,
-    rgb(0 0 0 / 0.38) 70%,
-    rgb(0 0 0 / 0.16) 86%,
-    rgb(0 0 0 / 0.05) 95%,
-    rgb(0 0 0 / 0) 100%
+    rgb(14 11 10 / 0.96) 0%,
+    rgb(14 11 10 / 0.92) 36%,
+    rgb(14 11 10 / 0.84) 56%,
+    rgb(14 11 10 / 0.58) 72%,
+    rgb(14 11 10 / 0.28) 86%,
+    rgb(14 11 10 / 0.09) 95%,
+    rgb(14 11 10 / 0) 100%
   );
 }
 /* With no media the plate takes the room above the panel, in the same column. */
@@ -1839,7 +1853,8 @@ html:has(.org-scope[data-theme="dark"]) body {
   /* Room for the corner badges on a plate that carries them. */
   padding-bottom: var(--tile-gap);
 }
-.ea-tile-plate-figure { flex-direction: column; gap: calc(var(--tile-gap) * 0.6); text-align: center; }
+/* A figure plate reads from the top-left, as every listed round does: the label line, the number, its label. */
+.ea-tile-plate-figure { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: calc(var(--tile-gap) * 0.5); text-align: left; }
 .ea-tile-plate-text { align-items: flex-start; }
 .ea-tile-figure {
   font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1872,6 +1887,7 @@ html:has(.org-scope[data-theme="dark"]) body {
   overflow-wrap: anywhere;
 }
 .ea-tile-row { display: flex; align-items: center; gap: var(--tile-gap); min-width: 0; }
+.ea-tile-row[data-tile-row="a"] { align-items: baseline; }
 /* Row a: the name gives way, the number never does. */
 .ea-tile-title {
   flex: 1 1 auto;
@@ -1880,18 +1896,21 @@ html:has(.org-scope[data-theme="dark"]) body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--tile-title);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25;
 }
+/* The number is mono, like every number in the dialect. */
 .ea-tile-score {
   flex: none;
   margin-left: auto;
+  font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--tile-score);
-  font-weight: 800;
-  line-height: 1;
+  font-weight: 700;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.ea-tile-score-long { font-size: clamp(12px, calc(var(--tu) * 8), 18px); font-weight: 700; line-height: 1.25; }
+/* A value with a unit ("8.42 km") is words as much as a number: the page's face, a step smaller. */
+.ea-tile-score-long { font-family: inherit; font-size: clamp(12px, calc(var(--tu) * 8), 18px); font-weight: 700; line-height: 1.25; }
 .ea-tile-meta { font-size: var(--tile-meta); line-height: 1.3; }
 .ea-tile-micro {
   font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1932,7 +1951,7 @@ html:has(.org-scope[data-theme="dark"]) body {
 .ea-tile-trace [data-round-trace] { gap: clamp(1px, calc(var(--tu) * 1), 3px); }
 /* Row c: the counts, and the time at the far end. */
 .ea-tile-count { display: inline-flex; align-items: center; gap: 0.3em; flex: none; font-variant-numeric: tabular-nums; }
-.ea-tile-time { margin-left: auto; flex: none; white-space: nowrap; }
+.ea-tile-time { margin-left: auto; padding-left: var(--tile-gap); flex: none; white-space: nowrap; }
 /* The corner badges. */
 .ea-tile-badges {
   position: absolute;
@@ -1955,10 +1974,21 @@ html:has(.org-scope[data-theme="dark"]) body {
   line-height: 1.3;
   white-space: nowrap;
 }
-/* A video's play marker follows the tile too (VideoFrame draws it at one size). */
-.ea-tile [data-video-frame] > span[aria-hidden="true"] > span {
-  width: clamp(28px, calc(var(--tu) * 24), 52px);
-  height: clamp(28px, calc(var(--tu) * 24), 52px);
+/* A video's play marker is the tile's own small mark in the corner (beside
+ * the count), so the frame stays in view; VideoFrame's centred one is not drawn here. */
+.ea-tile [data-video-frame] > span[aria-hidden="true"] { display: none; }
+.ea-tile-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: clamp(20px, calc(var(--tu) * 15), 32px);
+  height: clamp(20px, calc(var(--tu) * 15), 32px);
+  border-radius: 9999px;
+  background-color: rgb(14 11 10 / 0.72);
+  color: #fff;
+  font-size: clamp(8px, calc(var(--tu) * 6), 13px);
+  padding-left: 0.12em;
 }
 /* A golf post's counts are numbers: mono, like every number in the dialect. */
 .ea-post-golf .ea-post-actions button > span { font-family: var(--font-mono-ea), ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
