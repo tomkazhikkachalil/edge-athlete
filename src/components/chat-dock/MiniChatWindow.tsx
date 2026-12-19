@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import LazyImage from '@/components/LazyImage';
 import GifPickerModal from '@/components/GifPickerModal';
 import MessageBubble from '@/components/messages/MessageBubble';
@@ -22,6 +24,10 @@ import { useShowGuardian } from '@/components/messages/useShowGuardian';
 import GroupFaces from '@/components/messages/GroupFaces';
 import ChatNoticeLine from '@/components/messages/ChatNoticeLine';
 import { chatTimeline } from '@/lib/messages/notices';
+
+// The post window a shared post opens (the same one the feed and the full chat
+// open). Loaded only when a shared post is tapped: the dock is on every page.
+const PostDetailModal = dynamic(() => import('@/components/PostDetailModal'), { ssr: false });
 
 // A fully working conversation in miniature: the same MessageBubble /
 // MessageInput / TypingIndicator the full page uses, the same endpoints,
@@ -50,6 +56,9 @@ export default function MiniChatWindow({
   // A managed athlete's lever, in the dock too (the full chat has it in its header).
   const showGuardian = useShowGuardian(conversation.id);
   const initialDraft = useMemo(() => loadDraft(conversation.id), [conversation.id]);
+  // A shared post, tapped (Tom, Dec 19 2026): it opens in the post window, as it does from the feed and the
+  // full chat. In the dock a tap used to do nothing, so the small card was all there was to see.
+  const [viewingPostId, setViewingPostId] = useState<string | null>(null);
 
   const identity = conversationIdentity(conversation, currentUserId);
   // Active members' profiles — @mention source + render resolve set.
@@ -179,6 +188,7 @@ export default function MiniChatWindow({
                 onMessageEdited={thread.handleMessageEdited}
                 onRetry={thread.handleRetry}
                 onDropPending={thread.handleDropPending}
+                onViewPost={setViewingPostId}
                 participants={activeParticipantProfiles}
                 roleLabel={bubbleRole((conversation.participants ?? []).find(p => p.profile_id === message.sender_id))}
               />
@@ -215,6 +225,18 @@ export default function MiniChatWindow({
           placeholder={conversation.cochat_for ? COCHAT_PLACEHOLDER : undefined}
         />
       </div>
+
+      {/* On the page itself, not inside the dock's corner: the window covers the screen, as it does from the feed. */}
+      {viewingPostId && typeof document !== 'undefined' && createPortal(
+        <PostDetailModal
+          key={viewingPostId}
+          postId={viewingPostId}
+          isOpen
+          onClose={() => setViewingPostId(null)}
+          currentUserId={currentUserId}
+        />,
+        document.body,
+      )}
 
       {thread.gifReactingMessageId && (
         <GifPickerModal
