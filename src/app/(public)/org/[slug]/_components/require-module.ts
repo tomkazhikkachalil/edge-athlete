@@ -11,3 +11,13 @@ export async function requireSiteModule(slug: string, key: string): Promise<Publ
   if (!site || !site.modules.some(m => m.module_key === key && m.enabled)) notFound();
   return site;
 }
+
+/** A page two sections share (the Player page: Stats and Members, Dec 19
+ *  2026): it exists while ANY of its modules is on. Answers the first one
+ *  that is on, in the order given, so the caller reads that module's audience. */
+export async function requireAnySiteModule(slug: string, keys: readonly string[]): Promise<{ site: PublicSite; key: string }> {
+  const site = await getCachedSite(slug);
+  const key = site ? keys.find(k => site.modules.some(m => m.module_key === k && m.enabled)) : undefined;
+  if (!site || !key) notFound();
+  return { site, key };
+}

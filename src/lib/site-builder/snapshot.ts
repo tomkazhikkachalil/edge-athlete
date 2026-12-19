@@ -449,6 +449,22 @@ export function applySiteAction(s: SiteSnapshot, input: SnapshotAction, ctx: App
       const nav = [...order.filter(key => labels[key]).map(key => ({ key, label: labels[key] })), ...pageEntries];
       return { ...s, modules, nav };
     }
+    case 'set_module_order': {
+      // Dec 19 2026 (website setup, step 2): the listed modules take places
+      // 1..n in the order given; every other module follows in the order it
+      // had. Hero stays first at 0. The header's labels and the pages' places
+      // (`nav`) are untouched, so a renamed link keeps its name.
+      const listed = input.keys.filter((k, i) => input.keys.indexOf(k) === i);
+      const rest = Object.keys(modules)
+        .filter(k => k !== 'hero' && !(listed as readonly string[]).includes(k))
+        .sort((a, b) => modules[a].sortOrder - modules[b].sortOrder);
+      let position = 0;
+      for (const key of [...listed, ...rest]) {
+        position += 1;
+        if (modules[key]) modules[key] = { ...modules[key], sortOrder: position };
+      }
+      return { ...s, modules };
+    }
     case 'set_nav': {
       // nav_config (labels + display order) AND the rows' sortOrder follow
       // one list; unlisted modules keep theirs; hero stays first at 0.

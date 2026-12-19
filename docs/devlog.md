@@ -1,5 +1,21 @@
 # Development Log
 
+## December 19, 2026 (11:40) — Website setup, step 2 (first part): the site follows the section list
+
+Tom: "auto accept move to the next steps". Zero DDL. Spec: `docs/specs/site-setup.md`, "Step 2". Stacked on the 11:25 entry's branch.
+
+**The 11:25 entry is NOT live yet.** #1823 is open; the auto-merge command was refused for me, so it waits for Tom.
+
+**Built.** (1) The setup stores the section list's ORDER in the draft (a new draft action, `set_module_order`: only the rows' order moves, the header's labels and pages stay). A site never arranged in the editor draws its home page from the rows, so its home blocks and its menu are both in list order. (2) On golf sites the laptop menu shows Home and six links and folds the rest under More; the phone menu lists them all, as before; other sports are unchanged. (3) The Player page exists while Stats OR Members is on (before, only Stats). (4) On a golf site "Edit site" is the first door, the editor the second.
+
+**Not done, on purpose.** The editor is not closed: it is the only place to write the cover's words, news, sponsors, documents and custom pages until step 4's site admin exists. A site already arranged in the editor keeps its home arrangement (its menu takes the list order). Both are Tom's to decide.
+
+**Proof.** Unit: `nav-more.test.ts` (5), the order in `setup.test.ts`. Local build against staging: `org-site-section-list` (new) passed on mobile and webkit-mobile; both setup tests, `org-site-golf-order`, `org-site-pro-header` and `org-site-pages-composed` passed. I looked at the open More menu in a picture at 1280 px.
+
+**A slip, fixed.** I first wrote the new test into `e2e/org-site-sections.spec.ts`, a name the phone editor's Sections test already had, and so replaced that test in commit `6e921c6f`. The next commit restores it byte for byte and moves mine to `org-site-section-list.spec.ts`. The restored test was run again on the final build (below).
+
+**Not covered.** The Player page on a Members-only site has no browser test. Android, a tablet and a real phone not run. The band and sports headers' More menu was not looked at (the picture is the plain header).
+
 ## December 19, 2026 (11:25) — Website setup, step 1 of 8: the five-step setup for golf
 
 Tom: "find the zip file for Edge Athlete Website Design.zip on the desktop and look to integrate into the website builder", then "start on the five-step setup for golf, auto accept move to the next steps". Zero DDL. Spec: `docs/specs/site-setup.md` (new), with Tom's two written specs copied word for word into `docs/specs/site-setup-design/`.

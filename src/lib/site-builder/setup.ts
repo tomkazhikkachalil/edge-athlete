@@ -182,6 +182,9 @@ export function setupActions(sections: readonly SetupSection[], offModules: read
     for (const moduleKey of s.modules) actions.push({ action: 'set_module', moduleKey, enabled: choices.sections[s.id] === true });
   }
   for (const moduleKey of offModules) actions.push({ action: 'set_module', moduleKey, enabled: false });
+  // Step 2: the site follows the section list — the home page's blocks and
+  // the menu are in this order (a section's modules stay together).
+  actions.push({ action: 'set_module_order', keys: sections.flatMap(s => [...s.modules]) });
   actions.push({
     action: 'set_theme',
     accent: choices.main,

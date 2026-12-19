@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { NavTeamGroup } from '@/lib/org-sites/nav-groups';
+import { splitNavForMore } from '@/lib/org-sites/nav-more';
 import TeamCrest from './TeamCrest';
 
 // ── The site's navigation (sports-team website program, L1, Sep 27 2026) ──
@@ -64,17 +65,18 @@ function TeamGroups({ teams, linkClass }: { teams: SiteNavTeams; linkClass: stri
   );
 }
 
-export function SiteNavInline({ links, tone }: { links: SiteNavLink[]; tone: SiteNavTone }) {
+export function SiteNavInline({ links, tone, foldMore = false }: { links: SiteNavLink[]; tone: SiteNavTone; /** Dec 19 2026: past six items the rest sit under More (a site made by the setup). */ foldMore?: boolean }) {
   const linkClass =
     tone === 'band'
       ? 'text-sm font-medium text-white/90'
       : tone === 'pro'
         ? 'text-sm font-semibold uppercase tracking-wide text-primary hover:text-brand-fg'
         : 'text-sm font-medium text-secondary';
+  const { main, more } = foldMore ? splitNavForMore(links) : { main: links, more: [] };
   return (
     <nav aria-label="Site navigation" className="site-container px-4 pb-3 hidden md:block">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-        {links.map(l =>
+        {main.map(l =>
           l.teams && l.teams.groups.length > 0 ? (
             <details key={l.key} className="site-menu relative" data-site-teams-menu="">
               <summary className={linkClass}>
@@ -90,6 +92,21 @@ export function SiteNavInline({ links, tone }: { links: SiteNavLink[]; tone: Sit
               {l.label}
             </Link>
           )
+        )}
+        {more.length > 0 && (
+          <details className="site-menu relative" data-site-more-menu="">
+            <summary className={linkClass}>
+              More
+              <Chevron />
+            </summary>
+            <div className="absolute right-0 top-full z-30 mt-2 w-56 max-h-[70vh] overflow-auto rounded-lg border border-border bg-surface p-2 text-left shadow-lg">
+              {more.map(l => (
+                <a key={l.key} href={l.href} className="block rounded px-2 py-1.5 text-sm text-primary hover:bg-brand-soft">
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          </details>
         )}
       </div>
     </nav>

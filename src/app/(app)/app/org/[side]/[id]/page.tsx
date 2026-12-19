@@ -2684,24 +2684,31 @@ export default function OrgConsolePage() {
                 {/* Site Builder P10-C: the editor is the Website section's door
                     (the flag retired) — sections, hero, colours, template and
                     the contact card are edited there. */}
-                <Link
-                  href={`/app/org/${side}/${orgId}/site/edit`}
-                  className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand-fg font-medium hover:bg-brand-soft transition-colors"
-                >
-                  Open the editor →
-                </Link>
                 {/* Dec 19 2026: the five-step setup, reopened on a golf site
                     (the address is locked there; sections and the look save
-                    to the draft). */}
+                    to the draft). Step 2: it is the FIRST door for a sport on
+                    the section model; the editor stays beside it, because the
+                    hero's words, news, sponsors and pages are still written
+                    there until the site admin takes them over. */}
                 {setupReadyFor(orgSport) && (
                   <Link
                     href={`/app/org/${side}/${orgId}/site/setup`}
-                    className="px-3 py-1.5 text-sm rounded-md border border-border-strong text-secondary hover:bg-surface-sunken transition-colors"
+                    className="px-3 py-1.5 text-sm rounded-md border border-brand text-brand-fg font-medium hover:bg-brand-soft transition-colors"
                     data-site-setup-door="edit"
                   >
                     Edit site
                   </Link>
                 )}
+                <Link
+                  href={`/app/org/${side}/${orgId}/site/edit`}
+                  className={
+                    setupReadyFor(orgSport)
+                      ? 'px-3 py-1.5 text-sm rounded-md border border-border-strong text-secondary hover:bg-surface-sunken transition-colors'
+                      : 'px-3 py-1.5 text-sm rounded-md border border-brand text-brand-fg font-medium hover:bg-brand-soft transition-colors'
+                  }
+                >
+                  Open the editor →
+                </Link>
                 {/* "Take site live / offline" — the site's existence (manage_org);
                     "Publish changes" below is the draft's promotion. Two words
                     for two acts (going live also promotes a dirty draft). */}
