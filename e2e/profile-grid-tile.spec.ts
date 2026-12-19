@@ -52,14 +52,15 @@ function fixture(me: string) {
     base('t02', { caption: 'Shared round, 3 photos', sport_key: 'golf', media_count: 3, media: [img(2)], group_scorecard: shared(5), likes_count: 1204, comments_count: 87, created_at: new Date(Date.now() - 40 * 86400_000).toISOString() }),
     base('t03', { caption: 'A clip', media_count: 1, media: [{ id: 'v1', media_url: '/api/media/zz-tile/clip-1', media_type: 'video', thumbnail_url: '/api/media/zz-tile/photo-3', display_order: 0 }] }),
     base('t04', { caption: 'A clip with no poster', media_count: 1, media: [{ id: 'v2', media_url: '/api/media/zz-tile/clip-2', media_type: 'video', thumbnail_url: null, display_order: 0 }] }),
-    base('t05', { caption: 'Solo round, no media', sport_key: 'golf', golf_round: round('Eagle Creek') }),
+    // (Hidden, so its badge sits in the corner the plate reads from.)
+    base('t05', { caption: 'Solo round, no media', sport_key: 'golf', profile_hidden: true, golf_round: round('Eagle Creek') }),
     base('t06', { caption: 'Shared, no media', sport_key: 'golf', group_scorecard: shared(4) }),
     base('t07', { caption: 'Run', stats_data: activity }),
     base('t08', { caption: 'Run with photo', stats_data: { ...activity, name: 'Morning ride' , activity_type: 'ride'}, media_count: 2, media: [img(4)] }),
     base('t09', { caption: 'Game', sport_key: 'basketball', stats_data: { type: 'stat_line', sport_key: 'basketball', opponent: 'Rivals Hoops Club of Ottawa', stats: { points: 28, rebounds: 9, assists: 6 } } }),
     base('t10', { caption: 'Game with photo', sport_key: 'basketball', media_count: 1, media: [img(5)], stats_data: { type: 'stat_line', sport_key: 'basketball', opponent: 'Rivals', stats: { points: 31, rebounds: 4 } } }),
     base('t11', { caption: 'A text-only post with quite a lot to say about the day, the weather, the course and everything else that happened on the way home afterwards.', likes_count: 0, comments_count: 0 }),
-    base('t12', { caption: 'Round whose photo fails', sport_key: 'golf', media_count: 1, media: [{ id: 'bad', media_url: '/api/media/zz-tile/broken-1', media_type: 'image', display_order: 0 }], golf_round: round('Broken Pines') }),
+    base('t12', { caption: 'Round whose photo fails', sport_key: 'golf', media_count: 3, media: [{ id: 'bad', media_url: '/api/media/zz-tile/broken-1', media_type: 'image', display_order: 0 }], golf_round: round('Broken Pines') }),
     base('t13', { caption: 'Just a photo', media_count: 12, media: [img(6)], is_own_post: false, is_tagged: true }),
     base('t14', { caption: 'Hidden nine, even', sport_key: 'golf', media_count: 1, media: [img(7)], profile_hidden: true, golf_round: round('The Nine', 36, 36, 9, h.slice(0, 9).map(x => ({ ...x, strokes: x.par }))) }),
     base('t15', { caption: 'Photo that fails, nothing else', media_count: 1, media: [{ id: 'bad2', media_url: '/api/media/zz-tile/broken-2', media_type: 'image', display_order: 0 }] }),
@@ -74,7 +75,8 @@ async function check(page: Page, label: string) {
     for (const tile of Array.from(document.querySelectorAll<HTMLElement>('[data-tile-grid] .ea-tile'))) {
       const id = `${tile.dataset.postId}(${tile.dataset.tile})`;
       const t = tile.getBoundingClientRect();
-      if (Math.abs(t.width - t.height) > 1) out.push(`${id}: not square ${t.width}x${t.height}`);
+      // One shape for every tile: a little taller than wide (174 : 212).
+      if (Math.abs(t.height / t.width - 212 / 174) > 0.02) out.push(`${id}: shape ${t.width}x${t.height}`);
       const inside = (el: Element, what: string) => {
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) return;
@@ -105,7 +107,7 @@ async function check(page: Page, label: string) {
       }
       const badges = tile.querySelector('[data-tile-badges]');
       if (badges && rows[0]) {
-        for (const b of Array.from(badges.querySelectorAll('.ea-tile-badge'))) {
+        for (const b of Array.from(badges.querySelectorAll('.ea-tile-badge, .ea-tile-play'))) {
           inside(b, 'badge');
           if (b.getBoundingClientRect().bottom > rows[0].getBoundingClientRect().top + EPS) out.push(`${id}: a badge overlaps the first row`);
         }
@@ -115,7 +117,7 @@ async function check(page: Page, label: string) {
         const pr = plate.getBoundingClientRect();
         if (pr.bottom > p.top + EPS) out.push(`${id}: plate under the panel`);
         for (const c of Array.from(plate.children)) { const r = c.getBoundingClientRect(); if (r.bottom > pr.bottom + EPS || r.top < pr.top - EPS) out.push(`${id}: plate content overflows (${(c as HTMLElement).className})`); }
-        if (badges) for (const b of Array.from(badges.querySelectorAll('.ea-tile-badge'))) for (const c of Array.from(plate.children)) {
+        if (badges) for (const b of Array.from(badges.querySelectorAll('.ea-tile-badge, .ea-tile-play'))) for (const c of Array.from(plate.children)) {
           const r = c.getBoundingClientRect(); const br = b.getBoundingClientRect();
           if (!(br.right <= r.left || br.left >= r.right || br.bottom <= r.top || br.top >= r.bottom)) out.push(`${id}: badge over plate content`);
         }
@@ -136,7 +138,7 @@ async function check(page: Page, label: string) {
         inside(untag, 'remove-tag control');
         if (u.width < 22 || Math.abs(u.width - u.height) > 0.5) out.push(`${id}: remove-tag control ${u.width}x${u.height}`);
         const over = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && !(u.right <= r.left || u.left >= r.right || u.bottom <= r.top || u.top >= r.bottom); };
-        for (const el of [...Array.from(tile.querySelectorAll('.ea-tile-badge')), ...rows, ...(plate ? Array.from(plate.children) : [])]) {
+        for (const el of [...Array.from(tile.querySelectorAll('.ea-tile-badge, .ea-tile-play')), ...rows, ...(plate ? Array.from(plate.children) : [])]) {
           if (over(el)) out.push(`${id}: remove-tag control over <${el.tagName.toLowerCase()} ${(el as HTMLElement).className}>`);
         }
         if (!tile.querySelector('[data-tile-tagged-by]')) out.push(`${id}: no "by" line`);
@@ -209,6 +211,13 @@ async function profileGridTile(page: Page) {
     await expect(grid.locator('[data-post-id="t15"]')).toHaveAttribute('data-tile', 'text');
     await expect(grid.locator('[data-post-id="t03"] [data-video-frame]')).toHaveAttribute('data-video-frame', 'poster');
     await expect(grid.locator('[data-post-id="t04"] [data-video-frame]')).toHaveAttribute('data-video-frame', 'placeholder');
+    // A video wears the tile's own play mark; a round keeps its score colour on a photo (even par is green) and on a plate.
+    await expect(grid.locator('[data-post-id="t03"] [data-tile-play]')).toBeVisible();
+    await expect(grid.locator('[data-tile-play]')).toHaveCount(2);
+    await expect(grid.locator('[data-post-id="t14"] [data-tile-score]')).toHaveCSS('color', 'rgb(52, 211, 153)');
+    await expect(grid.locator('[data-post-id="t01"] [data-tile-score]')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(grid.locator('[data-post-id="t06"] .ea-tile-figure')).toHaveText('+5');
+    await expect(grid.locator('[data-post-id="t02"] time')).toHaveText('1 mo ago');
     await expect(grid.locator('[data-post-id="t02"] [data-tile-count]')).toHaveText('3');
     await expect(grid.locator('[data-post-id="t01"] [data-trace-bar]')).toHaveCount(18);
     const shape = await grid.evaluate(el => {

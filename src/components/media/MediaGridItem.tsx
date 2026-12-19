@@ -45,6 +45,7 @@ import { faEyeSlash } from '@/lib/icons/fa/eye-slash';
 import { faGolfBallTee } from '@/lib/icons/fa/golf-ball-tee';
 import { faHeartRegular } from '@/lib/icons/fa/heart-regular';
 import { faLayerGroup } from '@/lib/icons/fa/layer-group';
+import { faPlay } from '@/lib/icons/fa/play';
 import { faUserTag } from '@/lib/icons/fa/user-tag';
 import { activityGlyph } from '@/lib/activities/activity-icons';
 
@@ -213,11 +214,12 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
     value = highlights.hero.value;
     // SEMANTIC COLOUR — DO NOT NEUTRALISE: green at even or under; over par is plain, never red (C1).
     if (toPar !== undefined && toPar !== null) valueTone = toneVar(totalTone(toPar));
+    // The round plate of the dialect (D7): the date, the gross and the holes
+    // on top in the label style, then the number to par with its label.
     const gross = heroPlayer ? String(heroPlayer.score) : null;
-    figure = gross ?? highlights.hero.value;
-    figureLabel = gross && gross !== highlights.hero.value ? 'Score' : highlights.hero.label;
-    // Beside a corner control the line is the date alone, so it fits at the smallest tile.
-    plateLine = [roundDate, cornerControl ? null : highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ') || null;
+    figure = highlights.hero.value;
+    figureLabel = highlights.hero.label;
+    plateLine = [roundDate, gross, highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ') || null;
   } else if (activity) {
     const unit = readUnitPreference();
     title = activity.name;
@@ -232,20 +234,28 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
     title = summary.primaryLine;
     secondary = summary.secondaryLine;
   }
-  // On a plate the figure already is the number: the row does not say it twice.
-  const rowValue = !hasMedia && figure !== null && figure === value ? null : value;
+  // A round's row always carries its score to par (the row reads the same on
+  // a photo and on a plate). Any other plate's figure already is the number:
+  // the row does not say it twice.
+  const rowValue = !hasMedia && !hasRound && figure !== null && figure === value ? null : value;
   const showFaces = !taggedBy && players.length > 0;
   const hasRowA = !!title || !!rowValue;
   const hasRowB = !!taggedBy || showFaces || !!traceHoles || !!secondary;
   const timeShort = tileTimeAgo(item.created_at);
   const plateKind = hasRound && highlights ? 'round' : activity ? 'activity' : figure !== null ? 'stat' : summary ? 'summary' : 'text';
 
+  // A plate reads from its top-left corner, where the badges (and a host's
+  // control) sit: when any is drawn, the plate's words start below them.
+  const showTaggedBadge = item.is_tagged && !item.is_own_post && !taggedBy;
+  const showStatsBadge = !!hasStats && !hasRowA;
+  const plateCorner = !!cornerControl || (!hasMedia && (!!item.profile_hidden || showTaggedBadge || showStatsBadge || mediaCount > 1));
+
   const plate = () => {
     if (plateKind === 'round' || plateKind === 'stat') {
       return (
         <div className="ea-tile-plate ea-tile-plate-figure" data-tile-round={plateKind === 'round' ? '' : undefined}>
           {plateLine && <div className="ea-tile-micro ea-tile-soft ea-tile-clip">{plateLine}</div>}
-          <div className="ea-tile-figure">{figure}</div>
+          <div className="ea-tile-figure" style={valueTone ? { color: valueTone } : undefined}>{figure}</div>
           {figureLabel && <div className="ea-tile-micro ea-tile-soft ea-tile-clip">{figureLabel}</div>}
         </div>
       );
@@ -288,7 +298,7 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
           {title && <span className="ea-tile-title">{title}</span>}
           {rowValue && (
             /* A score is a few characters and leads the row; a longer value ("8.42 km") is said smaller, so the name keeps its room. */
-            <span className={`ea-tile-score ${rowValue.length > 4 ? 'ea-tile-score-long' : ''}`} data-tile-score="" style={!hasMedia && valueTone ? { color: valueTone } : undefined}>
+            <span className={`ea-tile-score ${rowValue.length > 4 ? 'ea-tile-score-long' : ''}`} data-tile-score="" style={valueTone ? { color: valueTone } : undefined}>
               {rowValue}
             </span>
           )}
@@ -344,12 +354,12 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
       data-post-id={item.id}
       data-tile={hasMedia ? (isVideo ? 'video' : 'image') : plateKind}
       data-tile-media={hasMedia ? 'yes' : 'no'}
-      data-tile-corner={cornerControl ? '' : undefined}
+      data-tile-corner={plateCorner ? '' : undefined}
       /* One edge for EVERY tile, in both themes. The hover feedback is for a
          pointer only (Tailwind's `hover:` sits behind `@media (hover: hover)`):
          a firmer edge, a lift, and the picture easing in — the tile itself
          keeps its place, so it never covers its neighbours. */
-      className="ea-tile group relative aspect-square rounded-xl overflow-hidden bg-surface-sunken border border-border text-left transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-lg"
+      className="ea-tile group relative rounded-xl overflow-hidden bg-surface-sunken border text-left transition-[border-color,box-shadow] duration-200 hover:shadow-lg"
     >
       {hasMedia && firstMedia ? (
         <>
@@ -415,7 +425,7 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
               Hidden
             </span>
           )}
-          {item.is_tagged && !item.is_own_post && !taggedBy && (
+          {showTaggedBadge && (
             <span className="ea-tile-badge bg-green-600 text-white">
               <FaIcon icon={faUserTag} />
               Tagged
@@ -424,13 +434,19 @@ export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label
         </span>
         <span className="flex shrink-0 gap-1">
           {/* Only when the panel says nothing about the stats: two labels for one fact is noise at this size. */}
-          {hasStats && !hasRowA && (
+          {showStatsBadge && (
             <span className="ea-tile-badge bg-brand text-white">+ Stats</span>
           )}
           {mediaCount > 1 && (
             <span className="ea-tile-badge bg-black/60 text-white" data-tile-count="" aria-label={`${mediaCount} items`}>
               <FaIcon icon={faLayerGroup} />
               {mediaCount}
+            </span>
+          )}
+          {/* A video's play marker: a small mark in the corner, so the frame itself stays in view. */}
+          {hasMedia && isVideo && (
+            <span className="ea-tile-play" data-tile-play="" role="img" aria-label="Video">
+              <FaIcon icon={faPlay} />
             </span>
           )}
         </span>
