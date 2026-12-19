@@ -2699,6 +2699,17 @@ export default function OrgConsolePage() {
                     Edit site
                   </Link>
                 )}
+                {/* Step 4, first part: what waits for the people who run the
+                    site (requests to join, messages, sign ups), on one screen. */}
+                {setupReadyFor(orgSport) && (
+                  <Link
+                    href={`/app/org/${side}/${orgId}/site/admin`}
+                    className="px-3 py-1.5 text-sm rounded-md border border-border-strong text-secondary hover:bg-surface-sunken transition-colors"
+                    data-site-admin-door=""
+                  >
+                    Site admin
+                  </Link>
+                )}
                 <Link
                   href={`/app/org/${side}/${orgId}/site/edit`}
                   className={
