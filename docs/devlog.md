@@ -1,5 +1,19 @@
 # Development Log
 
+## December 18, 2026 (23:23) — The Tagged tab's tile is the same tile
+
+Tom, after the 22:38 entry: "Do the same for the Tagged tab's tile." Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".
+
+**The 22:38 entry is live.** #1818 merged as `424cdf5a`; `/api/health` showed it at 22:54; `e2e/profile-grid-tile.spec.ts` passed on production (mobile, then desktop); `check:schema:prod` exit 0.
+
+**Changed.** `TaggedTile` had its own layout: a hover scrim, an engagement row with its own gradient placed 32 px above the bottom, and an attribution strip with a second gradient under it. It is now `MediaGridItem` in a wrap: the same shell, panel, fade, plates and failed-media fallback. Two things are its own: row (b) is the tagger's face and "by Name"; the owner's "Remove tag" control stays outside the tile button, in the top-left corner, sized from the tile (22 to 28 px). The Tagged grid's columns follow its width like the other two profile grids.
+
+**Mine.** A tagged round shows no hole strip and no other players (row b is the attribution; four rows covered about two thirds of a 125 px tile). A tagged activity or workout loses its second line (the duration) for the same reason. Beside the corner control a round plate's top line is the date alone, and a caption holds three lines, not four.
+
+**Proof.** `npm run verify` exit 0 (779 files, 7,957 tests); audit, guardrails, blocklists exit 0. The tile test gained a Tagged body (the same 16 posts as someone else's, a long name, with and without a face): seven widths, light and dark, the same measurements plus the control (inside the tile, at least 22 px, over no word or badge), then a real click on it opens the confirmation. Passed on desktop, mobile, webkit-mobile (staging, local build). The media-grid body passed again on all three. `e2e/tagged.spec.ts` (a real tag, a round's auto-tag, a real removal) and `roster-offer` passed on desktop; one line of `tagged.spec.ts` now finds a round's tile by its name, since the tile shows the round and not the caption. Screenshots read at 320 dark and 1440 light.
+
+**Not covered.** The control is shown at rest only on a touch device (`pointer: coarse`), and Playwright's phone projects report a fine pointer, so its resting look on a phone was not seen, only measured and clicked. `tagged.spec.ts` has no phone test. Not run: android, brave-android, firefox-mobile, tablets, a real phone. The "Team media" strip above the Tagged grid is a different component and was not touched.
+
 ## December 18, 2026 (22:38) — The profile grid tile: one shell, one bottom panel, sized from the tile
 
 Tom's spec ("Profile grid tile: fix and make fully responsive"). Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".

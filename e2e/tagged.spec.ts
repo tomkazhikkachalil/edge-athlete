@@ -84,7 +84,9 @@ test('tagged: tag → round auto-tag → hero → untag → privacy pins', async
     const pageB = await ctxB.newPage();
     await pageB.goto('/athlete');
     await pageB.getByRole('button', { name: /tagged/i }).first().click();
-    await expect(pageB.getByText(`Back nine at dusk ${stamp}`).first())
+    // The tile is named by its caption; a round's tile shows the round (course
+    // and score), not the sentence (the profile grid tile, Dec 18 2026).
+    await expect(pageB.getByRole('button', { name: `Back nine at dusk ${stamp}` }).first())
       .toBeVisible({ timeout: 15_000 });
     await expect(pageB.getByText('by Edge Alpha').first()).toBeVisible();
 

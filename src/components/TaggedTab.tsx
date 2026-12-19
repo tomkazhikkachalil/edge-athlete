@@ -289,12 +289,14 @@ export default function TaggedTab({ profileId, currentUserId, isOwnProfile = fal
         )}
 
         {!loading && items.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+          /* The profile grid's own column rule: columns from the grid's width. */
+          <div className="ea-tile-grid-box"><div className="ea-tile-grid grid" data-tile-grid="">
             {items.map((item, index) => (
               <TaggedTile
                 key={item.id}
                 item={item}
                 isOwnProfile={isOwnProfile}
+                viewerId={currentUserId}
                 onClick={() => {
                   setSelectedPostIndex(index);
                   setIsModalOpen(true);
@@ -302,7 +304,7 @@ export default function TaggedTab({ profileId, currentUserId, isOwnProfile = fal
                 onUntag={() => setUntagging(item)}
               />
             ))}
-          </div>
+          </div></div>
         )}
 
         {loadingMore && (

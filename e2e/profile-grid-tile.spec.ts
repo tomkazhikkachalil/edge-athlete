@@ -129,6 +129,18 @@ async function check(page: Page, label: string) {
         if (!bg.includes('gradient')) out.push(`${id}: no fade`);
         // Text smallest sizes.
       }
+      // The Tagged tab: the owner's "Remove tag" control sits in the tile's corner, clear of every word.
+      const untag = tile.parentElement?.querySelector<HTMLElement>('[data-tile-untag]');
+      if (untag) {
+        const u = untag.getBoundingClientRect();
+        inside(untag, 'remove-tag control');
+        if (u.width < 22 || Math.abs(u.width - u.height) > 0.5) out.push(`${id}: remove-tag control ${u.width}x${u.height}`);
+        const over = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && !(u.right <= r.left || u.left >= r.right || u.bottom <= r.top || u.top >= r.bottom); };
+        for (const el of [...Array.from(tile.querySelectorAll('.ea-tile-badge')), ...rows, ...(plate ? Array.from(plate.children) : [])]) {
+          if (over(el)) out.push(`${id}: remove-tag control over <${el.tagName.toLowerCase()} ${(el as HTMLElement).className}>`);
+        }
+        if (!tile.querySelector('[data-tile-tagged-by]')) out.push(`${id}: no "by" line`);
+      }
       for (const el of Array.from(panel.querySelectorAll<HTMLElement>('.ea-tile-title, .ea-tile-meta, .ea-tile-score'))) {
         const fs = parseFloat(getComputedStyle(el).fontSize);
         if (fs < 10) out.push(`${id}: text ${fs}px`);
@@ -147,9 +159,22 @@ async function check(page: Page, label: string) {
   return problems;
 }
 
-async function profileGridTile(page: Page) {
-  test.setTimeout(300_000);
-  const me = loadQaUser('user.json');
+/** The same sixteen posts as someone else's, with the profile tagged in each (the Tagged tab's rows). */
+function taggedFixture(me: string) {
+  return fixture(me).map((item, i) => ({
+    ...item,
+    is_own_post: false,
+    is_tagged: true,
+    profile_hidden: false,
+    profile_id: 'zz-tagger',
+    profile_first_name: i % 2 === 0 ? 'Jordan' : 'Maximiliana',
+    profile_last_name: i % 2 === 0 ? 'Lee' : 'Featherstonehaugh-Whitaker',
+    profile_full_name: i % 2 === 0 ? 'Jordan Lee' : 'Maximiliana Featherstonehaugh-Whitaker',
+    profile_avatar_url: i % 3 === 0 ? null : '/api/media/zz-tile/face-9',
+  }));
+}
+
+async function answerFromFixture(page: Page, me: string) {
   const png = readFileSync('e2e/fixtures/photo.png');
   await page.route('**/api/media/zz-tile/**', route => {
     const url = route.request().url();
@@ -159,9 +184,16 @@ async function profileGridTile(page: Page) {
   });
   await page.route('**/api/profile/*/media?*', async route => {
     const url = new URL(route.request().url());
-    if (url.searchParams.get('tab') !== 'all' || url.searchParams.get('offset') !== '0') return route.fulfill({ json: { items: [], has_more: false, hasMore: false } });
-    return route.fulfill({ json: { items: fixture(me.id), has_more: false, hasMore: false, total: 16 } });
+    const tab = url.searchParams.get('tab');
+    if ((tab !== 'all' && tab !== 'tagged') || url.searchParams.get('offset') !== '0') return route.fulfill({ json: { items: [], has_more: false, hasMore: false } });
+    return route.fulfill({ json: { items: tab === 'tagged' ? taggedFixture(me) : fixture(me), has_more: false, hasMore: false, total: 16 } });
   });
+}
+
+async function profileGridTile(page: Page) {
+  test.setTimeout(300_000);
+  const me = loadQaUser('user.json');
+  await answerFromFixture(page, me.id);
   const all: string[] = [];
   const columns: number[] = [];
   for (const width of WIDTHS) {
@@ -212,6 +244,61 @@ async function profileGridTile(page: Page) {
   expect(columns.every((c, i) => i === 0 || c >= columns[i - 1]), `columns by width: ${columns.join(', ')}`).toBe(true);
   expect(columns[columns.length - 1]).toBeGreaterThan(columns[0]);
 }
+
+/** The Tagged tab draws the SAME tile: its row under the name says who tagged
+ *  the profile, and the owner's "Remove tag" control sits in the corner. */
+async function taggedGridTile(page: Page) {
+  test.setTimeout(300_000);
+  const me = loadQaUser('user.json');
+  await answerFromFixture(page, me.id);
+  const all: string[] = [];
+  const columns: number[] = [];
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/athlete?tab=tagged');
+    const grid = page.locator('[data-tile-grid]').first();
+    await expect(grid).toBeVisible({ timeout: 30_000 });
+    await expect(grid.locator('[data-tagged-tile] .ea-tile')).toHaveCount(16);
+    await grid.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1500);
+    // Who tagged, on every tile; never the green chip; the owner's control on every tile, named.
+    await expect(grid.locator('[data-tile-tagged-by]')).toHaveCount(16);
+    await expect(grid.locator('[data-post-id="t01"] [data-tile-tagged-by]')).toHaveText('by Jordan Lee');
+    await expect(grid.getByText('Tagged', { exact: true })).toHaveCount(0);
+    await expect(grid.getByRole('button', { name: 'Remove tag from post by Jordan Lee' })).toHaveCount(8);
+    await expect(grid.locator('[data-post-id="t12"]')).toHaveAttribute('data-tile', 'round');
+    await expect(grid.locator('[data-post-id="t02"] [data-tile-count]')).toHaveText('3');
+    columns.push(await grid.evaluate(el => {
+      const tiles = Array.from(el.querySelectorAll<HTMLElement>('.ea-tile')).map(t => t.getBoundingClientRect());
+      return tiles.filter(t => Math.abs(t.top - tiles[0].top) < 2).length;
+    }));
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(300);
+      const problems = await check(page, `tagged ${width} ${theme}`);
+      all.push(...problems.map(p => `${width} ${theme}: ${p}`));
+      if (SHOTS) await grid.screenshot({ path: `${SHOTS}/tagged-${test.info().project.name}-${width}-${theme}.png` });
+    }
+  }
+  expect(all).toEqual([]);
+  expect(columns[columns.length - 1]).toBeGreaterThan(columns[0]);
+  // The control opens the same confirmation as before; nothing is removed here.
+  // (A tile in the middle of the screen, clear of the sticky bars; a real click, so the control must be the thing hit.)
+  const wrap = page.locator('[data-tile-grid] [data-tagged-tile]').nth(7);
+  await wrap.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await wrap.hover();
+  await wrap.locator('[data-tile-untag]').click();
+  await expect(page.getByText('Remove this tag of you?')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+}
+
+test('tagged tab tile: the same shell and panel, who tagged under the name, the remove control clear of every word', async ({ page }) => {
+  await taggedGridTile(page);
+});
+
+test('tagged tab tile: the same shell and panel, who tagged under the name, the remove control clear of every word @mobile', async ({ page }) => {
+  await taggedGridTile(page);
+});
 
 test('profile grid tile: one panel, nothing overlapping or cut, every size from a small phone to a wide desktop, light and dark', async ({ page }) => {
   await profileGridTile(page);
