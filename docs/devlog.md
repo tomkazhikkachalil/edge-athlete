@@ -1,5 +1,19 @@
 # Development Log
 
+## December 18, 2026 (19:57) — Older workout posts get their muscles: the rule, the script, staging filled, production COUNTED only
+
+The third pull request of Tom's Dec 18 list. His words: "Fill them in… Ask for a backup first, a test run on a copy of the data, and a count of the posts affected before it runs on production. Posts with no saved workout to pull from stay at 'No muscle data'."
+
+**Built.** `src/lib/workouts/muscle-backfill.ts` (the rule: only the `muscles` key is added, counted from the saved workout as a post made today counts it) and `scripts/backfill-workout-muscles.mjs` (counts by default; `--write --undo <new file>`; `--restore <file>`; production needs `BACKFILL_ALLOW_PROD=1`). Rules in `docs/specs/workouts-and-sessions.md`.
+
+**Staging (the copy of the data).** Count: 3 finished workouts with a post, 3 to fill. Written: 3 (12, 2 and 14 muscles). Restored from the undo file: the first try restored 0 — the undo compared the stored JSON as text and the database returns keys in its own order; fixed (item by item), pinned, and the second try restored 3. Filled again: 3; the count then reads 0 to fill. One filled post (Aug 10) was opened in the app at phone width: the figure, the bars and the three keys draw.
+
+**Production: counted, NOT written.** 31 finished workouts with a post: 23 to fill, 4 already carry muscles, 4 stay "No muscle data" (nothing to count); 1 more workout post has no saved workout and stays "No muscle data". The write waits for Tom's backup and his go.
+
+**Also: #1812 (the post card's action row) is live** — merged as `623f6ced`, `/api/health` showed it. On production `e2e/likes.spec.ts` passed on mobile and desktop and the share-message test on desktop; smoke on desktop: 15 passed, 1 skipped, 2 failed (`landing`, `org-site`, the launch gate's known two).
+
+**Not run.** The production write. A refusal of a production write without its switch was not exercised (it is pinned by the unit test's source pin only). The rule's "another owner" and "post gone" arms had no row on either database.
+
 ## December 18, 2026 (19:46) — The workout post: three keys with arrows, the figure by default, "No muscle data"
 
 The second pull request of Tom's Dec 18 list (the two display items for workout posts; filling in older posts is the third and waits for his backup and his go).

@@ -462,3 +462,11 @@ Finish used to record everything up to the tap, so a workout left open over a we
 - **The muscle figure is shown by default**; "Map" closes it. "All muscles" and "Sets" stay closed by default, as they were.
 - **A post that carries no muscles says "No muscle data"** in the figure's place and has only the "Sets" key. That is an older post (shared before Dec 9 2026), or a session of cardio, mobility or exercises with no muscles set.
 - Pinned by `workout-muscles.test.ts`, `workout-collage.test.ts`, `e2e/workout-muscles.spec.ts`, `e2e/feed-post-open.spec.ts`.
+
+## Dec 18 2026 — older workout posts get their muscles (Tom: "Fill them in")
+
+- **One rule, `src/lib/workouts/muscle-backfill.ts`.** A post's muscles are counted from its saved workout exactly as a post made today counts them (`muscleSets`), and ONLY the `muscles` key is added to `posts.stats_data`: the volume, the sets, the records and the progress line stay as they were. A post that already has a `muscles` value, names another workout, or whose workout is open is left alone. A workout with nothing to count (cardio, mobility, an exercise the catalog cannot place) and a post whose saved workout is gone stay "No muscle data".
+- **One door, `scripts/backfill-workout-muscles.mjs`.** It COUNTS by default and writes nothing. `--write --undo <new file>` writes, saving each post's old value to the file before that post is touched; `--restore <file>` takes a run back, post by post, only where the post still holds what the run wrote. Production also needs `BACKFILL_ALLOW_PROD=1`. The script bundles the rule from the source: it never restates it.
+- **The order for production (Tom):** his backup, a run on staging, the count on production shown to him, then his go. Never before.
+- **Never compare stored JSON as text.** The database returns an object's keys in its own order, so the undo compares the list item by item (found by the staging round trip).
+- Pinned by `workout-muscle-backfill.test.ts`.
