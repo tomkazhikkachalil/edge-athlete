@@ -128,9 +128,19 @@ interface MediaGridItemProps {
   /** Whose score to lead with, matching the expanded card. */
   viewerId?: string;
   onClick: () => void;
+  /** The Tagged tab: who tagged the profile (the post's author). Row b then
+   *  says THAT — one face and "by Name" — in place of the players and the
+   *  hole strip (a fourth row would bury the picture at the small sizes), and
+   *  the green "Tagged" badge is dropped: every tile there is tagged. */
+  taggedBy?: { name: string; avatarUrl: string | null };
+  /** The button's accessible name, where the host needs one that the tile's own words do not give. */
+  label?: string;
+  /** The host draws a control over the tile's top-left corner (the Tagged
+   *  tab's "Remove tag"): a plate keeps its words clear of it. */
+  cornerControl?: boolean;
 }
 
-export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItemProps) {
+export default function MediaGridItem({ item, viewerId, onClick, taggedBy, label, cornerControl }: MediaGridItemProps) {
   const hasStats = item.stats_data && Object.keys(item.stats_data).length > 0;
   const firstMedia = item.media && item.media.length > 0 ? item.media[0] : null;
   const isVideo = firstMedia?.media_type === 'video';
@@ -206,7 +216,8 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
     const gross = heroPlayer ? String(heroPlayer.score) : null;
     figure = gross ?? highlights.hero.value;
     figureLabel = gross && gross !== highlights.hero.value ? 'Score' : highlights.hero.label;
-    plateLine = [roundDate, highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ') || null;
+    // Beside a corner control the line is the date alone, so it fits at the smallest tile.
+    plateLine = [roundDate, cornerControl ? null : highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ') || null;
   } else if (activity) {
     const unit = readUnitPreference();
     title = activity.name;
@@ -223,9 +234,9 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
   }
   // On a plate the figure already is the number: the row does not say it twice.
   const rowValue = !hasMedia && figure !== null && figure === value ? null : value;
-  const showFaces = players.length > 0;
+  const showFaces = !taggedBy && players.length > 0;
   const hasRowA = !!title || !!rowValue;
-  const hasRowB = showFaces || !!traceHoles || !!secondary;
+  const hasRowB = !!taggedBy || showFaces || !!traceHoles || !!secondary;
   const timeShort = tileTimeAgo(item.created_at);
   const plateKind = hasRound && highlights ? 'round' : activity ? 'activity' : figure !== null ? 'stat' : summary ? 'summary' : 'text';
 
@@ -286,7 +297,16 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
       {hasRowB && (
         <div className="ea-tile-row" data-tile-row="b">
           {showFaces && <TilePlayerStack players={players} />}
-          {traceHoles ? (
+          {taggedBy ? (
+            <>
+              <div className="ea-tile-faces" data-tile-faces="">
+                <span className="ea-tile-face">
+                  <AvatarImage src={taggedBy.avatarUrl} alt="" size={52} fallbackInitials={getInitials(taggedBy.name)} />
+                </span>
+              </div>
+              <span className="ea-tile-meta ea-tile-clip" data-tile-tagged-by="">by {taggedBy.name}</span>
+            </>
+          ) : traceHoles ? (
             /* A round's trace: on a photo its plain bars are light in both themes. */
             <div className={`ea-tile-trace ${hasMedia ? 'ea-mech ea-golf-media-trace bg-transparent' : ''}`}>
               <RoundTrace holes={traceHoles} />
@@ -318,10 +338,13 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
 
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-label={label}
       data-post-id={item.id}
       data-tile={hasMedia ? (isVideo ? 'video' : 'image') : plateKind}
       data-tile-media={hasMedia ? 'yes' : 'no'}
+      data-tile-corner={cornerControl ? '' : undefined}
       /* One edge for EVERY tile, in both themes. The hover feedback is for a
          pointer only (Tailwind's `hover:` sits behind `@media (hover: hover)`):
          a firmer edge, a lift, and the picture easing in — the tile itself
@@ -392,7 +415,7 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
               Hidden
             </span>
           )}
-          {item.is_tagged && !item.is_own_post && (
+          {item.is_tagged && !item.is_own_post && !taggedBy && (
             <span className="ea-tile-badge bg-green-600 text-white">
               <FaIcon icon={faUserTag} />
               Tagged

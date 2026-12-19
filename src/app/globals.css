@@ -1765,10 +1765,30 @@ html:has(.org-scope[data-theme="dark"]) body {
   --tile-soft: var(--text-tertiary);
   --tile-ring: var(--surface);
 }
+/* The Tagged tab's tile sits in a wrap with the owner's "Remove tag" control
+ * beside the tile button (a button cannot hold a button). The wrap is the
+ * tile's size, so the control follows the tile too: 22 to 28 px, in the
+ * tile's top-left corner. */
+.ea-tile-wrap { --tu: 1.7px; min-width: 0; }
+.ea-tile-untag {
+  --untag: clamp(22px, calc(var(--tu) * 13), 28px);
+  top: clamp(6px, calc(var(--tu) * 5), 12px);
+  left: clamp(6px, calc(var(--tu) * 5), 12px);
+  width: var(--untag);
+  height: var(--untag);
+}
+.ea-tile-untag > svg { width: 58%; height: 58%; }
+/* A plate under that control keeps its words clear of the corner: the top
+ * line is centred between two corners' worth of room, a caption starts below it. */
+.ea-tile[data-tile-corner] { --tile-corner: calc(clamp(22px, calc(var(--tu) * 13), 28px) + var(--tile-gap)); }
+.ea-tile[data-tile-corner] .ea-tile-plate-figure > .ea-tile-micro:first-child { max-width: calc(100% - var(--tile-corner) * 2); }
+.ea-tile[data-tile-corner] .ea-tile-plate-text { padding-top: calc(var(--tile-pad) + var(--tile-corner)); }
+.ea-tile[data-tile-corner] .ea-tile-caption { -webkit-line-clamp: 3; }
 @supports (container-type: inline-size) {
   .ea-tile-grid-box { container-type: inline-size; }
   .ea-tile-grid { --tile-min: clamp(7.5rem, 23cqw, 13rem); gap: clamp(6px, 1.2cqw, 12px); }
   .ea-tile { container-type: inline-size; --tu: 1cqw; }
+  .ea-tile-wrap { container-type: inline-size; --tu: 1cqw; }
 }
 /* Over a picture the words are light in both themes: a picture is the same in both. */
 .ea-tile[data-tile-media="yes"] { --tile-soft: rgb(255 255 255 / 0.84); --tile-ring: rgb(0 0 0 / 0.45); }
