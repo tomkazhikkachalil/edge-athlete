@@ -1,5 +1,21 @@
 # Development Log
 
+## December 19, 2026 (02:00) — The rest of the share work: the chat card says the stats, a phone test, a part-way failure driven, the activities test fixed
+
+Tom, on what the 01:08 entry left open: "can you do best practice on the rest and bring it to production". Zero DDL. Spec: `docs/specs/feed-and-posts.md`, "The card's action row".
+
+**The 01:08 entry is live.** #1821 merged as `88e94da3`; `/api/health` showed it at 01:19; the share test passed on production, desktop.
+
+**The card in a chat.** It showed a picture, two lines of caption and the author; a shared round, game or workout said nothing about what was scored. It now shows the tile's two summary lines above the caption (three lines of caption now). The words are made on the server in the chat's read (`src/lib/messages/shared-post-summary.ts`), behind the same viewable check as the card; `stats_data` and the round are stripped from the payload. A golf post's round rides the existing posts read, so the page is still four batched reads (`messages-list-trips.test.ts` caught my first version, which added a fifth). The card stays compact on purpose (mine): a chat is a list of messages, and the full post is one tap away in the post window.
+
+**Tests that were missing.** A phone test (`@mobile`) for the share window: Send in view and 44 px or more, a send that fails for one chat keeps that chat chosen, says "Sent to 1 chat. 1 did not send: try again.", and the second Send posts only to the one that failed; then the card's stats line and the payload without `stats_data`.
+
+**`e2e/activities-profile.spec.ts`, failing since #1810, fixed.** The app was right and the test was stale: the activity card's tap opens the post window first, and the card inside the window is the door to the activity. The test follows that.
+
+**Proof.** `npm run verify` exit 0 (781 files, 7,968 tests); audit, guardrails, blocklists exit 0. Local build against staging: the phone share test passed on mobile, webkit-mobile and android; the desktop share tests passed; `activities-profile` passed on mobile. A shared golf post's words read "St. Andrews Old Course • 95 (+23)" / "18H • GIR 0%" through the route (temporary test, deleted).
+
+**Not covered.** Tablets and a real phone not run. The golf card words were checked through the API, not looked at in a browser. A workout's words in a chat are as saved, not in the reader's lifting unit (mine).
+
 ## December 19, 2026 (01:08) — Sending a post to chats: choose people, then one Send; a shared post opens full from the small chat window
 
 Tom: "when you select names, you can't group together or have a list of people you select before sending. I want the ability to select ppl I want to send to, then have a send button to send it. Additionally, when a post gets sent into a chat it shows up small and not full expanded when clicked. It should show up the same as a post on the feed gets seen." Zero DDL. Spec: `docs/specs/feed-and-posts.md`, "The card's action row".

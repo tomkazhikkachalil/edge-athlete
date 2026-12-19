@@ -37,6 +37,8 @@ export interface SharedPostPreviewData {
   created_at: string;
   profile: ParticipantProfile;
   media: { media_url: string; media_type: string; thumbnail_url?: string | null }[];
+  /** What the post says about its stats, in two lines of words made on the server (Dec 19 2026); null when it has none. */
+  summary?: { primaryLine: string; secondaryLine: string | null } | null;
 }
 
 export interface SharedProfilePreviewData {

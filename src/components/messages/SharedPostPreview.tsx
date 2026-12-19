@@ -61,8 +61,15 @@ export default function SharedPostPreview({ post, onClick }: Props) {
           <FaIcon icon={faShareNodes} />
           <span>Shared post</span>
         </div>
+        {/* What was scored or done (Dec 19 2026): a round, a game, a workout or an activity says so on the card. */}
+        {post.summary && (
+          <div className="mb-2 min-w-0" data-shared-post-summary="">
+            <p className="text-sm font-semibold text-primary truncate">{post.summary.primaryLine}</p>
+            {post.summary.secondaryLine && <p className="text-xs text-secondary truncate">{post.summary.secondaryLine}</p>}
+          </div>
+        )}
         {post.caption && (
-          <p className="text-sm text-primary line-clamp-2 mb-2">{post.caption}</p>
+          <p className="text-sm text-primary line-clamp-3 mb-2">{post.caption}</p>
         )}
         <div className="flex items-center gap-2">
           {post.profile?.avatar_url ? (

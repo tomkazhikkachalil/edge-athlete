@@ -96,7 +96,13 @@ test('activities live inside Training on /u/ and /athlete; the feed card; no imp
     const card = pageB.locator(`[data-activity-post-card="${ids[1]}"]`).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card).toContainText('Hill repeats');
+    // Every kind of post opens the same way (Dec 18 2026, #1810): the card's tap opens the post window
+    // first; the card INSIDE the window is the door to the activity. (This test still expected the old
+    // straight-to-the-activity tap and failed from #1810 until Dec 19.)
     await card.click();
+    const inWindow = pageB.locator(`[data-post-detail] [data-activity-post-card="${ids[1]}"]`);
+    await expect(inWindow).toBeVisible({ timeout: 20_000 });
+    await inWindow.click();
     await expect(pageB.locator('[data-activity-name]')).toHaveText('Hill repeats', { timeout: 20_000 });
 
     // The athlete hides Workouts in Training privacy: the LISTING goes for a
