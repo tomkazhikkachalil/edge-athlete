@@ -205,8 +205,13 @@ describe('the map (E3) — source pins', () => {
     const row = map.slice(map.indexOf('data-post-region={b.region}'), map.indexOf('</li>', map.indexOf('data-post-region={b.region}')));
     expect(row).not.toMatch(/b\.sets\}|muscleSetsLabel/);
     expect(map).toMatch(/data-post-muscle-list=\{counts\.length\}/);
-    expect(card).toMatch(/\{allMuscles \? 'Less' : 'All muscles'\}/);
-    expect(card).toMatch(/data-post-muscles-all=\{allMuscles \? 'open' : 'closed'\}/);
+    // Dec 18 2026 (Tom): three keys with arrows, each opening its OWN section; the figure is open by default; a
+    // post with no muscles says "No muscle data" and keeps only "Sets". The word on a key never changes ("Less" is gone).
+    expect(card).toMatch(/sectionKey\('Map', mapOpen, \(\) => setMapOpen\(o => !o\), \{ 'data-post-muscles-map': mapOpen \? 'open' : 'closed'/);
+    expect(card).toMatch(/sectionKey\('All muscles', allMuscles, \(\) => setAllMuscles\(o => !o\), \{ 'data-post-muscles-all': allMuscles \? 'open' : 'closed' \}\)/);
+    expect(card).toMatch(/const \[mapOpen, setMapOpen\] = useState\(true\);/);
+    expect(card).toMatch(/data-post-no-muscles="">No muscle data</);
+    expect(card).not.toMatch(/'Less'|underline-offset/);
     expect(card).not.toMatch(/data-post-muscles-more/);
     // The list opens ABOVE the strip.
     expect(card.indexOf('<MuscleList counts={muscles} />')).toBeLessThan(card.indexOf('data-post-workout-tiles='));

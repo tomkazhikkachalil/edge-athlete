@@ -108,8 +108,9 @@ describe('the posted workout\'s look (Oct 21 2026)', () => {
     // Dec 9 2026 (change note): ONE surface — the post card's own. No panel, no well, no bar inside it; thin lines only.
     expect(post).toMatch(/className="ea-mech ea-gym mb-2" style=\{\{ color: 'var\(--mech-text\)' \}\} data-post-workout-card=""/);
     expect(post).not.toMatch(/ea-gym-panel|ea-gym-well|ea-gym-bar|rounded-2xl/);
-    expect(post).toMatch(/aria-expanded=\{expanded\}/);
-    expect(post).toMatch(/data-post-sets-toggle=\{expanded \? 'open' : 'closed'\}/);
+    // Dec 18 2026: "Sets" is one of the row's keys (a drawn key with an arrow); each key says its own open state.
+    expect(post).toMatch(/aria-expanded=\{open\}/);
+    expect(post).toMatch(/sectionKey\('Sets', expanded, toggle, \{ 'data-post-sets-toggle': expanded \? 'open' : 'closed' \}\)/);
     expect(post).toMatch(/<WorkoutDetailItems exercises=\{detail\.exercises\} tone="post" lines \/>/);
     expect(post).not.toMatch(/Hide details|bg-canvas|#[0-9a-fA-F]{6}/);
     const lines = read('src/components/workouts/WorkoutDetailItems.tsx');

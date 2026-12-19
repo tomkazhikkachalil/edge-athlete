@@ -1,5 +1,17 @@
 # Development Log
 
+## December 18, 2026 (19:46) — The workout post: three keys with arrows, the figure by default, "No muscle data"
+
+The second pull request of Tom's Dec 18 list (the two display items for workout posts; filling in older posts is the third and waits for his backup and his go).
+
+**Changed (zero DDL).** Under the strip the card has three drawn keys with arrows — Map, All muscles, Sets — where it had two underlined words. Each opens its own section and they are independent (Tom: the figure and the sets are read together). The figure is open by default and "Map" closes it. A post that carries no muscles says "No muscle data" where the figure would be and keeps only "Sets". Rules: `docs/specs/workouts-and-sessions.md`, the Dec 18 section.
+
+**Mine, not asked for.** The first key reads "Map" (its accessible name is "Muscle map"): the three keys fit one line at 375 px that way. The open key's ring.
+
+**Proof.** `npm run verify` exit 0 (below); staging, local build: `e2e/workout-muscles.spec.ts` on mobile and webkit-mobile (three keys on one line, 44 px targets, the figure closes and returns, the list opens with the figure still shown), `e2e/feed-post-open.spec.ts` on mobile ("No muscle data", only "Sets"), `workout-card` (desktop), `workout-post-media` (mobile). The row was looked at in a screenshot at 390 px.
+
+**Not run.** 320 px (the muscles spec is not registered there), android, brave-android, firefox-mobile, tablets, a real phone, dark. The "No muscle data" line was not looked at in a screenshot.
+
 ## December 18, 2026 (19:35) — The post card's action row: a like you can see, who liked, Save beside Share, a message with a share
 
 Tom's list of eleven items (posts, workout posts, group chats), in five pull requests; this is the first, the five post items. His plan decisions for the others are in the plan he approved: the workout buttons open independently, old workout posts are filled in (a backup, a test run and a count first), a group's picture is its admins', chat notices are quiet except for a person who is added.

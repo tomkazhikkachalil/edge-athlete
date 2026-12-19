@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { formatDuration, formatVolume, routineProgressOf, routineProgressText, splitUnit } from '@/lib/workouts/summary';
 import { serverToEntries, type ServerWorkoutSession } from '@/lib/workouts/serialize';
 import type { EntryExercise } from '@/lib/workouts/entries';
@@ -39,6 +40,8 @@ type DetailState =
 export default function WorkoutPostCard({ statsData, hasMedia = false }: WorkoutPostCardProps) {
   const [detail, setDetail] = useState<DetailState>({ status: 'collapsed' });
   const [allMuscles, setAllMuscles] = useState(false);
+  // The muscle figure: shown by default, closed by its key.
+  const [mapOpen, setMapOpen] = useState(true);
   // The reader's lifting unit (340). The post saved its lines and its volume when it was shared (the lines in the
   // unit the sets were logged in, the volume in pounds): they are read through the unit here, never rewritten.
   // Not chosen: the lines as saved and the volume in pounds, as before.
@@ -102,6 +105,20 @@ export default function WorkoutPostCard({ statsData, hasMedia = false }: Workout
     </span>
   );
 
+  // One key of the row under the strip: a drawn key with its word and an arrow that turns when its section is open.
+  // An open key wears the selected ring, so "which sections are open" reads from the row itself.
+  const sectionKey = (label: string, open: boolean, onClick: () => void, attrs: Record<string, string>) => (
+    <button type="button" onClick={onClick} aria-expanded={open} className="inline-flex min-h-[44px] items-center" {...attrs}>
+      <span
+        className="ea-gym-key inline-flex h-9 items-center gap-1.5 rounded-full pl-3.5 pr-3 text-sm font-semibold"
+        style={open ? { boxShadow: 'inset 0 0 0 2px var(--mech-selected-border)' } : undefined}
+      >
+        {label}
+        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </span>
+    </button>
+  );
+
   return (
     <div className="ea-mech ea-gym mb-2" style={{ color: 'var(--mech-text)' }} data-post-workout-card="" data-post-workout-media={hasMedia ? 'yes' : 'no'}>
       {/* The headline block — all from denormalized stats_data */}
@@ -122,11 +139,17 @@ export default function WorkoutPostCard({ statsData, hasMedia = false }: Workout
         )}
       </div>
 
-      {/* The map: the hero of a card without media, compact beside its bars under media. Only on a post that carries muscles. */}
-      {muscles.length > 0 && (
-        <div className="mt-4">
-          <MuscleMap counts={muscles} compact={hasMedia} />
-        </div>
+      {/* The map: the hero of a card without media, compact beside its bars under media. Shown by default; its
+          button in the row below closes it (Tom, Dec 18 2026). A post that carries no muscles says so in the
+          figure's place: an older post, or a session of cardio, mobility or exercises with no muscles set. */}
+      {muscles.length > 0 ? (
+        mapOpen && (
+          <div className="mt-4">
+            <MuscleMap counts={muscles} compact={hasMedia} />
+          </div>
+        )
+      ) : (
+        <p className="mt-4 text-xs" style={{ color: 'var(--mech-label)' }} data-post-no-muscles="">No muscle data</p>
       )}
 
       {groups.length > 0 && (
@@ -149,28 +172,14 @@ export default function WorkoutPostCard({ statsData, hasMedia = false }: Workout
         {time !== null && readout('time', time.value, time.unit)}
       </div>
 
-      {/* Two text buttons. "Sets": closed by default; open, one line per exercise, lazy-fetched once. */}
-      <div className="flex items-center gap-6">
-        {muscles.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setAllMuscles(o => !o)}
-            aria-expanded={allMuscles}
-            className="inline-flex min-h-[44px] items-center text-sm font-semibold underline underline-offset-4"
-            data-post-muscles-all={allMuscles ? 'open' : 'closed'}
-          >
-            {allMuscles ? 'Less' : 'All muscles'}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={expanded}
-          className="inline-flex min-h-[44px] items-center text-sm font-semibold underline underline-offset-4"
-          data-post-sets-toggle={expanded ? 'open' : 'closed'}
-        >
-          Sets
-        </button>
+      {/* Three keys, each with an arrow, each opening and closing its OWN section (Tom, Dec 18 2026: the two
+          underlined words did not read as buttons, and the figure and the sets are wanted together, so the keys
+          are independent, never one at a time). "Map" is open by default; "Sets" is lazy-fetched once. A post
+          with no muscle data has only "Sets". The 44 px target is the button; the key drawn inside it is 36 px. */}
+      <div className="mt-1 flex flex-wrap items-center gap-2" data-post-workout-keys="">
+        {muscles.length > 0 && sectionKey('Map', mapOpen, () => setMapOpen(o => !o), { 'data-post-muscles-map': mapOpen ? 'open' : 'closed', 'aria-label': 'Muscle map' })}
+        {muscles.length > 0 && sectionKey('All muscles', allMuscles, () => setAllMuscles(o => !o), { 'data-post-muscles-all': allMuscles ? 'open' : 'closed' })}
+        {sectionKey('Sets', expanded, toggle, { 'data-post-sets-toggle': expanded ? 'open' : 'closed' })}
       </div>
       {detail.status === 'loading' && (
         <div className="flex justify-center py-4">

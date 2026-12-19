@@ -116,12 +116,29 @@ test('set muscles on a custom exercise; the preview card shows the muscle map an
       await card.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.EA_SHOTS}/e-map-${test.info().project.name}.png`, fullPage: true });
     }
-    // "All muscles" opens every muscle with its exact sets in place, above the strip, and reads "Less"; then closes again.
+    // Dec 18 2026: three keys with arrows under the strip — Map (open by default), All muscles, Sets — each
+    // opening and closing its own section; the figure and another section can be open together.
+    const keys = card.locator('[data-post-workout-keys] button');
+    await expect(keys).toHaveText(['Map', 'All muscles', 'Sets']);
+    const keyBoxes = await keys.evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), height: Math.round(r.height) }; }));
+    expect(new Set(keyBoxes.map(b => b.top)).size, 'the three keys sit on one line at phone width').toBe(1);
+    for (const b of keyBoxes) expect(b.height).toBeGreaterThanOrEqual(44);
+    const mapKey = card.locator('[data-post-muscles-map]');
+    await expect(mapKey).toHaveAttribute('aria-expanded', 'true');
+    await mapKey.click();
+    await expect(mapKey).toHaveAttribute('data-post-muscles-map', 'closed');
+    await expect(card.locator('[data-post-muscles]')).toHaveCount(0);
+    await mapKey.click();
+    await expect(card.locator('[data-post-muscles]')).toBeVisible();
+    // "All muscles" opens every muscle with its exact sets in place, above the strip; then closes again.
     const all = card.locator('[data-post-muscles-all]');
     await expect(all).toHaveText('All muscles');
+    await expect(all).toHaveAttribute('aria-expanded', 'false');
     await expect(card.locator('[data-post-muscle]')).toHaveCount(0);
     await all.click();
-    await expect(all).toHaveText('Less');
+    await expect(all).toHaveAttribute('aria-expanded', 'true');
+    // The figure stays while the list is open: the keys are independent.
+    await expect(card.locator('[data-post-muscles]')).toBeVisible();
     await expect(card.locator('[data-post-muscle]')).toHaveCount(9);
     await expect(card.locator('[data-post-muscle]').nth(0)).toHaveText('Quads4');
     await expect(card.locator('[data-post-muscle]').nth(1)).toHaveText('Glutes3');
