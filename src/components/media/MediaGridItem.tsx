@@ -3,17 +3,29 @@
 import MediaTile from './MediaTile';
 
 /**
- * One square tile in a profile media grid — extracted verbatim from
- * ProfileMediaTabs (Aug 2026) so the Media tab and the Stats hub render
- * identical tiles from one implementation. The exported `MediaItem` mirrors
- * the /api/profile/[profileId]/media row shape.
+ * One square tile in a profile media grid — extracted from ProfileMediaTabs
+ * (Aug 2026) so the Media tab and the Stats hub render identical tiles from
+ * one implementation. The exported `MediaItem` mirrors the
+ * /api/profile/[profileId]/media row shape.
+ *
+ * ONE SHELL, ONE PANEL (Tom's spec, Dec 18 2026). Every tile is the same
+ * shell — the media (or a plate standing in for it) filling the square — and
+ * the same bottom panel holding ALL of its words, as stacked rows that cannot
+ * overlap: (a) what it was and the number, (b) who and the hole-by-hole
+ * strip, (c) likes, comments and the time. A row with nothing to say is not
+ * drawn; the panel's height is its content's. Before this the score band and
+ * the social row were two separately placed layers: they sat on top of each
+ * other, the scrim ended in a hard line partway down the picture, and the
+ * faces were cut.
+ *
+ * Every size inside a tile follows the TILE's width, not the screen's
+ * (`.ea-tile` in globals.css: container units, with a fixed fallback for a
+ * browser without them), each between a readable minimum and a maximum.
  */
 
-import { useMemo } from 'react';
-import { formatDistanceToNow } from 'date-fns';
-import OptimizedImage, { AvatarImage } from '../OptimizedImage';
+import { useMemo, useState } from 'react';
+import { AvatarImage } from '../OptimizedImage';
 import { buildStatHighlights, type StatPlayer } from '@/lib/sports/post-stat-highlights';
-import { toParColorClass } from '@/lib/golf/scoring';
 import { toneVar, totalTone } from '@/lib/golf/score-card';
 import type { TraceHole } from '@/lib/golf/round-trace';
 import RoundTrace from '@/components/golf/RoundTrace';
@@ -25,6 +37,7 @@ import RouteThumb from '@/components/activities/RouteThumb';
 import { isActivityPostStats } from '@/lib/activities/post-card';
 import { ACTIVITY_TYPE_DEFS } from '@/lib/activities/catalog';
 import { formatDistance, formatDuration as formatActivityDuration, readUnitPreference } from '@/lib/activities/format';
+import { tileTimeAgo, tileTimeLabel } from '@/lib/media/tile-time';
 import FaIcon from '@/components/FaIcon';
 import { faChartLine } from '@/lib/icons/fa/chart-line';
 import { faComment } from '@/lib/icons/fa/comment';
@@ -85,32 +98,29 @@ export interface MediaItem {
   group_scorecard?: Record<string, unknown> | null;
 }
 
-/** Up to three faces, overlapped. Names never fit at 159px, so they are
- *  deliberately omitted — the avatars answer "who was there", the score row
- *  answers "how did it go". */
-function TilePlayerStack({ players, onDark }: { players: StatPlayer[]; onDark?: boolean }) {
+/** Up to three faces, overlapped, each sized from the tile (`--tile-face`).
+ *  Names never fit a tile, so they are deliberately omitted — the faces
+ *  answer "who was there", the score answers "how did it go". The ring is a
+ *  shadow inside the panel's padding, so no face is cut by the tile's edge. */
+function TilePlayerStack({ players }: { players: StatPlayer[] }) {
   if (players.length === 0) return null;
   return (
-    <div className="flex -space-x-1.5">
+    <div className="ea-tile-faces" data-tile-faces="">
       {players.slice(0, 3).map((p, i) => (
-        <span
-          key={p.profileId ?? `${p.name}-${i}`}
-          className={`rounded-full ${onDark ? 'ring-1 ring-black/40' : 'ring-1 ring-surface'}`}
-        >
-          <AvatarImage src={p.avatarUrl} alt={p.name} size={18} fallbackInitials={getInitials(p.name)} />
+        <span key={p.profileId ?? `${p.name}-${i}`} className="ea-tile-face">
+          {/* 52 px is the source the optimizer is asked for (the largest face, at 2x); the box is the tile's. */}
+          <AvatarImage src={p.avatarUrl} alt={p.name} size={52} fallbackInitials={getInitials(p.name)} />
         </span>
       ))}
-      {players.length > 3 && (
-        <span
-          className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[9px] font-bold ${
-            onDark ? 'bg-black/60 text-white ring-1 ring-black/40' : 'bg-surface-sunken text-tertiary ring-1 ring-surface'
-          }`}
-        >
-          +{players.length - 3}
-        </span>
-      )}
+      {players.length > 3 && <span className="ea-tile-face ea-tile-face-more">+{players.length - 3}</span>}
     </div>
   );
+}
+
+/** How many failed loads end the media: an optimizable proxy URL gets its one
+ *  retry on the bare path first (useOptimizedSrc), anything else has none. */
+function loadFailuresAllowed(url: string | null | undefined): number {
+  return url && url.startsWith('/api/media/o/') ? 2 : 1;
 }
 
 interface MediaGridItemProps {
@@ -122,15 +132,24 @@ interface MediaGridItemProps {
 
 export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItemProps) {
   const hasStats = item.stats_data && Object.keys(item.stats_data).length > 0;
-  const hasMedia = item.media && item.media.length > 0;
-  const firstMedia = hasMedia ? item.media![0] : null;
+  const firstMedia = item.media && item.media.length > 0 ? item.media[0] : null;
   const isVideo = firstMedia?.media_type === 'video';
   const mediaCount = item.media_count;
   const { unit: liftUnit } = useLiftUnit();
 
+  // Failed media falls back cleanly (never a broken-image icon): a picture
+  // that cannot load becomes the plate a post with no media gets; a video
+  // whose poster cannot load keeps its tile with the branded still and the
+  // play marker. Counted per source, so a new item starts fresh.
+  const stillUrl = firstMedia ? (isVideo ? firstMedia.thumbnail_url ?? null : firstMedia.media_url) : null;
+  const [failures, setFailures] = useState<{ url: string | null; count: number }>({ url: null, count: 0 });
+  const stillFailed = !!stillUrl && failures.url === stillUrl && failures.count >= loadFailuresAllowed(stillUrl);
+  const onStillError = () => setFailures(prev => ({ url: stillUrl, count: prev.url === stillUrl ? prev.count + 1 : 1 }));
+  const hasMedia = !!firstMedia && (isVideo || !stillFailed);
+
   // The SAME selector the expanded post card uses, so a tile and the card it
-  // opens can never disagree about a round. Returns null when there is nothing
-  // worth showing, which is the "draw no stat overlay" signal.
+  // opens can never disagree about a round. Null when there is nothing worth
+  // showing.
   const highlights = useMemo(
     () =>
       buildStatHighlights({
@@ -165,334 +184,234 @@ export default function MediaGridItem({ item, viewerId, onClick }: MediaGridItem
   }, [hasRound, heroPlayer]);
   const roundDateRaw = (item.golf_round as { date?: string | null } | null | undefined)?.date ?? item.created_at;
   const roundDate = hasRound && roundDateRaw ? formatCardDate(roundDateRaw.slice(0, 10)) : null;
+  const summary = !highlights && !activity && hasStats && item.stats_data ? buildStatsSummary({ statsData: item.stats_data, liftUnit }) : null;
 
-  // Determine content to display for non-media tiles.
-  //
-  // STATS BEFORE CAPTION, deliberately. This used to return `item.caption`
-  // first, which meant the rich stat tiles below were unreachable for any post
-  // that had a caption — i.e. nearly all of them ("Golf at Eagle Creek…"
-  // rendered as prose where the score should be). A grid tile is the thing a
-  // visitor clicks, so it has to lead with the number, not the sentence. The
-  // caption is still the fallback for posts that have nothing else.
-  const getTextContent = () => {
-    // A ROUND: course, the number, and who played. Flat by necessity — the
-    // previous treatment stacked a 48px puck, a padded card and an accent bar,
-    // roughly 152px of fixed height inside a tile that is 159px at 390px wide.
-    if (highlights && hasRound) {
-      const toPar = highlights.heroToPar;
-      // The round tile of the dialect (after-the-round spec, Dec 10 2026 —
-      // D7): the date and "78 · 18 H" on top in the label style, the course,
-      // the number in mono with its label, the round trace along the bottom.
-      // The same shrink rules as before: the tile is a square that is only
-      // 124 px at 320, so the course takes one line and the number steps down
-      // there, and the faces drop out first.
-      if (heroPlayer || toPar !== undefined) {
-        return (
-          <div className="ea-mech flex h-full w-full flex-col p-2.5 text-left" data-tile-round="">
-            <div className="ea-mech-micro truncate !text-[9px] !tracking-[0.04em]">
-              {[roundDate, heroPlayer ? String(heroPlayer.score) : null, highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ')}
-            </div>
-            <div className="mt-1 text-xs font-bold leading-tight line-clamp-1 min-[380px]:line-clamp-2" style={{ color: 'var(--mech-text)' }}>
-              {highlights.moment}
-            </div>
-            <div className="mt-auto flex items-end justify-between gap-1">
-              <div className="min-w-0">
-                {/* SEMANTIC COLOUR — DO NOT NEUTRALISE: green at even or under; over par is plain, never red (C1). */}
-                <div
-                  className="ea-mech-readout text-[24px] leading-none min-[380px]:text-[30px]"
-                  style={toPar !== undefined && toPar !== null ? { color: toneVar(totalTone(toPar)) } : undefined}
-                >
-                  {highlights.hero.value}
-                </div>
-                <div className="ea-mech-micro mt-1 truncate !text-[9px]">{highlights.hero.label}</div>
-              </div>
-              {players.length > 0 && (
-                <div className="hidden min-[360px]:block shrink-0">
-                  <TilePlayerStack players={players} />
-                </div>
-              )}
-            </div>
-            {traceHoles && <RoundTrace holes={traceHoles} className="mt-1.5 shrink-0" />}
-          </div>
-        );
-      }
+  // ── What the panel says (rows a and b). STATS BEFORE CAPTION, deliberately:
+  // a tile is the thing a visitor taps, so it leads with the number, not the
+  // sentence. The caption is the plate of a post that has nothing else. ──
+  let title: string | null = null;
+  let value: string | null = null;
+  let valueTone: string | undefined;
+  let secondary: string | null = null;
+  // The plate (a post with no media): the figure that stands where a picture would.
+  let figure: string | null = null;
+  let figureLabel: string | null = null;
+  let plateLine: string | null = null;
+  if (highlights && hasRound) {
+    const toPar = highlights.heroToPar;
+    title = highlights.moment;
+    value = highlights.hero.value;
+    // SEMANTIC COLOUR — DO NOT NEUTRALISE: green at even or under; over par is plain, never red (C1).
+    if (toPar !== undefined && toPar !== null) valueTone = toneVar(totalTone(toPar));
+    const gross = heroPlayer ? String(heroPlayer.score) : null;
+    figure = gross ?? highlights.hero.value;
+    figureLabel = gross && gross !== highlights.hero.value ? 'Score' : highlights.hero.label;
+    plateLine = [roundDate, highlights.meta?.[0]?.replace(/ holes?$/i, ' H')].filter(Boolean).join(' · ') || null;
+  } else if (activity) {
+    const unit = readUnitPreference();
+    title = activity.name;
+    value = activity.distance_m ? formatDistance(activity.distance_m, unit) : null;
+    secondary = formatActivityDuration(activity.moving_s || activity.elapsed_s) || null;
+  } else if (highlights) {
+    title = highlights.moment;
+    value = highlights.hero.value;
+    figure = highlights.hero.value;
+    figureLabel = highlights.hero.label;
+  } else if (summary) {
+    title = summary.primaryLine;
+    secondary = summary.secondaryLine;
+  }
+  // On a plate the figure already is the number: the row does not say it twice.
+  const rowValue = !hasMedia && figure !== null && figure === value ? null : value;
+  const showFaces = players.length > 0;
+  const hasRowA = !!title || !!rowValue;
+  const hasRowB = showFaces || !!traceHoles || !!secondary;
+  const timeShort = tileTimeAgo(item.created_at);
+  const plateKind = hasRound && highlights ? 'round' : activity ? 'activity' : figure !== null ? 'stat' : summary ? 'summary' : 'text';
+
+  const plate = () => {
+    if (plateKind === 'round' || plateKind === 'stat') {
       return (
-        /* The tile is a SQUARE that shrinks with the viewport — 159px at
-           390px, but 152px at 375 and only 124px at 320 (two columns inside
-           px-4 + p-4). This body was tuned at 390 and overflowed 48px at 320,
-           and because the button is overflow-hidden it clipped silently at
-           BOTH ends: the icon off the top, the players off the bottom. So the
-           two decorative rows drop out as the tile gets smaller, in order of
-           how little they carry: the icon first, then the faces. The course,
-           the number and its label always survive. */
-        <div className="flex h-full flex-col items-center justify-center gap-1 p-3">
-          <span className="hidden min-[380px]:flex h-8 w-8 items-center justify-center rounded-full bg-green-600 shrink-0">
-            <FaIcon icon={faGolfBallTee} className="text-white text-sm" />
-          </span>
-          <div className="text-center min-w-0 w-full">
-            <div className="text-xs font-bold text-primary line-clamp-2 leading-tight">
-              {highlights.moment}
-            </div>
-            <div
-              className={`text-2xl font-black leading-none tabular-nums mt-1 ${
-                toPar !== undefined && toPar !== null ? toParColorClass(toPar) : 'text-primary'
-              }`}
-            >
-              {highlights.hero.value}
-            </div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-              {highlights.hero.label}
-            </div>
-            {(players.length > 0 || highlights.meta?.length) && (
-              <div className="text-xs text-tertiary font-medium mt-0.5 truncate">
-                {/* players[] is CREATION order now — the gross under the hero
-                    must belong to the same athlete the hero describes
-                    (viewer's row, else the leader), not whoever was entered
-                    first. Same pick rule as buildPostHeadline. */}
-                {[
-                  players.length > 0
-                    ? String(
-                        (players.find(p => p.isViewer) ??
-                          players.reduce((a, b) => (b.score < a.score ? b : a))).score
-                      )
-                    : null,
-                  highlights.meta?.[0],
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-            )}
-          </div>
-          {players.length > 0 && (
-            <div className="hidden min-[360px]:block">
-              <TilePlayerStack players={players} />
-            </div>
-          )}
+        <div className="ea-tile-plate ea-tile-plate-figure" data-tile-round={plateKind === 'round' ? '' : undefined}>
+          {plateLine && <div className="ea-tile-micro ea-tile-soft ea-tile-clip">{plateLine}</div>}
+          <div className="ea-tile-figure">{figure}</div>
+          {figureLabel && <div className="ea-tile-micro ea-tile-soft ea-tile-clip">{figureLabel}</div>}
         </div>
       );
     }
-
-    // A shared activity: its route as the picture, then what it was — the
-    // feed card's look at tile scale (the generic summary used to print
-    // "Name: Evening Run • Steps: 3592" here).
     if (activity) {
       const def = ACTIVITY_TYPE_DEFS[activity.activity_type];
-      const unit = readUnitPreference();
-      const line = [
-        activity.distance_m ? formatDistance(activity.distance_m, unit) : null,
-        formatActivityDuration(activity.moving_s || activity.elapsed_s),
-      ].filter(Boolean).join(' · ');
       return (
-        <div className="flex h-full w-full flex-col text-left" data-tile-activity="">
+        <div className="ea-tile-plate" data-tile-activity="">
           {activity.route_preview ? (
-            <div className="min-h-0 flex-1 px-3 pt-3 text-brand-fg">
-              <RouteThumb preview={activity.route_preview} className="block h-full w-full" w={160} h={110} />
-            </div>
+            <RouteThumb preview={activity.route_preview} className="block h-full w-full text-brand-fg" w={160} h={110} />
           ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand">
-                <FaIcon icon={activityGlyph(def.icon)} className="text-white text-sm" />
-              </span>
-            </div>
+            <span className="ea-tile-glyph bg-brand text-white">
+              <FaIcon icon={activityGlyph(def.icon)} />
+            </span>
           )}
-          <div className="px-3 pb-3 pt-1.5">
-            <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-primary">
-              <FaIcon icon={activityGlyph(def.icon)} className="text-brand-fg" />
-              <span className="truncate">{activity.name}</span>
-            </div>
-            <div className="text-xs text-secondary tabular-nums truncate">{line}</div>
-          </div>
         </div>
       );
     }
-
-    // Non-golf stat lines keep the schema-driven summary.
-    if (hasStats && item.stats_data) {
-      const summary = buildStatsSummary({ statsData: item.stats_data, liftUnit });
-      if (summary) {
-        return (
-          <div className="flex h-full flex-col items-center justify-center gap-1.5 p-3">
-            {/* Dropped below 380px for the same reason as the golf branch, plus
-                one of its own: this is the only body that also wears the
-                "+ Stats" badge, and in a 124px tile the vertically-centred icon
-                lands under it. The summary text carries the content; the icon
-                is decoration. */}
-            <span className="hidden min-[380px]:flex h-8 w-8 items-center justify-center rounded-full bg-brand shrink-0">
-              <FaIcon icon={faChartLine} className="text-white text-sm" />
-            </span>
-            <div className="text-center">
-              <div className="text-xs font-bold text-primary line-clamp-2 leading-tight">
-                {summary.primaryLine}
-              </div>
-              {summary.secondaryLine && (
-                <div className="text-xs text-brand-fg-strong font-semibold line-clamp-1 mt-0.5">
-                  {summary.secondaryLine}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      }
+    if (plateKind === 'summary') {
+      return (
+        <div className="ea-tile-plate">
+          <span className="ea-tile-glyph bg-brand text-white">
+            <FaIcon icon={item.sport_key === 'golf' ? faGolfBallTee : faChartLine} />
+          </span>
+        </div>
+      );
     }
-
     // Text-only posts: the caption IS the content.
-    if (item.caption) {
-      return item.caption;
-    }
-
-    // Final fallback
-    return 'Post';
+    return (
+      <div className="ea-tile-plate ea-tile-plate-text">
+        <p className="ea-tile-caption text-secondary">{item.caption || 'Post'}</p>
+      </div>
+    );
   };
+
+  const panel = (
+    <div className="ea-tile-panel" data-tile-panel="">
+      {hasRowA && (
+        <div className="ea-tile-row" data-tile-row="a">
+          {title && <span className="ea-tile-title">{title}</span>}
+          {rowValue && (
+            /* A score is a few characters and leads the row; a longer value ("8.42 km") is said smaller, so the name keeps its room. */
+            <span className={`ea-tile-score ${rowValue.length > 4 ? 'ea-tile-score-long' : ''}`} data-tile-score="" style={!hasMedia && valueTone ? { color: valueTone } : undefined}>
+              {rowValue}
+            </span>
+          )}
+        </div>
+      )}
+      {hasRowB && (
+        <div className="ea-tile-row" data-tile-row="b">
+          {showFaces && <TilePlayerStack players={players} />}
+          {traceHoles ? (
+            /* A round's trace: on a photo its plain bars are light in both themes. */
+            <div className={`ea-tile-trace ${hasMedia ? 'ea-mech ea-golf-media-trace bg-transparent' : ''}`}>
+              <RoundTrace holes={traceHoles} />
+            </div>
+          ) : (
+            secondary && <span className="ea-tile-meta ea-tile-soft ea-tile-clip">{secondary}</span>
+          )}
+        </div>
+      )}
+      <div className="ea-tile-row ea-tile-meta ea-tile-soft" data-tile-row="c">
+        {/* An outline on purpose (Oct 4 2026): this heart is a COUNT, never the
+            viewer's state — a filled one read as "liked". */}
+        <span className="ea-tile-count" aria-label={`${item.likes_count} ${item.likes_count === 1 ? 'like' : 'likes'}`}>
+          <FaIcon icon={faHeartRegular} />
+          {item.likes_count}
+        </span>
+        <span className="ea-tile-count" aria-label={`${item.comments_count} ${item.comments_count === 1 ? 'comment' : 'comments'}`}>
+          <FaIcon icon={faComment} />
+          {item.comments_count}
+        </span>
+        {timeShort && (
+          <time className="ea-tile-time" dateTime={item.created_at} aria-label={tileTimeLabel(item.created_at) ?? undefined}>
+            {timeShort}
+          </time>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <button
       onClick={onClick}
       data-post-id={item.id}
-      /* One edge for EVERY tile. This used to ring only golf/stats tiles, in
-         pastels with no dark: variant — so in dark mode a stats tile wore a
-         near-white halo and a plain tile wore nothing. */
-      className="relative aspect-square rounded-xl overflow-hidden transition-all duration-300 group bg-surface-sunken border border-border hover:border-border-strong hover:shadow-lg hover:scale-105"
+      data-tile={hasMedia ? (isVideo ? 'video' : 'image') : plateKind}
+      data-tile-media={hasMedia ? 'yes' : 'no'}
+      /* One edge for EVERY tile, in both themes. The hover feedback is for a
+         pointer only (Tailwind's `hover:` sits behind `@media (hover: hover)`):
+         a firmer edge, a lift, and the picture easing in — the tile itself
+         keeps its place, so it never covers its neighbours. */
+      className="ea-tile group relative aspect-square rounded-xl overflow-hidden bg-surface-sunken border border-border text-left transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-lg"
     >
-      {/* Media thumbnail */}
       {hasMedia && firstMedia ? (
-        <div className="w-full h-full">
-          {isVideo ? (
-            <MediaTile
-              src={firstMedia.media_url}
-              thumbnailUrl={firstMedia.thumbnail_url}
-              blurHash={firstMedia.blur_hash}
-              kind="video"
-              alt={item.caption || 'Video'}
-              className="w-full h-full"
-            />
-          ) : (
-            <OptimizedImage
-              src={firstMedia.media_url}
-              alt={item.caption || 'Media'}
-              width={300}
-              height={300}
-              className="w-full h-full object-cover"
-            />
-          )}
-        </div>
-      ) : (
-        // Text/stats post (no media)
-        <div className={`w-full h-full flex items-center justify-center ${
-          hasRound
-            ? ''
-            : hasStats
-            ? 'bg-gradient-to-br from-violet-50 via-purple-50 to-violet-100 dark:from-violet-950/40 dark:via-purple-950/40 dark:to-violet-950/60'
-            : 'bg-gradient-to-br from-gray-50 to-gray-100 dark:from-stone-900 dark:to-stone-800'
-        }`}>
-          <div className={`text-center w-full ${activity || hasRound ? 'h-full' : ''}`}>
-            {typeof getTextContent() === 'string' ? (
-              <p className="text-sm text-secondary line-clamp-4 px-4">
-                {getTextContent()}
-              </p>
+        <>
+          {/* The media always fills the whole tile, behind the panel. */}
+          <div
+            className="absolute inset-0 transition-transform duration-300 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+            onErrorCapture={onStillError}
+            data-tile-media-layer=""
+          >
+            {isVideo ? (
+              stillFailed ? (
+                <MediaTile src={firstMedia.media_url} thumbnailUrl={null} kind="video" alt={item.caption || 'Video'} className="h-full w-full" sizes="(max-width: 640px) 50vw, 280px" />
+              ) : (
+                <MediaTile
+                  src={firstMedia.media_url}
+                  thumbnailUrl={firstMedia.thumbnail_url}
+                  blurHash={firstMedia.blur_hash}
+                  kind="video"
+                  alt={item.caption || 'Video'}
+                  className="h-full w-full"
+                  sizes="(max-width: 640px) 50vw, 280px"
+                />
+              )
             ) : (
-              getTextContent()
+              <MediaTile
+                src={firstMedia.media_url}
+                blurHash={firstMedia.blur_hash}
+                kind="image"
+                alt={item.caption || 'Media'}
+                className="h-full w-full"
+                sizes="(max-width: 640px) 50vw, 280px"
+              />
             )}
           </div>
+          {panel}
+        </>
+      ) : (
+        /* No media (or media that failed): a plate in the same tile shape,
+           with the same bottom panel under it — in flow, so the plate and
+           the panel can never sit on each other. A round's plate wears the
+           mechanical dialect, as every listed round does. */
+        <div
+          className={`ea-tile-body ${
+            plateKind === 'round'
+              ? 'ea-mech'
+              : plateKind === 'text'
+              ? 'bg-gradient-to-br from-gray-50 to-gray-100 dark:from-stone-900 dark:to-stone-800'
+              : 'bg-gradient-to-br from-violet-50 via-purple-50 to-violet-100 dark:from-violet-950/40 dark:via-purple-950/40 dark:to-violet-950/60'
+          }`}
+        >
+          {plate()}
+          {panel}
         </div>
       )}
 
-      {/* Score band over a photo — MediaStatStrip at tile scale. The scrim is
-          always painted because the photo underneath is whatever the athlete
-          shot, and the band is always visible (not hover-gated) because the
-          grid is mostly viewed on a phone. */}
-      {hasMedia && highlights && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2 pb-1.5 pt-6">
-          <div className="flex items-end justify-between gap-1.5">
-            <span className="min-w-0 truncate text-[10px] font-semibold text-white/90 drop-shadow">
-              {highlights.moment}
+      {/* Corner badges: what the tile is, never what it scored. */}
+      <div className="ea-tile-badges" data-tile-badges="">
+        <span className="flex min-w-0 flex-wrap gap-1">
+          {/* Hidden from the profile — the owner's own grid only. */}
+          {item.profile_hidden && (
+            <span className="ea-tile-badge bg-black/70 text-white" data-tile-profile-hidden="">
+              <FaIcon icon={faEyeSlash} />
+              Hidden
             </span>
-            <span className="shrink-0 text-lg font-black leading-none text-white drop-shadow tabular-nums">
-              {highlights.hero.value}
-            </span>
-          </div>
-          {players.length > 0 && (
-            <div className="mt-1">
-              <TilePlayerStack players={players} onDark />
-            </div>
           )}
-          {/* A round with a photo: its trace along the bottom of the fade. */}
-          {traceHoles && (
-            <div className="ea-mech ea-golf-media-trace mt-1 bg-transparent">
-              <RoundTrace holes={traceHoles} />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Overlay with indicators */}
-      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all">
-        {/* Top indicators */}
-        <div className="absolute top-2 right-2 flex gap-1">
-          {/* Not on golf tiles: the score band/stat body already says it, and
-              two labels for one fact is noise at this size. */}
-          {hasStats && !hasRound && !activity && (
-            <span className="px-2 py-1 bg-brand text-white text-xs font-semibold rounded-full">
-              + Stats
+          {item.is_tagged && !item.is_own_post && (
+            <span className="ea-tile-badge bg-green-600 text-white">
+              <FaIcon icon={faUserTag} />
+              Tagged
             </span>
+          )}
+        </span>
+        <span className="flex shrink-0 gap-1">
+          {/* Only when the panel says nothing about the stats: two labels for one fact is noise at this size. */}
+          {hasStats && !hasRowA && (
+            <span className="ea-tile-badge bg-brand text-white">+ Stats</span>
           )}
           {mediaCount > 1 && (
-            <span className="px-2 py-1 bg-black/60 text-white text-xs font-semibold rounded-full">
-              <FaIcon icon={faLayerGroup} className="mr-1" />
+            <span className="ea-tile-badge bg-black/60 text-white" data-tile-count="" aria-label={`${mediaCount} items`}>
+              <FaIcon icon={faLayerGroup} />
               {mediaCount}
             </span>
           )}
-        </div>
-
-        {/* Bottom info: hover-revealed on fine pointers, ALWAYS visible on
-            coarse ones — touch has no hover, so without pointer-coarse: this
-            row simply did not exist on phones. Lifted above the score band
-            when there is one — same nudge TaggedTile makes for its
-            attribution strip. */}
-        <div className={`absolute left-0 right-0 p-2 bg-gradient-to-t from-black to-transparent opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity ${
-          hasMedia && highlights ? 'bottom-10' : 'bottom-0'
-        }`}>
-          <div className="flex items-center justify-between text-white text-xs">
-            <div className="flex items-center gap-2">
-              <span>
-                {/* An outline on purpose (Oct 4 2026): this heart is a COUNT,
-                    never the viewer's state — a filled one read as "liked". */}
-                <FaIcon icon={faHeartRegular} className="mr-1" />
-                {item.likes_count}
-              </span>
-              <span>
-                <FaIcon icon={faComment} className="mr-1" />
-                {item.comments_count}
-              </span>
-            </div>
-            {/* Counts always fit; the relative time does not — a 124px tile
-                (two cols at 320px) can't hold "about 2 hours ago" beside
-                them. Same width gate as the decorative rows above. */}
-            <span className="text-gray-200 hidden min-[380px]:inline">
-              {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
-            </span>
-          </div>
-        </div>
+        </span>
       </div>
-
-      {/* Hidden from the profile — the owner's own grid only. */}
-      {item.profile_hidden && (
-        <div className="absolute top-2 left-2" data-tile-profile-hidden="">
-          <span className="px-2 py-1 bg-black/70 text-white text-xs font-semibold rounded-full">
-            <FaIcon icon={faEyeSlash} className="mr-1" />
-            Hidden
-          </span>
-        </div>
-      )}
-
-      {/* Tagged indicator */}
-      {item.is_tagged && !item.is_own_post && (
-        <div className="absolute top-2 left-2">
-          <span className="px-2 py-1 bg-green-600 text-white text-xs font-semibold rounded-full">
-            <FaIcon icon={faUserTag} className="mr-1" />
-            Tagged
-          </span>
-        </div>
-      )}
     </button>
   );
 }

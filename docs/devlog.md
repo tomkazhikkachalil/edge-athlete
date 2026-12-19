@@ -1,5 +1,25 @@
 # Development Log
 
+## December 18, 2026 (22:38) — The profile grid tile: one shell, one bottom panel, sized from the tile
+
+Tom's spec ("Profile grid tile: fix and make fully responsive"). Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".
+
+**What was wrong.** On a tile with media the score band and the social row were two separately placed layers: they overlapped, the scrim stopped partway down the picture in a hard line, and the faces were cut.
+
+**Changed.** Every tile is one shell (the media, or a plate where there is none) and one bottom panel whose height is its content's: the name and the number, the faces and the hole strip, the counts and the time, as rows in flow. One eased fade behind it down to the tile's edge. A photo that cannot load becomes the plate. Every size inside a tile is a multiple of a hundredth of the TILE's width (container units), between a minimum and a maximum; the grid's columns come from the grid's own width. Hover feedback is behind `(hover: hover)` and no longer grows the tile over its neighbours.
+
+**Values (mine, Tom said to choose).** Columns: a minimum tile of 120 to 208 px, giving 2 / 2 / 2 / 4 / 4 / 5 / 5 columns at 320 / 375 / 430 / 768 / 1024 / 1440 / 1920 and tiles of 125 to 227 px. Text: never under 10 px; name 11 to 16, score 17 to 30, face 16 to 26.
+
+**Outside the tile file, and why.** `RoundTrace` draws its heights in `--trace-u` (1 px unless a host sets it), so the strip grows with the tile and is unchanged everywhere else. The Media tab's and the Stats hub's grids take the new column rule. The same tile is drawn by the Training tab, the event page and an organization's posts: it changes there too, their grids do not.
+
+**Proof.** `npm run verify` exit 0 (779 files, 7,957 tests); audit, guardrails, blocklists exit 0. `e2e/profile-grid-tile.spec.ts` draws 16 tiles from a fixture (photo, several items, video with and without a poster, rounds with and without media, shared rounds with five faces, activities, a stat line, text, two photos that fail, Tagged and Hidden badges) at seven widths in light and dark and measures them: passed on desktop, mobile and webkit-mobile (staging, local build). Screenshots read by eye at 320 dark, 375 light, 430 light (WebKit), 768 dark, 1440 light. Existing tests that open tiles passed: likes, post-views, profile-buckets, results-hide (desktop and mobile), golf-profile, training-past-workouts (mobile).
+
+**Found, not from this change.** `e2e/activities-profile.spec.ts` (mobile) fails after its tile steps pass: it expects a tap on an activity's FEED card to open the activity page, and since #1810 a feed tap opens the post as a popup. This branch does not touch the feed card. Not fixed here.
+
+**Not covered.** The Tagged tab's tile (its own component). A browser without container units (iOS 15) gets one fixed scale: no such device here to look at. Not run: android, brave-android, firefox-mobile, the tablet projects, a real phone. The fixture's pictures are one test image, so the fade was not judged against real photos. A round's date on a plate still comes from the post's UTC day when the round has none (as before).
+
+**Also (owed from 22:02).** The fill-in of older workout posts ran on production after Tom's backup: 23 filled, 0 skipped; a recount shows 0 left to fill and 27 with muscles. Undo file on Tom's Desktop (`edge-athlete-muscle-backfill-undo-prod-2026-12-18.json`).
+
 ## December 18, 2026 (21:31) — Group chats: a picture, the members' faces without one, a notice for every change
 
 The fifth and last pull request of Tom's Dec 18 list. Migration 349 (one new table). Spec: `docs/specs/messaging.md`, "The group's picture and its notices".
