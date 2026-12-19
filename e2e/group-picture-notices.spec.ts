@@ -35,7 +35,9 @@ async function groupPictureAndNotices(browser: Browser) {
     expect(res.status(), await readErrorBody(res)).toBe(201);
     // Bravo has read everything so far: whatever is unread later came from this test's notices (it must be nothing).
     await admin.from('conversation_participants').update({ last_read_at: new Date().toISOString() }).eq('conversation_id', conversationId).eq('profile_id', bravo.id);
-    const bellsBefore = (await bells(bravo.id)).length;
+    // A message's own bell carries its `message_id` and is written AFTER the send is answered (chat speed), so it
+    // can land at any moment: only a bell that is not for a message could have come from a notice.
+    const noticeBells = async (userId: string) => (await bells(userId)).filter(b => !(b.metadata as { message_id?: string } | null)?.message_id);
 
     const page = await ctxA.newPage();
     await page.goto(`/messages?c=${conversationId}`);
@@ -120,7 +122,7 @@ async function groupPictureAndNotices(browser: Browser) {
     expect(listed.unread_count).toBe(0);
     expect(listed.name).toBe(`Renamed ${stamp}`);
     expect(listed.last_message?.content, 'the list still previews the last MESSAGE').toBe(`hello ${stamp}`);
-    expect((await bells(bravo.id)).length).toBe(bellsBefore);
+    expect(await noticeBells(bravo.id), 'no notice rang the other member\'s bell').toEqual([]);
 
     // ── 6. A reload draws the same notices from the thread read. ──
     await pageB.reload();
