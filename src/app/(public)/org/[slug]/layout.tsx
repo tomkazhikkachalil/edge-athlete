@@ -1,5 +1,6 @@
-import { notFound } from 'next/navigation';
-import { getCachedNewsBanner, getCachedNotices, getCachedPages, getCachedSite, getCachedSitemapSites, getCachedTeams } from '@/lib/org-sites/cached';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { getCachedForward, getCachedNewsBanner, getCachedNotices, getCachedPages, getCachedSite, getCachedSitemapSites, getCachedTeams } from '@/lib/org-sites/cached';
+import { orgSitePath } from '@/lib/org-sites/urls';
 import { utcToday } from '@/lib/competitions/golf-weeks';
 import { navTeamsVisible } from '@/lib/org-sites/private';
 import { siteHead } from '@/lib/org-sites/metadata';
@@ -68,7 +69,14 @@ export default async function OrgSiteLayout({
 }) {
   const { slug } = await params;
   const site = await getCachedSite(slug);
-  if (!site) notFound();
+  if (!site) {
+    // 350 (Dec 19 2026): an address a live site has left forwards to that
+    // site's home, permanently. A layout cannot see the rest of the path, so
+    // a deep link under an old address lands on the new home page.
+    const moved = await getCachedForward(slug);
+    if (moved) permanentRedirect(orgSitePath(moved));
+    notFound();
+  }
   // R3: public custom pages join the nav after the module links. P0-2: the
   // announcements sent "on the site until …" feed the notice band.
   // L1: the header's Teams dropdown — only when the teams page is public.

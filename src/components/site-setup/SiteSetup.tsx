@@ -273,7 +273,55 @@ export default function SiteSetup() {
     runCheck(value);
   };
 
-  const addressStatus: { text: string; tone: 'free' | 'bad' | 'wait' } = existing
+  // ── Changing the address of a site that exists (step 3, Dec 19 2026) ───────
+  // Its own act, sent at once (the address is not part of the draft): the old
+  // address keeps forwarding and is kept for this site for twelve months.
+  const [changing, setChanging] = useState(false);
+  const [changeBusy, setChangeBusy] = useState(false);
+  const startChange = async () => {
+    setChanging(true);
+    try {
+      const res = await fetch(`/api/${plural}/${orgId}/site/slug-options`);
+      if (res.ok) setIdeas(((await res.json()) as { suggestions?: { slug: string; available: boolean }[] }).suggestions ?? []);
+    } catch {
+      // The ideas are a help, not a need: the field still checks what is typed.
+    }
+  };
+  const stopChange = () => {
+    setChanging(false);
+    setSlug(existing?.subdomain ?? '');
+    setCheck(null);
+    setChecking(false);
+    checkSeq.current++;
+  };
+  const changeAddress = async () => {
+    if (!existing || slug === existing.subdomain) return;
+    setChangeBusy(true);
+    try {
+      const res = await fetch(`/api/${plural}/${orgId}/site/address`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subdomain: slug }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; subdomain?: string };
+      if (!res.ok || !body.subdomain) {
+        showError('Website', body.error || 'Could not change the address');
+        return;
+      }
+      setExisting({ ...existing, subdomain: body.subdomain });
+      setSlug(body.subdomain);
+      setChanging(false);
+      setCheck(null);
+      showNotice('Website', 'Address changed. The old one forwards to it.');
+    } catch {
+      showError('Website', 'Could not change the address');
+    } finally {
+      setChangeBusy(false);
+    }
+  };
+  const editingAddress = !existing || changing;
+
+  const addressStatus: { text: string; tone: 'free' | 'bad' | 'wait' } = existing && (!changing || slug === existing.subdomain)
     ? { text: 'Yours', tone: 'free' }
     : !slug
       ? { text: 'Type an address', tone: 'wait' }
@@ -287,7 +335,7 @@ export default function SiteSetup() {
               ? { text: 'Not allowed', tone: 'bad' }
               : { text: 'Free', tone: 'free' };
   const addressOk = !!existing || addressStatus.tone === 'free';
-  const addressReason = !existing && check && check.slug === slug
+  const addressReason = editingAddress && check && check.slug === slug
     ? check.availability === 'invalid'
       ? 'Lowercase letters, numbers and hyphens. At least 3 characters.'
       : check.verdict !== 'ok' && check.availability === 'available'
@@ -617,7 +665,7 @@ export default function SiteSetup() {
                   <input
                     id="setup-address"
                     value={slug}
-                    readOnly={!!existing}
+                    readOnly={!editingAddress}
                     onChange={e => onSlug(e.target.value)}
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -634,8 +682,45 @@ export default function SiteSetup() {
                   </span>
                 </div>
                 {addressReason && <p className="text-sm text-amber-700 dark:text-amber-300">{addressReason}</p>}
+                {existing && isOwner && !changing && (
+                  <button
+                    type="button"
+                    onClick={() => void startChange()}
+                    className="ea-interactive min-h-[44px] self-start rounded-lg border border-border-strong px-4 text-sm font-semibold text-secondary"
+                    data-setup-address-change=""
+                  >
+                    Change address
+                  </button>
+                )}
+                {existing && changing && (
+                  <div className="flex flex-col gap-3" data-setup-address-changing="">
+                    <p className="text-sm text-secondary">
+                      The address changes as soon as you press the button. Your old address, {host}/{existing.subdomain}, keeps working: it forwards to the new one and is kept for you for 12 months.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void changeAddress()}
+                        disabled={changeBusy || slug === existing.subdomain || addressStatus.tone !== 'free'}
+                        className="ea-interactive min-h-[44px] rounded-lg bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50"
+                        data-setup-address-apply=""
+                      >
+                        {changeBusy ? 'Changing' : 'Use this address'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopChange}
+                        disabled={changeBusy}
+                        className="ea-interactive min-h-[44px] rounded-lg border border-border-strong px-4 text-sm font-semibold text-secondary"
+                        data-setup-address-keep=""
+                      >
+                        Keep my address
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              {!existing && ideas.length > 0 && (
+              {editingAddress && ideas.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <span className={LABEL}>Ideas</span>
                   <div className="flex flex-wrap gap-2">

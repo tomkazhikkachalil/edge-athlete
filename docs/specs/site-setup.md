@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 1 | The five-step setup for golf, the phone notice | **built Dec 19 2026** (below) |
 | 2 | Sections as the only layout control: the home page built from the sections that are on, in list order; the drag-and-resize editor parked | **first part built Dec 19 2026** (below); the editor is still open |
-| 3 | Address: the new rule, suggestions, an old address forwards for 12 months | not started (migration) |
+| 3 | Address: the new rule, suggestions, an old address forwards for 12 months | **changing and forwarding built Dec 19 2026** (migration 350, below); the rule itself (dropping the city) waits for Tom |
 | 4 | Forms and entries; Site admin Home, Registrations, Forms; the notification settings of setup step 5 | not started (migration) |
 | 5 | Team and permissions (nine switches, role presets, a log) | not started (migration) |
 | 6 | Guests and the People screen | not started (migration) |
@@ -76,7 +76,21 @@ A section is on when its FIRST module is. The setup turns off the modules golf h
 
 **Not done in step 2, and why.** The editor is not closed. It is still the only place to write the cover's words, news posts, sponsors, documents and custom pages; closing it before the site admin of step 4 exists would leave those with no door. A site already arranged in the editor keeps its arrangement until Tom says what should happen to it. The public names of two sections still differ from the setup's ("Gallery" and "Courses" on the site, "Photos" and "Where we play" in the setup).
 
+## Step 3, first part: changing the address (Dec 19 2026, migration 350)
+
+- **The table.** `org_site_old_addresses` (350): one row per address a site has LEFT (`subdomain` the key, `site_id`, `retired_at`, `reserved_until`, `retired_by`). Service role only; RLS on, no policies. It is also the record of who changed the address and when (no authority-log action exists for it).
+- **The rules** are pure, `src/lib/org-sites/address-change.ts` (pinned by its test): kept for 12 months (`reservedUntil`); closed to every other organization while kept, always open to the site that left it (`oldAddressBlocks`); a site keeps at most THREE old addresses at a time (`ADDRESS_HELD_MAX` — without a ceiling a site could collect addresses by changing again and again).
+- **One writer and reader,** `src/lib/org-sites/address-server.ts`. `POST /api/{leagues,clubs}/[id]/site/address` (`manage_org`, the `org-site` bucket) passes the SAME availability and identity rules a new site's address passes (`server.ts slugAvailability`, `slug-policy.ts judgeSlug`), keeps the address being left, frees the row of the one being taken, then moves the site (the unique index on the address is the last word on "taken"; a failed move takes the kept row back). Both addresses' caches are purged.
+- **Availability everywhere.** `slugAvailability`, the ideas (`slugOptionsGET`) and `mintSubdomain` read the old addresses: another site's kept address is "taken". An organization that has a site is asking about a change, so its own old addresses read free.
+- **Forwarding.** `/org/[slug]/layout.tsx`: when no live site has the address, `getCachedForward` (same `org-site:{slug}` tag) answers the current address of the live site that left it and the layout answers a permanent redirect to that site's HOME. A layout cannot see the rest of the path, so a deep link under an old address lands on the new home page. A draft site's old address does not forward (it has no public page). An address keeps forwarding after the 12 months until somebody else takes it.
+- **The door.** The setup's Address step on a site that exists: the owner sees "Change address"; the field unlocks with the ideas and the same lamp; "Use this address" changes it AT ONCE (the address is not part of the draft) and says so; "Keep my address" backs out.
+- **Safe before 350 runs:** every read treats the missing table as "no old address"; the change answers 503 "not available yet".
+
+**Not done in step 3.** The address rule is unchanged: it must still carry the organization's own identity (`slug-policy.ts`). The spec drops the city; that undoes the anti-squatting rule Tom asked for, so it waits for his answer. The spec's extra reserved words and the block list for well-known leagues and brands are not added. The redirect is a 308 (Next's permanent redirect), not a 301.
+
 ### Tests
+
+`src/lib/org-sites/__tests__/address-change.test.ts`; `e2e/org-site-address-change.spec.ts` (the Address step at 1280 px and 390 px, the row, the forward and its status, another club refused on the ideas and on create, going back, the same address twice, a stranger refused).
 
 `src/lib/org-sites/__tests__/nav-more.test.ts`; the order in `setup.test.ts`; `e2e/org-site-section-list.spec.ts` (`@mobile`: the setup through its API with every section on, the draft's order, then the live site at 1280 px — Home and six, More opens inside the screen and its link works — and at 375 px, the whole list in the Menu).
 

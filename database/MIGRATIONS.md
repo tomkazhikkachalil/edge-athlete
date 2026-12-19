@@ -1215,3 +1215,9 @@ Staging: applied Dec 18 2026, the expected row; `npm run check:schema` exit 0. P
 `349_conversation_events.sql` (Tom, Dec 18 2026). One new table, `conversation_events` (`id`, `conversation_id` → conversations ON DELETE CASCADE, `actor_id` and `target_id` → profiles ON DELETE SET NULL, `kind` checked to renamed / picture_changed / picture_removed / added / removed / left, `detail` up to 200 characters, `created_at`), three indexes, RLS on with one SELECT policy (a member of the conversation reads), grants: `authenticated` SELECT only, `service_role` ALL, nothing for `anon`. The table is added to the `supabase_realtime` publication. No function, no policy and no column on `messages` or `conversations` changes: a notice is not a message. Runs BEFORE its code (the thread route selects the table). Reversal in the file's header. Expected row: `349 APPLIED | 7 | 1 | 3 | 1 | true | false | 0 | 349`.
 
 Staging: applied Dec 18 2026, the expected row; `npm run check:schema` exit 0. Production: applied Dec 18 2026 by Tom, the same row; `npm run check:schema:prod` exit 0.
+
+## A site's old web addresses (migration 350, Dec 19 2026)
+
+`350_org_site_old_addresses.sql` (Tom's website design, spec v2 section 5.3). One new table, `org_site_old_addresses` (`subdomain` the key, lowercase, 3 to 63 characters; `site_id` → org_sites ON DELETE CASCADE; `retired_at`; `reserved_until`; `retired_by` → profiles ON DELETE SET NULL), two indexes (`site_id`, `retired_by`), RLS on with no policies, grants to the service role only. One writer and reader: `src/lib/org-sites/address-server.ts`. No backfill. The code is safe before it runs (a missing table reads as "no old address"; the change endpoint answers 503). Expected row: `350 APPLIED | 5 | 0 | 2 | true | false | false | 0 | 350`.
+
+Staging: applied Dec 19 2026, the expected row; `npm run check:schema` exit 0. Production: applied Dec 19 2026 by Tom, the same row; `npm run check:schema:prod` exit 0.

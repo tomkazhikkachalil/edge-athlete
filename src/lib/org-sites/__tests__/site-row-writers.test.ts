@@ -14,6 +14,7 @@ const ALLOWED = new Set([
   'src/lib/org-sites/server.ts', // create, live/offline, slug (not draft content)
   'src/lib/org-sites/logo-server.ts', // logo_path stays live by design
   'src/lib/org-sites/domain-server.ts', // custom domain lifecycle
+  'src/lib/org-sites/address-server.ts', // the address change (350): `subdomain` only, which is not draft content — a publish never rewrites it
   'src/lib/orgs/pending-org.ts', // provisioning a pending org's site
   'src/lib/authority/recovery-server.ts', // the support team's hold / restore
 ]);
