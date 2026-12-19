@@ -2,6 +2,7 @@
 
 import LazyImage from '@/components/LazyImage';
 import { getRelativeTime, getLastMessagePreview } from '@/components/messages/ConversationItem';
+import GroupFaces from '@/components/messages/GroupFaces';
 import { conversationIdentity, isConversationPartnerOnline } from './conversation-identity';
 import type { Conversation } from '@/types/messages';
 import FaIcon from '@/components/FaIcon';
@@ -53,9 +54,16 @@ export default function DockConversationRow({
               className="w-full h-full object-cover"
             />
           ) : (
-            <span className="w-full h-full flex items-center justify-center text-xs font-semibold text-brand-fg-strong">
-              {identity.initials}
-            </span>
+            <GroupFaces
+              conversation={conversation}
+              viewerId={currentUserId}
+              className="w-full h-full text-xs"
+              fallback={
+                <span className="w-full h-full flex items-center justify-center text-xs font-semibold text-brand-fg-strong">
+                  {identity.initials}
+                </span>
+              }
+            />
           )}
         </span>
         {identity.isGroup && (

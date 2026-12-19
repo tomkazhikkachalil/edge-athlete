@@ -14,6 +14,10 @@ import { useThreadScroll } from './useThreadScroll';
 import TypingIndicator from './TypingIndicator';
 import GroupSettingsModal from './GroupSettingsModal';
 import CoChatBanner from './CoChatBanner';
+import GroupFaces from './GroupFaces';
+import ChatNoticeLine from './ChatNoticeLine';
+import { useChatNotices } from './useChatNotices';
+import { chatTimeline } from '@/lib/messages/notices';
 import { COCHAT_PLACEHOLDER, bubbleRole, coChatHeader, sendRefusal } from '@/lib/family/cochat';
 import PostDetailModal from '@/components/PostDetailModal';
 import GifPickerModal from '@/components/GifPickerModal';
@@ -109,6 +113,18 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
   // scrollTop (Oct 14 2026 — column-reverse scrolled badly on WebKit and had
   // no rules: no landing at the latest, no keeping your place, no pill).
   const ordered = useMemo(() => messages.slice().reverse(), [messages]);
+  // The notices (349) sit among the messages by time. A live notice brings
+  // the conversation as it now is: its name, its picture, the people in it.
+  const { notices, addNotices } = useChatNotices(conversationId, 'chatnotices', fresh => {
+    setConversation(prev => (prev && prev.id === fresh.id ? { ...prev, name: fresh.name, avatar_url: fresh.avatar_url, participants: fresh.participants } : prev));
+  });
+  // `previous` is the message before this one (notices apart): the sender label's rule.
+  const timeline = useMemo(() => {
+    const index = new Map(ordered.map((m, i) => [m.id, i]));
+    return chatTimeline(ordered, notices).map(item =>
+      item.kind === 'notice' ? item : { ...item, previous: ordered[(index.get(item.message.id) ?? 0) - 1] as Message | undefined }
+    );
+  }, [ordered, notices]);
   const newest = messages[0] ?? null;
   const oldest = messages.length > 0 ? messages[messages.length - 1] : null;
   const scroll = useThreadScroll({
@@ -141,6 +157,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
         if (cancelled) return;
         setConversation(d.conversation);
         setMessages(d.messages || []);
+        addNotices(d.events);
         setHasMore(d.has_more ?? false);
         setNextCursor(d.next_cursor ?? null);
 
@@ -255,6 +272,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
       if (res.ok) {
         const d = await res.json();
         setMessages(prev => [...prev, ...(d.messages || [])]);
+        addNotices(d.events);
         setHasMore(d.has_more ?? false);
         setNextCursor(d.next_cursor ?? null);
       } else {
@@ -265,7 +283,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
     } finally {
       setLoadingMore(false);
     }
-  }, [conversationId, nextCursor, loadingMore, beforePrepend]);
+  }, [conversationId, nextCursor, loadingMore, beforePrepend, addNotices]);
 
   // Infinite scroll — load older messages when sentinel enters view
   useEffect(() => {
@@ -742,6 +760,17 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
               width={40}
               height={40}
             />
+          ) : conversation ? (
+            <GroupFaces
+              conversation={conversation}
+              viewerId={currentUserId}
+              className="w-10 h-10 text-sm"
+              fallback={
+                <div className="w-10 h-10 rounded-full bg-violet-500 flex items-center justify-center text-white font-semibold text-sm shrink-0">
+                  {getInitials(getHeaderAvatarName())}
+                </div>
+              }
+            />
           ) : (
             <div className="w-10 h-10 rounded-full bg-violet-500 flex items-center justify-center text-white font-semibold text-sm shrink-0">
               {getInitials(getHeaderAvatarName())}
@@ -934,7 +963,13 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
           )}
 
           <div ref={contentRef}>
-            {ordered.map((msg, index) => (
+            {timeline.map(item => {
+              if (item.kind === 'notice') {
+                return <ChatNoticeLine key={`notice-${item.notice.id}`} notice={item.notice} viewerId={currentUserId} />;
+              }
+              const msg = item.message;
+              const previous = item.previous;
+              return (
               <div
                 key={msg.id}
                 ref={(el) => {
@@ -948,7 +983,7 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
                 <MessageBubble
                   message={msg}
                   isOwn={msg.sender_id === currentUserId}
-                  showSender={shouldShowSender(msg, ordered[index - 1])}
+                  showSender={shouldShowSender(msg, previous)}
                   onDelete={handleDeleteMessage}
                   onViewPost={setViewingPostId}
                   onToggleReaction={handleToggleReaction}
@@ -962,11 +997,12 @@ export default function ChatWindow({ conversationId, onBack, autoFocusComposer =
                   roleLabel={bubbleRole(conversation?.participants.find(p => p.profile_id === msg.sender_id))}
                 />
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Empty state */}
-          {messages.length === 0 && !loading && (
+          {messages.length === 0 && notices.length === 0 && !loading && (
             <div className="flex flex-col items-center justify-center h-full text-center py-12">
               <div className="w-14 h-14 bg-surface-sunken rounded-full flex items-center justify-center mb-3">
                 <FaIcon icon={faMessage} className="text-decor text-xl" />

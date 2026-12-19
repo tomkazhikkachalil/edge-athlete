@@ -189,6 +189,17 @@ export async function GET(
       unreadQuery = unreadQuery.gt('created_at', myParticipant.last_read_at);
     }
     const unreadPending = unreadQuery.then(r => r);
+    // The notices (349) that fall inside this page: from the page's oldest
+    // message (everything, on the last page) up to the cursor (now, on the
+    // first page). An ordinary group only.
+    const { hasNotices, readConversationEvents } = await import('@/lib/messages/events-server');
+    // `events_since` (an open chat that just heard of a notice on the live
+    // channel): the notices from that moment on, whatever the page holds.
+    const rawSince = searchParams.get('events_since');
+    const eventsSince = rawSince && !Number.isNaN(Date.parse(rawSince)) ? new Date(rawSince).toISOString() : null;
+    const eventsPending = hasNotices(conv)
+      ? readConversationEvents(supabase, conversationId, eventsSince ? { after: eventsSince } : { after: hasMore ? nextCursor : null, before: cursor })
+      : Promise.resolve([]);
 
     // Shared content for the page's non-deleted messages — the shared posts,
     // the shared profiles, then the post owners' visibility and the viewer's
@@ -498,6 +509,7 @@ export async function GET(
         my_participant: myParticipantFull,
       },
       messages: messagesWithReactions,
+      events: await eventsPending,
       has_more: hasMore,
       next_cursor: nextCursor,
     });
@@ -557,16 +569,24 @@ export async function PATCH(
         return NextResponse.json({ error: 'Only admins can update group settings' }, { status: 403 });
       }
       // Co-chat (326): its name is the people in it; it is never renamed.
-      {
-        const { data: kind } = await supabase.from('conversations').select('cochat_for').eq('id', conversationId).maybeSingle();
-        if (kind?.cochat_for) {
-          return NextResponse.json({ error: 'This chat cannot be renamed.' }, { status: 403 });
-        }
+      const { data: kind } = await supabase.from('conversations').select('type, name, avatar_url, cochat_for').eq('id', conversationId).maybeSingle();
+      if (kind?.cochat_for) {
+        return NextResponse.json({ error: 'This chat cannot be renamed.' }, { status: 403 });
+      }
+      // The picture (Dec 18 2026): this door only REMOVES it. A picture is
+      // set through POST …/avatar, which stores the file itself; a URL sent
+      // here was written as it came (any address, drawn in every member's
+      // list).
+      if (avatar_url !== undefined && avatar_url !== null) {
+        return NextResponse.json({ error: 'Set the picture with the upload, not a link.' }, { status: 400 });
+      }
+      if (name !== undefined && typeof name !== 'string') {
+        return NextResponse.json({ error: 'A group name is text.' }, { status: 400 });
       }
 
-      const updates: Record<string, string> = {};
+      const updates: Record<string, string | null> = {};
       if (name !== undefined) updates.name = name;
-      if (avatar_url !== undefined) updates.avatar_url = avatar_url;
+      if (avatar_url === null) updates.avatar_url = null;
 
       const { error } = await supabase
         .from('conversations')
@@ -575,6 +595,22 @@ export async function PATCH(
 
       if (error) {
         return NextResponse.json({ error: 'Failed to update group settings' }, { status: 500 });
+      }
+
+      // The notices (349): a real rename, a picture taken away. Quiet, best-effort.
+      const { hasNotices, recordConversationEvents } = await import('@/lib/messages/events-server');
+      if (hasNotices(kind)) {
+        const { renameDetail } = await import('@/lib/messages/notices');
+        const renamed = name !== undefined ? renameDetail(kind?.name as string | null, name) : null;
+        const removedPicture = avatar_url === null && !!kind?.avatar_url;
+        await recordConversationEvents(supabase, conversationId, user.id, [
+          ...(renamed ? [{ kind: 'renamed' as const, detail: renamed }] : []),
+          ...(removedPicture ? [{ kind: 'picture_removed' as const }] : []),
+        ]);
+      }
+      if (avatar_url === null && kind?.avatar_url) {
+        const { removeGroupPictureFile } = await import('@/lib/messages/group-picture-server');
+        await removeGroupPictureFile(supabase, kind.avatar_url as string);
       }
     }
 

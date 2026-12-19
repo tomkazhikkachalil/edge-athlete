@@ -164,6 +164,9 @@ const UPLOAD_WRITERS: Record<string, { marker: string; keep: Keep }> = {
   // No in-app caller today; a client that uses it stores the returned public URL (post media).
   'src/app/api/upload/equipment/route.ts': { marker: 'equipment/', keep: { kind: 'url', table: 'athlete_equipment' } },
   'src/app/api/upload/avatar/route.ts': { marker: 'avatars/', keep: { kind: 'url', table: 'profiles' } },
+  // A group chat's picture (Dec 18 2026): avatars/group-<conversation>-<time> in the avatars bucket —
+  // conversations.avatar_url holds its public URL, a column the sweep scans.
+  'src/lib/messages/group-picture-server.ts': { marker: 'GROUP_PICTURE_PREFIX', keep: { kind: 'url', table: 'conversations' } },
   'src/app/api/upload/cover/route.ts': { marker: 'covers/', keep: { kind: 'url', table: 'profiles' } },
   // The kept originals behind the profile photos (PR 5, migration 264): uploads/profile-sources/{profile}/ —
   // named by profiles.avatar_source_url / cover_source_url, which the sweep scans.

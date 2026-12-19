@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef, type ChangeEvent } from 'react';
+import GroupFaces from './GroupFaces';
+import { removeGroupPicture, uploadGroupPicture } from '@/lib/messages/group-picture-client';
 import LazyImage from '@/components/LazyImage';
 import { formatDisplayName, getInitials } from '@/lib/formatters';
 import ConfirmModal from '@/components/ConfirmModal';
@@ -106,6 +108,31 @@ export default function GroupSettingsModal({ conversation, currentUserId, onClos
     }
   };
 
+  // The picture: pick → one small square → saved. Remove asks first.
+  const pictureInputRef = useRef<HTMLInputElement | null>(null);
+  const [savingPicture, setSavingPicture] = useState(false);
+  const [removePictureOpen, setRemovePictureOpen] = useState(false);
+  const handlePickPicture = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSavingPicture(true);
+    setError('');
+    const result = await uploadGroupPicture(conversation.id, file);
+    if (result.ok) onUpdated({ avatar_url: result.avatarUrl });
+    else setError(result.error);
+    setSavingPicture(false);
+  };
+  const handleRemovePicture = async () => {
+    setRemovePictureOpen(false);
+    setSavingPicture(true);
+    setError('');
+    const result = await removeGroupPicture(conversation.id);
+    if (result.ok) onUpdated({ avatar_url: null });
+    else setError(result.error);
+    setSavingPicture(false);
+  };
+
   const handleRemoveMember = async (participant: ConversationParticipant) => {
     if (!isAdmin) return;
     try {
@@ -193,6 +220,42 @@ export default function GroupSettingsModal({ conversation, currentUserId, onClos
         <div className="p-5 space-y-6">
           {error && (
             <p className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 rounded-lg px-3 py-2">{error}</p>
+          )}
+
+          {/* Group picture (Dec 18 2026): the admins set and remove it — the
+              name's rule. With none, the members' photos stand in. A co-chat
+              (326) keeps its own look. */}
+          {!conversation.cochat_for && (
+            <div className="flex flex-wrap items-center gap-3" data-group-picture="">
+              {conversation.avatar_url ? (
+                <LazyImage src={conversation.avatar_url} alt="Group picture" className="w-16 h-16 rounded-full object-cover shrink-0" width={64} height={64} />
+              ) : (
+                <GroupFaces
+                  conversation={conversation}
+                  viewerId={currentUserId}
+                  className="w-16 h-16 text-base"
+                  fallback={<div className="w-16 h-16 rounded-full bg-violet-500 flex items-center justify-center text-white font-semibold shrink-0">{getInitials(conversation.name || 'Group')}</div>}
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-secondary">Group picture</p>
+                {isAdmin ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <input ref={pictureInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePickPicture} data-group-picture-input="" />
+                    <button type="button" onClick={() => pictureInputRef.current?.click()} disabled={savingPicture} className="min-h-[36px] text-sm font-semibold text-brand-fg hover:underline disabled:opacity-40" data-group-picture-change="">
+                      {savingPicture ? <FaIcon icon={faSpinner} spin /> : conversation.avatar_url ? 'Change picture' : 'Add a picture'}
+                    </button>
+                    {conversation.avatar_url && (
+                      <button type="button" onClick={() => setRemovePictureOpen(true)} disabled={savingPicture} className="min-h-[36px] text-sm font-semibold text-red-600 dark:text-red-400 hover:underline disabled:opacity-40" data-group-picture-remove="">
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted mt-0.5">{conversation.avatar_url ? 'Set by a group admin.' : 'A group admin can add one.'}</p>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Group Name */}
@@ -366,6 +429,15 @@ export default function GroupSettingsModal({ conversation, currentUserId, onClos
         confirmText="Leave"
         onConfirm={() => void handleLeave()}
         onCancel={() => setLeaveConfirmOpen(false)}
+      />
+
+      <ConfirmModal
+        isOpen={removePictureOpen}
+        title="Remove the group picture?"
+        message="The picture is deleted for everyone in the group. The members' photos show in its place."
+        confirmText="Remove"
+        onConfirm={() => void handleRemovePicture()}
+        onCancel={() => setRemovePictureOpen(false)}
       />
     </div>
   );

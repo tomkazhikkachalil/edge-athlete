@@ -1,5 +1,25 @@
 # Development Log
 
+## December 18, 2026 (21:31) — Group chats: a picture, the members' faces without one, a notice for every change
+
+The fifth and last pull request of Tom's Dec 18 list. Migration 349 (one new table). Spec: `docs/specs/messaging.md`, "The group's picture and its notices".
+
+**Tom's answers.** The picture is the admins' (the name's rule). Notices are quiet, with one exception: a person who is added gets a normal notification.
+
+**Built.** A group with no picture shows up to three members' faces (list, chat header, the dock's row, window and chip, Group Settings). An admin sets the picture in Group Settings (the browser sends one 512 px square; the server checks the bytes and stores it in the `avatars` bucket) and removes it after a confirm that says what is lost; the old file is deleted. The chat draws a centred line when the group is renamed, the picture is changed or removed, a person is added, removed (naming the admin) or leaves. An open chat draws it live and takes the new name, picture and members with it.
+
+**The decision that kept it small.** A notice is a row of a new table, `conversation_events`, not a row of `messages`. So nothing that counts or lists messages was touched: no change to `get_conversation_list`, `get_unread_message_count`, the messages policy or the type CHECK, and a notice cannot be unread, cannot be the list's preview and cannot ring a bell by construction. The one bell (the person added) is a `new_message` notification the add route writes, because the conversation list already listens for that type.
+
+**Closed on the way.** `PATCH /api/messages/[id]` wrote any `avatar_url` an admin sent, as it came (any address, drawn in every member's list). It takes `null` only now; a picture goes through the upload.
+
+**Mine, not asked.** The removal notice names the admin ("Sam removed Alex"). Notices are for ordinary groups only: a co-chat keeps its banner and its rules. No notice for a change of admin.
+
+**Proof.** `npm run verify` exit 0 (778 files, 7,953 tests); `npm audit --omit=dev`, guardrails, blocklists exit 0; `check:schema` exit 0 with 349 on staging; `check:schema:prod` exit 1, naming 349 as the one file not run there (expected until Tom runs it). Staging, local build: `e2e/group-picture-notices.spec.ts` passed on desktop, mobile and webkit-mobile (the members' faces, a member refused, a link refused, an SVG refused, the picture set in the UI and served, each notice live in the other member's open chat and in order, nothing unread and no bell for the other member, one bell for the person added, the file gone from storage on remove); the chat set passed after it (chat-dock, chat-speed, direct-message, group-add-gates, family-chats-closing on desktop: 11 passed, 2 skipped; chat-speed and messages-mobile on mobile). Phone screenshots read by eye. Not run: android, brave-android, firefox-mobile, the tablets, a real phone, dark. Not seen with real photos: the QA accounts have none, so the faces drew as initials.
+
+**Also proven here (owed from earlier today).** #1813's workout keys on production at `684d5b7f`: `workout-muscles` and `feed-post-open` passed on mobile. #1815 (chat speed) merged as `5a9cdafe`, `/api/health` showed it, and on production `e2e/chat-speed.spec.ts` passed on mobile and desktop; the smoke set on desktop: 15 passed, 1 skipped, 2 failed (`landing`, `org-site`, the known launch-gate failures).
+
+**Owed.** Tom runs 349 on production, then this is merged by hand and probed. The production fill-in of older workout posts (#1814: 23 posts to fill by the count-only run) waits for Tom's backup and his go.
+
 ## December 18, 2026 (20:34) — Chats: a message on screen at once, an incoming message without a read, a thread that opens in half the time
 
 The fourth pull request of Tom's Dec 18 list ("Group chats: load and send faster"). Zero DDL. It applies to every chat, not only groups.
