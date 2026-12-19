@@ -170,7 +170,7 @@ export default function SiteShell({
         // L1: the sports header — a thin accent strip (contact + socials),
         // then a large logo band with the menu, an accent rule underneath.
         <header data-site-header="pro" className="bg-surface border-b-4" style={{ borderColor: 'var(--org-accent)' }}>
-          <div className="text-white" style={{ backgroundColor: 'var(--org-accent-strong)' }}>
+          <div className="text-white" style={{ backgroundColor: 'var(--org-cover, var(--org-accent-strong))' }}>
             {stripContact.length > 0 || stripSocials.length > 0 ? (
               <div className="site-container px-4 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
                 <span className="flex flex-wrap gap-x-4 gap-y-0.5">
@@ -214,7 +214,7 @@ export default function SiteShell({
       ) : (
         <header
           className={band ? 'text-white' : 'bg-surface border-b border-border'}
-          style={band ? { backgroundColor: 'var(--org-accent-strong)' } : undefined}
+          style={band ? { backgroundColor: 'var(--org-cover, var(--org-accent-strong))' } : undefined}
         >
           <div className="site-container px-4 py-4 flex items-center justify-between gap-2">
             <Link href={`${base}`} className="min-w-0 flex items-center gap-3">

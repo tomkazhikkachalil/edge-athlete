@@ -191,6 +191,9 @@ export interface ThemeTokens {
   accent: string | null;
   /** The gradient end / link colour; null = deriveStrongAccent(accent). */
   accentStrong: string | null;
+  /** The setup's second colour (Dec 19 2026): the cover area and the header
+   *  band. null = they keep the accent pair. Buttons and links never read it. */
+  second: string | null;
   surface: ThemeSurface;
   typeface: ThemeTypeface;
   /** Replaces the org name in the header + hero h1 only (never <title>). */
@@ -225,6 +228,7 @@ export function parseThemeTokens(themeTokenSet: unknown): ThemeTokens {
     iconPath: typeof raw.iconPath === 'string' && ORG_IMAGE_PATH_RE.test(raw.iconPath) ? raw.iconPath : null,
     accent: hex(raw.accent),
     accentStrong: hex(raw.accentStrong),
+    second: hex(raw.second),
     surface: pick(THEME_SURFACES, raw.surface) ?? 'plain',
     typeface: pick(THEME_TYPEFACES, raw.typeface) ?? 'sans',
     wordmark,
@@ -758,6 +762,14 @@ export const SitePatchSchema = z.discriminatedUnion('action', [
     // R3 accent-only shape keeps working; the server replaces the whole
     // object from what the console sends (seeded from GET).
     accentStrong: z
+      .string()
+      .regex(HEX_COLOR_RE, 'Must be a #rrggbb color')
+      .refine(v => hexLuminance(v) <= ACCENT_MAX_LUMINANCE, 'Choose a darker color')
+      .nullable()
+      .optional(),
+    // The second colour (the cover, the band): a value sets, null clears,
+    // absent carries over. White text sits on it, so the same ceiling.
+    second: z
       .string()
       .regex(HEX_COLOR_RE, 'Must be a #rrggbb color')
       .refine(v => hexLuminance(v) <= ACCENT_MAX_LUMINANCE, 'Choose a darker color')

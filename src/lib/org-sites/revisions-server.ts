@@ -437,13 +437,28 @@ export async function applyDraftAction(
   action: SnapshotAction,
   ctx: ApplyContext
 ): Promise<ApplyDraftResult> {
+  return applyDraftActions(admin, side, orgId, userId, [action], ctx);
+}
+
+/** Several content actions as ONE draft write (the five-step setup, Dec 19
+ *  2026): the reducer runs over the list in order and the draft's rev moves
+ *  once, so a setup is one change, never a dozen half-applied ones. */
+export async function applyDraftActions(
+  admin: Admin,
+  side: OrgKind,
+  orgId: string,
+  userId: string | null,
+  actions: readonly SnapshotAction[],
+  ctx: ApplyContext
+): Promise<ApplyDraftResult> {
+  const applyAll = (s: SiteSnapshot): SiteSnapshot => actions.reduce((acc, a) => applySiteAction(acc, a, ctx), s);
   const { site, support } = await loadSitePointers(admin, side, orgId);
   if (!site) return { status: 'not_found' };
   if (support === 'pre180') {
     const rows = await loadRows(admin, site.id);
     if (!rows) return { status: 'not_found' };
     const prev = rowsSnapshot(rows);
-    const next = applySiteAction(prev, action, ctx);
+    const next = applyAll(prev);
     const written = await writeSnapshotToRows(admin, site.id, prev, next, rows.pagesSupport, rows.siteSupport);
     if (!written.ok) return { status: 'error' };
     revalidateTag(`org-site:${site.subdomain}`, { expire: 0 });
@@ -457,7 +472,7 @@ export async function applyDraftAction(
       const rows = await loadRows(admin, site.id);
       if (!rows) return { status: 'not_found' };
       const prev = rowsSnapshot(rows);
-      const next = applySiteAction(prev, action, ctx);
+      const next = applyAll(prev);
       const written = await writeSnapshotToRows(admin, site.id, prev, next, rows.pagesSupport, rows.siteSupport);
       if (!written.ok) return { status: 'error' };
       revalidateTag(`org-site:${site.subdomain}`, { expire: 0 });
@@ -465,7 +480,7 @@ export async function applyDraftAction(
     }
     const current = parseSnapshot(draft.snapshot);
     if (!current) return { status: 'error' };
-    const next = applySiteAction(current, action, ctx);
+    const next = applyAll(current);
     const result = await writeDraft(admin, draft, next);
     if (result === 'ok') {
       const summary = await draftSummary(admin, { ...site, draft_revision_id: draft.id });

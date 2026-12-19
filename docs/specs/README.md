@@ -10,6 +10,7 @@ Each file holds the conventions of one area, moved verbatim from CLAUDE.md on Oc
 | `browser-support.md` | every browser the same: the six Playwright projects (Brave Shields, Firefox), feature-detect never sniff, `check:blocklists`, the Sentry relay |
 | `orgs.md` | Organizations: staff, onboarding, pages, unification, authority, teams |
 | `site-builder.md` | Site Builder (public org sites) |
+| `site-setup.md` | Website setup, sections and site admin (Tom's design of Dec 2026; his two written specs are in `site-setup-design/`): the eight-step program and its state; step 1 built Dec 19 2026: the five-step setup for golf (Sport, Address, Look, Sections, Admin), one write to the draft, the golf section list, the second colour, the phone notice, and where it differs from the written spec |
 | `contests-recruiting.md` | Contest place and recruiting |
 | `data-foundation.md` | Data foundation: provenance, performances, departed accounts, results kept, RLS helpers |
 | `events.md` | Events: phases 1–4, competition formats, leftovers |

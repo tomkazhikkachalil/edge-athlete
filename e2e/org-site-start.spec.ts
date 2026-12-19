@@ -327,11 +327,12 @@ test('@mobile org site editor on a phone: the sections list, the gallery offer (
   }
 });
 
-// Sep 11 2026 — the design moment at creation. The wizard lands a manager on
-// the console's `?welcome=1` right after the sport was picked, on a phone too;
-// the welcome card shows this org's designs (the SAME block-diagram thumbs the
-// editor's gallery draws, over the org's real facts), applies one to the draft
-// through `apply_gallery clean`, and takes the site live from the card.
+// Dec 19 2026 — the five-step setup (Sport, Address, Look, Sections, Admin).
+// For a GOLF organization it replaces the Sep 11 welcome card of twelve
+// designs: the wizard still lands a manager on the console's `?welcome=1`,
+// where the card now opens the setup. One call stores the sections and the
+// look in the draft; nothing goes live. Every other sport keeps the design
+// card and the console's address picker.
 /** A club request provisions the org AND its site (Onboarding v2) — the
  *  exact path the wizard takes before it lands on `?welcome=1`. Sweeps the
  *  owner's stale requests and rate buckets first. Both welcome tests use it. */
@@ -353,7 +354,7 @@ async function provisionGolfClub(admin: ReturnType<typeof adminClient>, owner: {
   return { clubId: clubId!, subdomain: siteRow!.subdomain as string };
 }
 
-test('@mobile a fresh golf club: the welcome card offers the golf designs, Use this arranges the draft, Take it live publishes', async ({ browser }) => {
+test('@mobile a golf club on a phone: the welcome card opens the setup, the bigger-screen notice shows once, Save stores the sections and the look in the draft', async ({ browser }) => {
   test.setTimeout(150_000);
   const owner = loadQaUser('user-b.json');
   const admin = adminClient();
@@ -370,50 +371,73 @@ test('@mobile a fresh golf club: the welcome card offers the golf designs, Use t
     try {
       const page = await ctx.newPage();
       await page.goto(`/app/org/club/${clubId}?welcome=1`);
-      const pick = page.locator('[data-welcome-design="pick"]');
-      await expect(pick).toBeVisible({ timeout: 30_000 });
-      // Golf has its six starting points, the three rhythm designs among them.
-      const cards = pick.locator('[data-welcome-design-card]');
-      expect(await cards.count()).toBeGreaterThanOrEqual(6);
-      for (const id of ['golf-weekly', 'golf-points-race', 'golf-social', 'golf-clubhouse']) {
-        await expect(pick.locator(`[data-welcome-design-card="${id}"]`)).toBeVisible();
-      }
+      // The welcome card is the setup's door; the design gallery is not offered.
+      const door = page.locator('[data-welcome-setup]');
+      await expect(door).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-welcome-design]')).toHaveCount(0);
+      await door.getByRole('link', { name: 'Start' }).click();
+      await expect(page).toHaveURL(new RegExp(`/app/org/club/${clubId}/site/setup`), { timeout: 30_000 });
+
+      // Under 768 px the notice comes first, once.
+      await expect(page.locator('[data-setup-notice]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('heading', { name: 'Best on a bigger screen' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.locator('[data-setup-notice-continue]').click();
+
+      // The wizard already made the site, so this is "Edit site": golf is lit
+      // and the address is the site's own, locked.
+      await expect(page.locator('[data-site-setup="edit"]')).toBeVisible();
+      await expect(page.locator('[data-setup-sport="golf"]')).toHaveAttribute('aria-pressed', 'true');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.locator('[data-setup-step="address"]').click();
+      await expect(page.getByLabel('Web address')).toHaveValue(subdomain);
+      await expect(page.locator('[data-setup-address-status="free"]')).toHaveText('Yours');
+
+      // Look: both colours and the background; the preview opens under its button.
+      await page.locator('[data-setup-next]').click();
+      await page.locator('[data-setup-swatch="main"][aria-label="Green"]').click();
+      await page.locator('[data-setup-swatch="second"][aria-label="Navy"]').click();
+      await page.locator('[data-setup-ground="light"]').click();
+      await page.locator('[data-setup-preview-toggle]').click();
+      await expect(page.locator('[data-setup-home][data-setup-appearance="light"]')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.locator('[data-setup-preview-toggle]').click();
+
+      // Sections: a wizard site starts with its sections on; Announcements goes off.
+      await page.locator('[data-setup-next]').click();
+      const news = page.locator('[data-setup-switch="news"]');
+      await expect(news).toHaveAttribute('aria-checked', 'true');
+      await news.click();
+      await expect(news).toHaveAttribute('aria-checked', 'false');
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-      // Use this → the draft holds the weekly-league plan: the welcome tile
-      // exists and the schedule is the first section under the hero.
-      await pick.locator('[data-welcome-design-card="golf-weekly"] [data-welcome-design-use]').click();
-      await expect(page.locator('[data-welcome-design="applied"]')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText('Your site is arranged — Weekly league.')).toBeVisible();
-      const canvas = await ownerApi.get(`/api/clubs/${clubId}/site/canvas`);
-      expect(canvas.status(), await readErrorBody(canvas)).toBe(200);
-      const body = (await canvas.json()) as { draft: { id: string } | null; layout: { widgets: { id: string; key: string; x: number; y: number }[] } };
-      expect(body.draft, 'a pick creates the draft — the editor never offers twice').not.toBeNull();
-      const ordered = [...body.layout.widgets].sort((a, b) => a.y - b.y || a.x - b.x);
-      expect(ordered.some(w => w.id === 'seed:welcome')).toBe(true);
-      expect(ordered[0].key).toBe('hero');
-      expect(ordered[1].id).toBe('legacy:schedule');
+      // Admin, then Save: back on the console's Website section.
+      await page.locator('[data-setup-next]').click();
+      await expect(page.locator('[data-setup-panel="admin"]')).toBeVisible();
+      await page.locator('[data-setup-finish]').click();
+      await expect(page).toHaveURL(new RegExp(`/app/org/club/${clubId}#website$`), { timeout: 30_000 });
 
-      // Take it live: the public page answers.
-      await page.locator('[data-welcome-design-live]').click();
-      await expect(page.getByRole('status').filter({ hasText: 'Your site is live' })).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByText('It is live at your link.')).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      // The draft holds what was chosen; modules outside the golf list are off.
+      const read = await ownerApi.get(`/api/clubs/${clubId}/site`);
+      expect(read.status(), await readErrorBody(read)).toBe(200);
+      const body = (await read.json()) as { site: { theme_token_set: Record<string, unknown> }; modules: { module_key: string; enabled: boolean }[]; draft: unknown };
+      expect(body.draft, 'the setup wrote a draft').not.toBeNull();
+      expect(body.site.theme_token_set).toMatchObject({ accent: '#2e8b57', second: '#23406e', appearance: 'light', typeface: 'playfair' });
+      const enabled = Object.fromEntries(body.modules.map(m => [m.module_key, m.enabled]));
+      expect(enabled.news).toBe(false);
+      expect(enabled.teams).toBe(false);
+      expect(enabled.schedule).toBe(true);
+      expect(enabled.standings).toBe(true);
+
+      // The notice does not come back on this phone.
+      await page.goto(`/app/org/club/${clubId}/site/setup`);
+      await expect(page.locator('[data-site-setup="edit"]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-setup-notice]')).toHaveCount(0);
     } finally {
       await ctx.close();
     }
-    await expect.poll(async () => (await ownerApi.get(`/org/${subdomain}`)).status(), { timeout: 30_000, intervals: [1000, 2000, 3000] }).toBe(200);
-    // Reloading the console shows no offer: the site is arranged and live.
-    const again = await browser.newContext({ storageState: 'e2e/.auth/state-b.json', viewport: { width: 390, height: 844 } });
-    try {
-      const page = await again.newPage();
-      await page.goto(`/app/org/club/${clubId}?welcome=1`);
-      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(2500);
-      await expect(page.locator('[data-welcome-design]')).toHaveCount(0);
-    } finally {
-      await again.close();
-    }
+    // Nothing went live: the public address still answers "no site here".
+    expect((await ownerApi.get(`/org/${subdomain}`)).status()).toBe(404);
   } finally {
     await ownerApi.dispose();
     if (clubId) await deleteQaOrgs(admin, [clubId]);
@@ -421,11 +445,11 @@ test('@mobile a fresh golf club: the welcome card offers the golf designs, Use t
   }
 });
 
-// The same moment on a laptop — where most sites get built. The card is the
-// same component inside the console's 768px main (two across); the hand-off
-// is "Open the editor": the canvas shows the applied design and the gallery's
-// first-open offer stays shut (the pick created the draft — never twice).
-test('a fresh golf club on a laptop: the welcome card two-up, Use this → Open the editor lands on the arranged canvas with no second offer, Publish site', async ({ browser }) => {
+// The same setup on a laptop, for a golf club that has NO site yet: the
+// console's "Create your site" is the door, the steps and the preview sit side
+// by side, the address is checked as it is typed, and "Create my site" makes
+// the site as a draft with the chosen sections and look.
+test('a golf club with no site on a laptop: Create your site opens the five steps, the address is checked, Create my site makes a draft site', async ({ browser }) => {
   test.setTimeout(150_000);
   const owner = loadQaUser('user-b.json');
   const admin = adminClient();
@@ -433,58 +457,74 @@ test('a fresh golf club on a laptop: the welcome card two-up, Use this → Open 
   const ownerApi = await apiAs('state-b.json');
   let clubId: string | null = null;
   try {
-    const provisioned = await provisionGolfClub(admin, owner, ownerApi, `QA Laptop Golf Club ${stamp}`);
-    clubId = provisioned.clubId;
-    const subdomain = provisioned.subdomain;
-    test.skip(!(await revisionsSupported(ownerApi, 'club', clubId)), 'org_site_revisions missing — run migration 180');
+    await resetRateBucket(admin, 'org-site', owner.id);
+    const club = await createQaOrg(admin, 'club', { name: `QA Setup Golf Club ${stamp}`, sport_key: 'golf', owner_profile_id: owner.id, city: 'Kanata', region: 'ON' });
+    clubId = club.id;
+    await admin.from('memberships').insert([{ org_id: clubId, profile_id: owner.id, role: 'owner' }]);
 
     const ctx = await browser.newContext({ storageState: 'e2e/.auth/state-b.json', viewport: { width: 1280, height: 900 } });
     try {
       const page = await ctx.newPage();
-      await page.goto(`/app/org/club/${clubId}?welcome=1`);
-      const pick = page.locator('[data-welcome-design="pick"]');
-      await expect(pick).toBeVisible({ timeout: 30_000 });
-      const cards = pick.locator('[data-welcome-design-card]');
-      expect(await cards.count()).toBeGreaterThanOrEqual(6);
-      // Two across: the first two cards share a row.
-      const [a, b] = await Promise.all([cards.nth(0).boundingBox(), cards.nth(1).boundingBox()]);
-      expect(a && b && Math.abs(a.y - b.y) < 2 && b.x > a.x, 'the cards sit two across').toBe(true);
+      await page.goto(`/app/org/club/${clubId}`);
+      const door = page.locator('[data-site-setup-door="new"]');
+      await expect(door).toBeVisible({ timeout: 30_000 });
+      await door.click();
+      await expect(page).toHaveURL(new RegExp(`/app/org/club/${clubId}/site/setup`), { timeout: 30_000 });
+      await expect(page.locator('[data-site-setup="new"]')).toBeVisible({ timeout: 30_000 });
+      // A laptop gets no notice, and the preview sits beside the steps.
+      await expect(page.locator('[data-setup-notice]')).toHaveCount(0);
+      const [steps, preview] = await Promise.all([page.locator('[data-setup-panel="sport"]').boundingBox(), page.locator('[data-setup-preview]').boundingBox()]);
+      expect(steps && preview && preview.x >= steps.x + steps.width, 'the preview is to the right of the steps').toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
 
-      // Use this on Points race → the applied state, then the editor.
-      await pick.locator('[data-welcome-design-card="golf-points-race"] [data-welcome-design-use]').click();
-      await expect(page.locator('[data-welcome-design="applied"]')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText('Your site is arranged — Points race.')).toBeVisible();
-      // A pick from the third row must not leave the viewport below the confirmation.
-      await expect(page.locator('[data-welcome-design="applied"]')).toBeInViewport({ timeout: 5_000 });
-      await page.locator('[data-welcome-design-editor]').click();
-      await expect(page).toHaveURL(new RegExp(`/app/org/club/${clubId}/site/edit`), { timeout: 30_000 });
-      await expect(page.locator('[data-sb-canvas]')).toBeVisible({ timeout: 30_000 });
-      // The arranged canvas: the welcome tile exists and the standings lead
-      // under the hero (the points-race plan); the layout is the draft's, so
-      // the chip is clean and the gallery does NOT offer itself again.
-      await expect(page.locator('[data-sb-instance="seed:welcome"]')).toBeVisible();
-      // Reading order from the tiles' positions (DOM order is the stored order).
-      const tiles = page.locator('[data-sb-instance]');
-      const ids = await tiles.evaluateAll(els =>
-        els
-          .map(el => ({ id: el.getAttribute('data-sb-instance'), r: el.getBoundingClientRect() }))
-          .sort((a, b) => a.r.top - b.r.top || a.r.left - b.r.left)
-          .map(x => x.id)
-      );
-      expect(ids[0]).toBe('legacy:hero');
-      expect(ids[1]).toBe('legacy:standings');
-      await page.waitForTimeout(1500);
-      await expect(page.locator('[data-larger-window="sb-gallery"]')).toBeHidden();
-      await expect(page.locator('[data-sb-dirty="0"]')).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-      // Publish site from the editor header.
-      await page.getByRole('button', { name: 'Publish site', exact: true }).click();
-      await expect(page.getByRole('status').filter({ hasText: 'Your site is live' })).toBeVisible({ timeout: 15_000 });
+      // Address: an idea is already in the field and free; a reserved word is refused; an idea is picked again.
+      await page.locator('[data-setup-next]').click();
+      const address = page.getByLabel('Web address');
+      await expect(address).not.toHaveValue('');
+      await expect(page.locator('[data-setup-address-status="free"]')).toHaveText('Free');
+      await address.fill('admin');
+      await expect(page.locator('[data-setup-address-status="bad"]')).toHaveText('Reserved', { timeout: 15_000 });
+      await page.locator('[data-setup-idea]:not([disabled])').first().click();
+      await expect(page.locator('[data-setup-address-status="free"]')).toHaveText('Free');
+      const slug = await address.inputValue();
+      await expect(page.locator('[data-setup-address-bar]')).toContainText(slug);
+
+      // Look.
+      await page.locator('[data-setup-next]').click();
+      await page.locator('[data-setup-swatch="main"][aria-label="Sky"]').click();
+      await page.locator('[data-setup-swatch="second"][aria-label="Maroon"]').click();
+
+      // Sections: a new golf site starts with five on; Announcements adds its two pages to the tree.
+      await page.locator('[data-setup-next]').click();
+      await expect(page.locator('[data-setup-on-count]')).toHaveText('6 on');
+      await expect(page.locator('[data-setup-tree]')).toContainText('9 pages, made for you');
+      await page.locator('[data-setup-switch="news"]').click();
+      await expect(page.locator('[data-setup-tree-row="news"]')).toBeVisible();
+      await expect(page.locator('[data-setup-tree]')).toContainText('11 pages, made for you');
+
+      // Admin, then Create my site: the console shows the draft site.
+      await page.locator('[data-setup-next]').click();
+      await page.locator('[data-setup-finish]').click();
+      await expect(page).toHaveURL(new RegExp(`/app/org/club/${clubId}#website$`), { timeout: 30_000 });
+      await expect(page.getByText('offline — take it live when you’re ready')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-site-setup-door="edit"]')).toBeVisible();
+
+      const { data: siteRow } = await admin.from('org_sites').select('subdomain, published_at').eq('org_id', clubId).single();
+      expect(siteRow?.subdomain).toBe(slug);
+      expect(siteRow?.published_at).toBeNull();
+      const read = await ownerApi.get(`/api/clubs/${clubId}/site`);
+      expect(read.status(), await readErrorBody(read)).toBe(200);
+      const body = (await read.json()) as { site: { theme_token_set: Record<string, unknown> }; modules: { module_key: string; enabled: boolean }[] };
+      expect(body.site.theme_token_set).toMatchObject({ accent: '#2f7fc1', second: '#7a2e3a', appearance: 'dark', typeface: 'playfair' });
+      const enabled = Object.fromEntries(body.modules.map(m => [m.module_key, m.enabled]));
+      expect(enabled.news).toBe(true);
+      expect(enabled.sponsors).toBe(false);
+      expect(enabled.members).toBe(false);
+      expect(enabled.teams).toBe(false);
+      expect(enabled.courses).toBe(true);
     } finally {
       await ctx.close();
     }
-    await expect.poll(async () => (await ownerApi.get(`/org/${subdomain}`)).status(), { timeout: 30_000, intervals: [1000, 2000, 3000] }).toBe(200);
   } finally {
     await ownerApi.dispose();
     if (clubId) await deleteQaOrgs(admin, [clubId]);

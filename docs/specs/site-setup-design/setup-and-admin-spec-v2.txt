@@ -1,0 +1,500 @@
+EDGE ATHLETE: WEBSITE SETUP, SECTIONS, ADDRESS, FORMS AND SITE ADMIN
+Design and build spec, v2, 8 December 2026
+
+====================================================================
+0. READ FIRST
+====================================================================
+
+0.1 What this covers
+  A. A five step setup that is the same for every sport.
+  B. A fixed list of sections that switch on and off (semi static).
+  C. Drill down pages that are created automatically.
+  D. The web address: edgeathlete.ca/club-name.
+  E. Public sites that fill the whole browser window.
+  F. Forms that save to a database for each club.
+  G. A site admin page for each website.
+  H. Default notification emails.
+  I. A notice when someone starts on a phone.
+
+0.2 What this replaces
+  In "Edge Athlete Golf Website Builder Spec.txt":
+  * Screen 1 (the three step start) is replaced by section 2 here.
+  * The free form block builder (screens 2 to 8) is parked. The site
+    is now semi static: sections on or off, no drag and drop layout.
+  * Five templates become one design per sport for now.
+  Still valid from that spec: the public golf pages (section 4), any
+  size rules (section 9), guests (section 10), privacy rules, and the
+  draft, publish and history model.
+
+0.3 What must NOT change
+  Main app navigation, Create sheet, sport flows, Family console,
+  privacy rules for names, children and photos, who can edit and who
+  can take a site live. Keep the app's real header and styling.
+
+0.4 Assumption to confirm
+  Build notes assume Next.js on Vercel (App Router). If the stack is
+  different, the ideas hold but file names change.
+
+====================================================================
+1. PRINCIPLES
+====================================================================
+
+  1. Generic first, sport second. The five steps never change. Only
+     the words, the section list and the pages come from the sport.
+  2. Semi static. Owners choose from a list. They never design
+     layouts. This keeps every site tidy and every feature working.
+  3. One switch can create many pages.
+  4. Titles only. No explanatory text. Lamps show state.
+  5. Everything the owner turns on has a place in the admin page
+     where it is managed.
+
+====================================================================
+2. SETUP (DESKTOP, 1440 x 900 REFERENCE)
+====================================================================
+
+Layout: left column 600 wide with the steps. Right side is a browser
+frame with an address bar showing edgeathlete.ca/their-address and a
+live preview under it.
+Stepper on top: 1 Sport, 2 Address, 3 Look, 4 Sections, 5 Admin.
+Any step is clickable. Done steps get a green number. Back and Next
+at the bottom. Last button: Create my site.
+
+STEP 1: SPORT. Heading "Pick your sport"
+  Sport tiles. Golf is selectable. Every other sport shows with a
+  small "Soon" label and cannot be picked yet.
+  Type: Club, League, Group, Event.
+  Design: one card for the sport ("Golf Classic"), already selected.
+  Beside it a dashed card "More designs soon".
+  Prefill sport and type from the organization.
+
+STEP 2: ADDRESS. Heading "Name and web address"
+  Name field.
+  Web address field: fixed grey prefix "edgeathlete.ca/" then the part
+  they type. Status on the right with a lamp: Free (green), Taken
+  (red), Reserved (red).
+  Ideas: four suggested addresses as chips. Taken ones are struck
+  through and cannot be tapped.
+  The browser frame address bar updates as they type.
+  Rules are in section 5.
+
+STEP 3: LOOK. Heading "Make it yours"
+  Logo: monogram from the name by default, Upload button.
+  Cover photo: Upload button. Shown at the top of the home page.
+  Main colour: eight swatches. Used for buttons and highlights.
+  Second colour: six darker swatches. Used for the cover area and
+  bands. Keep today's readability check on both.
+  Background: Dark or Light.
+  Player pictures: Photos or Initials. Photos still follow consent
+  rules. Initials never shows a face anywhere on the site.
+
+STEP 4: SECTIONS. Heading "What goes on your site?"
+  One list. Each row: name, "Form" tag if it collects entries, how
+  many pages it makes, and a gold switch.
+  Home is always on.
+  The right side shows the page tree: Home, then one line per section
+  that is on, showing its pages left to right as chips joined by
+  arrows. Lines for forms end with "Saves to Registrations".
+  Heading over the tree: "19 pages, made for you".
+  Flipping a switch adds or removes its line at once.
+  Section list and pages are in section 3.
+
+STEP 5: ADMIN. Heading "Who runs it?"
+  Admins: the owner, plus "Add admin" by email.
+  Send notifications to: one email field, prefilled with the owner's
+  account email.
+  Email me when: New registration, Someone asks to join, New message,
+  Weekly summary. Gold switches. The first three default on.
+  "I approve each sign up" switch, default on.
+  The right side shows a sample of the email they will get, and the
+  address bar reads edgeathlete.ca/their-address/admin.
+  Create my site: creates the site as a draft, creates pages, forms
+  and email settings, then opens Site admin (section 7).
+
+STARTING ON A PHONE
+  Before step 1 on a small screen, show one screen:
+  Amber ring with a laptop icon. Heading "Best on a bigger screen".
+  One line: "Build your site on a laptop, desktop or tablet. It is
+  harder on a phone."
+  Buttons: "Email me the link" (main) and "Continue on my phone".
+  Show it once per site. Phone setup still works: the steps stack and
+  the preview moves under a Preview button.
+  Treat 768 wide and up (tablet) as a big screen.
+
+====================================================================
+3. SECTIONS AND THE PAGES THEY CREATE (GOLF)
+====================================================================
+
+Level 1 is in the menu. Level 2 opens from level 1. Level 3 opens
+from level 2. Levels 2 and 3 are made from templates and fill
+themselves. Nobody creates them by hand.
+
+Section        Level 1            Level 2              Level 3
+Schedule       Schedule           Round                Tee times
+Tournaments    Tournaments        Tournament           Leaderboard
+Stats          Standings          Stat leaders         Player
+Media          Photos and video   Album                Photo or clip
+Announcements  News               Post
+Members        Directory          Player
+Venues         Where we play      Course               Hole
+Sponsors       Sponsors
+Registration   Register           Form                 You are in
+Contact        Contact            Message sent
+
+Default on for a new golf site: Schedule, Tournaments, Stats, Media,
+Venues, Registration. Everything else off.
+
+Rules
+  * Off means the menu item, its pages and its home page block all
+    disappear. Nothing is deleted. Turning it back on restores it.
+  * The Player page is shared by Stats and Members. It exists if
+    either is on.
+  * The home page is built from the sections that are on, in list
+    order. Owners do not arrange it.
+  * A level 2 or 3 page appears only when there is something to
+    show. No rounds yet means no Round pages yet.
+  * Menu order follows the list. More than six items: the rest go
+    under More.
+  * Other sports: same list idea, different names and pages. Hockey
+    would have Schedule, Game, Box score. This table is the only
+    thing a new sport has to supply, plus its words.
+
+====================================================================
+4. PUBLIC SITE FILLS THE WINDOW
+====================================================================
+
+  A visitor at edgeathlete.ca/maple-hollow-golf sees only the club's
+  site. No Edge Athlete header, tabs, side bars or "coming soon"
+  wall. Full width and full height of the browser.
+  The only Edge Athlete mark is "Powered by Edge Athlete" in the
+  footer.
+  Build: public sites use their own root layout, separate from the
+  signed in app's layout, so no app chrome can leak in.
+  A signed in member sees the same site, plus a small Sign in or
+  avatar control in the club's own header.
+  Each page sets its own title, description and sharing picture so it
+  reads as the club's site in search results and link previews.
+
+====================================================================
+5. WEB ADDRESS: edgeathlete.ca/club-name
+====================================================================
+
+This is the same pattern big league sites use for teams: one domain
+we own, one path per club.
+
+5.1 Address rules
+  * Lowercase letters, numbers and hyphens. 3 to 40 characters.
+    Starts and ends with a letter or number. No double hyphens.
+  * Unique across all sites, compared in lowercase.
+  * Reserved words cannot be used. Start the list with every real
+    top level route in the app, plus: admin, api, app, login, logout,
+    signup, join, settings, help, support, about, contact, terms,
+    privacy, legal, blog, news, pricing, family, profile, feed, live,
+    calendar, sports, search, static, assets, public, www, mail,
+    edge, edgeathlete, official, staff.
+  * Add a block list for offensive words and for names of well known
+    leagues and brands.
+  * CHANGE from today: the address no longer has to include the city.
+    Keep suggesting name plus city when the short name is taken.
+
+5.2 Routing (Next.js)
+  * Public route: app/(site)/[club]/[[...path]]/page.tsx
+    [club] is the address. [...path] is the page inside the site
+    (schedule, schedule/week-9, players/priya-s).
+  * Real app routes (login, app, api and so on) are static folders,
+    so they always win over [club]. That is why they are reserved.
+  * Look up the site by address once per request, then pass the site
+    id to every query. Unknown address shows a clean "No site here"
+    page with a 404 status.
+  * Keep the five minute refresh already in place, and refresh at
+    once on publish.
+
+5.3 Changing an address
+  * Allowed from Site admin. Keep a table of old addresses. An old
+    address forwards permanently (301) to the new one and stays
+    reserved for that club for 12 months.
+
+5.4 Search engines
+  * One canonical address per page.
+  * A sitemap per club at /club-name/sitemap.xml, listed in one site
+    wide sitemap index.
+  * Draft and offline sites send "noindex". Today's approval rule
+    before listing in search stays.
+
+5.5 Later
+  * A club's own domain (maplehollowgolf.ca) points at the same
+    pages. The edgeathlete.ca address forwards to it.
+  * If we register sport domains of our own, they map the same way.
+
+====================================================================
+6. FORMS AND THE CLUB DATABASE
+====================================================================
+
+6.1 In plain words
+  Every club gets its own set of lists: Registrations, Join requests,
+  Messages, Volunteers. A form on the site adds a row to a list. The
+  admin sees the list, approves or declines, and can download it.
+
+6.2 Forms (semi static)
+  Four ready made forms, each with a switch: Registration, Ask to
+  join, Contact, Volunteer.
+  Each form has a fixed set of questions with switches:
+    Always: Name, Email.
+    Optional: Phone, Age group, Handicap, Emergency contact, Shirt
+    size, Notes.
+    "Your own question": short text, long text, pick one, yes or no.
+    Up to 10 per form.
+  Never ask for a date of birth. Age group only, as today.
+  "I approve each sign up" switch per form.
+  Each form can be open or closed. Closed shows "Sign up is closed".
+
+6.3 What happens to an entry
+  New (amber lamp), then Approved (green) or Declined (grey).
+  Approve on a Registration: the person is added to the roster. If
+  they have the app they become a member. If not they become a guest
+  with their name, and get an invite. This reuses the guest rules.
+  With approval off, entries are approved automatically.
+  A child's registration goes through the parent, per Family console.
+
+6.4 Data model (one shared database, every row tagged with the site)
+  site_forms    id, site_id, type, title, is_open, needs_approval,
+                questions (ordered list with on or off)
+  form_entries  id, site_id, form_id, answers, status, person
+                (user id or guest id or none), created_at,
+                decided_by, decided_at, note
+  Every query filters by site_id. Enforce it in the database with row
+  level rules, not only in app code, so one club can never read
+  another club's entries.
+  Do NOT create a separate physical database per club. One per club
+  is costly to run and gives the owner nothing extra.
+  Download list: CSV of what the admin can see.
+  Keep today's retention: entries deleted after two years, or one
+  year after being archived.
+
+====================================================================
+7. SITE ADMIN (edgeathlete.ca/club-name/admin)
+====================================================================
+
+Who: anyone on the site Team. What they see depends on their role
+(section 12).
+
+Top bar: logo, site name with Live or Offline lamp, the address in a
+pill with Copy, Edit site (reopens setup at any step), View site.
+
+Left menu: Home, Registrations, Forms, Emails, Team, People,
+Sections. A person only sees the items their role allows.
+Home carries an amber count of things waiting.
+
+HOME
+  Four tiles: Waiting for you (amber), Registered, Members, Visitors
+  this week.
+  Needs you list, newest first. One row per item:
+    Sign up: dashed amber avatar, name, form and time, Decline and
+      Approve buttons. Acting removes the row and updates the tiles.
+    Message: Read.
+    Guest joined: Check (opens People).
+  When nothing is left: green tick, "All sign ups handled".
+
+REGISTRATIONS
+  Filter chips: All, New, Approved, Declined, each with a count.
+  Table: Name, Email, the form's questions, Status with lamp, and
+  Decline / Approve on new rows.
+  Download list button.
+  One table per form that is on (Registrations, Join requests,
+  Messages, Volunteers) switched with tabs when more than one.
+
+FORMS
+  Left: the four forms, each with entry count and a switch.
+  Right: the selected form. "Saves to Registrations" in green.
+  "Ask for" grid of questions with switches. "+ Your own question".
+  "I approve each sign up" at the bottom.
+
+EMAILS
+  Send admin emails to: owner's email as a chip, plus add more.
+  Email admins when: New registration, Someone asks to join, New
+  message, A guest joins the app, Weekly summary.
+  Email the person when: We got your form, You are approved, Not this
+  time. Each has "Edit words" for a short custom message.
+
+PEOPLE: the Players and guests screen from the earlier spec.
+SECTIONS: setup step 4.
+
+====================================================================
+8. DEFAULT EMAILS
+====================================================================
+
+  On by default: New registration, Someone asks to join, New message,
+  A guest joins the app, We got your form, You are approved.
+  Off by default: Weekly summary, Not this time.
+  Sent to: the owner's account email until they change it.
+  From name: "[Club name] via Edge Athlete". Reply goes to the club's
+  notification email, never to a no reply address.
+  Every admin email has one button that opens the exact item in Site
+  admin.
+  Several entries inside 10 minutes are sent as one email.
+  Dependency: the sending domain is not set up yet. Nothing here
+  works until it is.
+
+====================================================================
+9. DECIDED
+====================================================================
+
+  * Payment comes later. Registration collects details only for now.
+    Leave room for a "Fee" step on the Register form and a "Paid"
+    column in the Registrations list.
+  * Who can approve and edit is set per person by the club
+    (section 12). There is no fixed answer per job title.
+
+====================================================================
+10. SHARED BY EVERY SPORT, AND WHAT A SPORT ADDS
+====================================================================
+
+Almost every club needs the same things. Build these once. They are
+the same screens, tables and admin for golf, hockey and everything
+after.
+
+10.1 The shared core (twelve functions)
+  1. Identity      name, logo, colours, address
+  2. People        members, guests, families, the roster
+  3. Team          who runs the site and what each person can do
+  4. Venues        where we play: home, others, shared
+  5. Schedule      dated events, each at a venue
+  6. Competitions  a season, tournament or division that groups events
+  7. Results       what happened at an event, and the standings
+  8. Stats         leaders and a page per player
+  9. Media         photos and video, in albums
+  10. News         announcements and posts
+  11. Sponsors     logos and links
+  12. Forms        registration, join, contact, volunteer, and lists
+
+10.2 What a sport pack supplies (only these seven things)
+  1. The event     golf: Round. Hockey: Game. Tennis: Match.
+  2. Who competes  golf: players. Hockey: teams, with rosters.
+  3. The score     golf: strokes, points, thru. Hockey: goals, periods.
+  4. The table     golf: points race. Hockey: wins, losses, points.
+  5. The stat list golf: birdies, average. Hockey: goals, assists.
+  6. Venue detail  golf: holes and tees. Hockey: rink, sheets, times.
+  7. Words and layout: menu names, the home page order, and the
+     drill down pages in section 3.
+
+  Rule for developers: if a table or screen has a sport's name in it,
+  it belongs in the pack. Everything else is core.
+
+10.3 Same switch, different sport
+  Section        Golf pages                 Hockey pages
+  Schedule       Schedule, Round, Tee times Schedule, Game, Box score
+  Competitions   Tournament, Leaderboard    Season, Playoffs, Bracket
+  Stats          Standings, Leaders, Player Standings, Leaders, Player
+  Venues         Where we play, Course,     Where we play, Arena
+                 Hole
+  People         Directory, Player          Teams, Roster, Player
+
+====================================================================
+11. VENUES (HOME, AWAY AND SHARED)
+====================================================================
+
+The "Course" section is now "Venues" in every sport. The menu label
+comes from the pack ("Course", "Arena", "Fields") when a club has
+only one.
+
+11.1 How it works
+  * A venue is one shared record in Edge Athlete: name, type (course,
+    arena, field, court, pool), address, map, photo, and the sport
+    detail (golf: holes and tees). It is not owned by one club.
+  * A club links to venues. Each link is Home or Other. A club can
+    have one home, several homes, or none.
+  * Many clubs can link the same venue as Home. Five leagues at one
+    arena all point at the same record, so its details are entered
+    once.
+  * Every event has a venue. Home or away is worked out from it:
+      Team sports: the event is Home when it is at the team's home
+        venue, otherwise Away. Schedule rows show Home or Away.
+      Golf: no home or away. Rounds just show the course name, with
+        a small Home tag on the home course.
+
+11.2 Pages
+  Where we play: home venue first and large, other venues as a list
+    with how many events the club has played there.
+  Venue page: photo, address, map, sport detail, and this club's
+    upcoming and past events there. A shared venue shows only this
+    club's events on this club's site.
+  Golf adds the Hole page under Course.
+
+11.3 Setup and admin
+  Setup step 4: turning Venues on asks nothing. The home venue is
+  taken from the organization if it has one.
+  Site admin, Sections, Venues: search existing venues first (reuses
+  the app's course search), pick one, mark it Home or Other. "Add a
+  new venue" only when the search finds nothing.
+
+11.4 Data
+  venues        id, type, name, address, location, photo, detail
+  site_venues   site_id, venue_id, kind (home or other), sort
+  events        ... venue_id
+
+====================================================================
+12. TEAM AND PERMISSIONS
+====================================================================
+
+Site admin gets a Team tab. The club decides who can do what.
+
+12.1 Screen
+  Top: heading Team, an email field and Invite.
+  Left: "Who helps run it". One row per person: avatar, name, role
+  tag. Click a person to select them.
+  Right: the selected person.
+    Role: four keys. Super admin, Manager, Editor, Scorer. One tap
+    sets all the switches.
+    Can do: nine gold switches in a grid.
+      News
+      Photos and video
+      Schedule
+      Scores and stats
+      Approve sign ups
+      Players and guests
+      Look and sections
+      Publish the site
+      Admins and address
+    Changing a switch by hand makes the role read "Custom".
+    Remove from team, outlined in red.
+  The owner shows as Owner with every switch on and locked.
+
+12.2 Role presets
+  Super admin  everything
+  Manager      everything except Admins and address
+  Editor       News, Photos and video
+  Scorer       Schedule, Scores and stats
+
+12.3 Rules
+  * There is always exactly one Owner. Ownership can be handed to
+    another Super admin.
+  * Only someone with "Admins and address" can invite, remove or
+    change another person's switches. Nobody can give a switch they
+    do not have themselves.
+  * Site admin shows only what a person can use. An Editor sees News
+    and Media and nothing else. No greyed out menus.
+  * Someone without "Publish the site" can still edit. Their changes
+    save to the draft and wait, as the Website job does today.
+  * "Approve sign ups" controls the Approve and Decline buttons and
+    who gets the New registration email.
+  * Check permissions on the server for every action, not only by
+    hiding buttons.
+  * Keep a simple log: who approved, published or changed a role.
+  * This replaces the single "Website job". Map today's owner,
+    managers and admin staff to Super admin or Manager, and Website
+    job holders to Manager without "Publish the site".
+
+12.4 Data
+  site_team   site_id, user_id, role_name, can (list of the nine),
+              invited_by, added_at
+
+====================================================================
+13. OPEN DECISIONS
+====================================================================
+
+  1. Is the golf section list in section 3 right, and the defaults?
+  2. Dropping the city from the address rule: agreed?
+  3. Shared venues: when two clubs disagree on a venue's details
+     (photo, address), who wins? Suggested: Edge Athlete staff can
+     lock a venue, and until then the latest edit by a club that
+     lists it as Home.
+  4. Should Scorer also be allowed to add guests while scoring?

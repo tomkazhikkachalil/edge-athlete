@@ -356,6 +356,8 @@ export function applySiteAction(s: SiteSnapshot, input: SnapshotAction, ctx: App
       // Oct 1 2026: the fixed look carries over the same way — the console
       // and the Settings panel save the whole theme without naming it.
       const appearance = 'appearance' in input ? input.appearance : s.theme.appearance;
+      // Dec 19 2026: the setup's second colour carries over the same way.
+      const second = 'second' in input ? input.second : s.theme.second;
       return {
         ...s,
         theme: {
@@ -364,6 +366,7 @@ export function applySiteAction(s: SiteSnapshot, input: SnapshotAction, ctx: App
           ...(appearance === 'light' || appearance === 'dark' ? { appearance } : {}),
           ...(input.accent ? { accent: input.accent.toLowerCase() } : {}),
           ...(input.accentStrong ? { accentStrong: input.accentStrong.toLowerCase() } : {}),
+          ...(typeof second === 'string' && second ? { second: second.toLowerCase() } : {}),
           ...(input.surface && input.surface !== 'plain' ? { surface: input.surface } : {}),
           ...(input.typeface && input.typeface !== 'sans' ? { typeface: input.typeface } : {}),
           ...(input.wordmark ? { wordmark: input.wordmark } : {}),
