@@ -11,7 +11,7 @@
 | 1 | The five-step setup for golf, the phone notice | **built Dec 19 2026** (below) |
 | 2 | Sections as the only layout control: the home page built from the sections that are on, in list order; the drag-and-resize editor parked | **first part built Dec 19 2026** (below); the editor is still open |
 | 3 | Address: the new rule, suggestions, an old address forwards for 12 months | **changing and forwarding built Dec 19 2026** (migration 350, below); the rule itself (dropping the city) waits for Tom |
-| 4 | Forms and entries; Site admin Home, Registrations, Forms; the notification settings of setup step 5 | not started (migration) |
+| 4 | Forms and entries; Site admin Home, Registrations, Forms; the notification settings of setup step 5 | **Site admin Home built Dec 19 2026** over the lists the app already keeps (below, zero DDL); Registrations, Forms and the form questions wait for Tom's answer on the tables |
 | 5 | Team and permissions (nine switches, role presets, a log) | not started (migration) |
 | 6 | Guests and the People screen | not started (migration) |
 | 7 | Venues as shared records; Tournament, Tee times, Hole, Album pages | not started (migration) |
@@ -88,7 +88,32 @@ A section is on when its FIRST module is. The setup turns off the modules golf h
 
 **Not done in step 3.** The address rule is unchanged: it must still carry the organization's own identity (`slug-policy.ts`). The spec drops the city; that undoes the anti-squatting rule Tom asked for, so it waits for his answer. The spec's extra reserved words and the block list for well-known leagues and brands are not added. The redirect is a 308 (Next's permanent redirect), not a 301.
 
+## Step 4, first part: site admin, Home (Dec 19 2026, zero DDL)
+
+**What was already there.** The written spec asks for two new tables (`site_forms`, `form_entries`). The app already keeps all three lists, each with one writer, its own gate and its own bell: registrations (`registrations` + `memberships.status`, `registration-server.ts`, `manage_registration`), requests to join (`org_join_requests`, `join-requests-server.ts`, `manage_membership`) and messages from the site's contact and interest forms (`org_site_form_submissions`, `forms-server.ts`, `manage_site`). A second set of tables for the same facts would break "one writer per fact", so this part builds the SCREEN over the lists that exist and stores nothing new.
+
+- **Where.** `/app/org/[side]/[id]/site/admin` (`src/components/site-admin/SiteAdminHome.tsx`). Door: "Site admin" in the console's Website section, on a sport that is on the section model.
+- **The top bar:** the site's name, a Live or Offline lamp, the address with Copy, "Edit site" (the setup), "View site" when it is live.
+- **The four tiles:** Waiting for you (amber when above zero), Registered (when the viewer reads registrations; otherwise "On the roster"), Members, Visitors this week (`site/stats?days=7`). A number the viewer may not read shows a dash.
+- **Needs you,** newest first (`src/lib/site-admin/needs-you.ts`, pure, pinned by its test): a request to join (Decline asks first and names what happens; Approve), an unread message (Read marks it read and shows all of it and the address to answer; it stays on the list until the page is left), a registration nobody has looked at (Open → the console's Registrations, where placing needs a team). Empty: "Nothing is waiting".
+- **Roles.** The screen reads each list through the route the console uses, so every gate is the existing one; a list the viewer may not read is absent. The site read is the door (`manage_site`): without it the screen says who it is for.
+- **Calls.** Seven reads on open, in parallel; each act is the one existing write.
+
+### Step 4, second part: Lists (Dec 19 2026, zero DDL)
+
+Tom, asked whether to add the spec's two tables or extend the lists that exist: "keep going". I took that as the recommended option, the lists that exist; he has not said so in words.
+
+- **The frame.** `SiteAdminFrame.tsx` holds the door, the top bar and the menu (Home, Lists, Console); Home and Lists sit inside it.
+- **Lists,** `/app/org/[side]/[id]/site/admin/lists` (`SiteAdminLists.tsx`): one tab per list the viewer may read — Messages, Requests to join, Sign ups. Rows are stacked blocks, not a wide table, so one layout serves 390 px and a laptop.
+- **Messages:** chips All / New / Read / Archived with counts; Mark read, Archive, Restore (the existing PATCH); the sender's address is a mail link; the retention line is shown. **Requests to join:** Approve, Decline (asks first). **Sign ups:** chips All / New / Being looked at / Placed / Left; "Open" goes to the console, where a player is placed on a team. No date of birth is shown.
+- **Download list:** Messages are written in the browser from what the admin is looking at (`lists.ts messagesCsv`); a cell a spreadsheet would run as a formula gets a leading apostrophe, because strangers typed these words into a public form. Sign ups use the existing registrar download.
+- The filters, counts and the download are pure (`src/lib/site-admin/lists.ts`, pinned by its test).
+
+**Not done, and why.** The spec's menu items Forms, Emails, Team, People and Sections have no screen yet. The Forms screen (questions with switches, "Your own question", open or closed, "I approve each sign up") and a Volunteer form: these need Tom's answer first — new tables as written, or the existing three lists extended. `/club-name/admin` does not forward here. "Guest joined: Check" waits for guests (step 6). Emails wait for the sending domain.
+
 ### Tests
+
+`src/lib/site-admin/__tests__/needs-you.test.ts`; `e2e/org-site-admin.spec.ts` (`@mobile`, 390 px: the console door, the bar, the tiles, Read, Decline backed out of, Approve and the member row, nothing waiting after a reload, Edit site, a member who does not run the site refused; and the Lists tab: the chips' counts, Mark read, Archive, Restore, the downloaded file's lines). `src/lib/site-admin/__tests__/lists.test.ts`.
 
 `src/lib/org-sites/__tests__/address-change.test.ts`; `e2e/org-site-address-change.spec.ts` (the Address step at 1280 px and 390 px, the row, the forward and its status, another club refused on the ideas and on create, going back, the same address twice, a stranger refused).
 
