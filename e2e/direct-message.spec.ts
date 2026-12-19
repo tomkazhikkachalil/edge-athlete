@@ -128,3 +128,60 @@ test('a thread with shared posts and profiles: the owner sees the cards, a non-f
     await apiB.dispose();
   }
 });
+
+// Dec 18 2026 (Tom): sharing a post to a conversation can carry a message.
+// The share window has one message box; its words ride the same message as
+// the post and are drawn above the post in the chat. Words typed and sent to
+// nobody ask before the window closes.
+test('share a post with a message: the words go with the post and show above it in the chat; unsent words ask before closing', async ({ page }) => {
+  test.setTimeout(120_000);
+  const userB = loadQaUser('user-b.json');
+  const stamp = Date.now().toString(36);
+  const apiA = await apiAs('state.json');
+  let postId: string | null = null;
+  try {
+    const post = await apiA.post('/api/posts', { data: { postType: 'general', caption: `qa-share-note-${stamp}`, visibility: 'public' } });
+    expect(post.ok(), await readErrorBody(post)).toBe(true);
+    const created = (await post.json()) as { post?: { id: string }; id?: string };
+    postId = created.post?.id ?? created.id ?? null;
+    const convRes = await apiA.post('/api/messages', { data: { type: 'direct', participantId: userB.id } });
+    expect(convRes.ok(), await readErrorBody(convRes)).toBe(true);
+    const conversationId = (await convRes.json()).conversationId as string;
+
+    await page.goto('/feed');
+    const card = page.locator('[data-testid="post-card"]').filter({ hasText: `qa-share-note-${stamp}` }).first();
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await card.locator('[data-post-share]').click();
+    const share = page.locator('[data-share-post]');
+    const note = share.locator('[data-share-note]');
+    await expect(note).toBeVisible();
+    await note.fill(`Look at this ${stamp}`);
+    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/share-${test.info().project.name}.png` });
+
+    // Words sent to nobody: Close asks; Cancel keeps the window and the words.
+    await share.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByText('Your message has not been sent to anyone.')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(note).toHaveValue(`Look at this ${stamp}`);
+
+    // Send to the conversation: the request carries the words beside the post.
+    const sent = page.waitForResponse(r => r.url().includes(`/api/messages/${conversationId}/messages`) && r.request().method() === 'POST');
+    await share.locator('button', { hasText: 'Send' }).first().click();
+    const response = await sent;
+    expect(response.status()).toBe(201);
+    expect(response.request().postDataJSON()).toMatchObject({ type: 'shared_post', shared_post_id: postId, content: `Look at this ${stamp}` });
+    await expect(share.getByText('Sent').first()).toBeVisible();
+    // Sent words are not unsent work: Close closes.
+    await share.getByRole('button', { name: 'Close' }).click();
+    await expect(share).toHaveCount(0);
+
+    // In the chat the words sit above the post's card, in one message.
+    await page.goto(`/messages?c=${conversationId}`);
+    const words = page.locator('[data-message-share-note]', { hasText: `Look at this ${stamp}` }).last();
+    await expect(words).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  } finally {
+    if (postId) await apiA.delete(`/api/posts/${postId}`).catch(() => undefined);
+    await apiA.dispose();
+  }
+});

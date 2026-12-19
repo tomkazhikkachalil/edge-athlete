@@ -241,3 +241,14 @@ Tom: a workout post with media could not be opened from the feed the way a post 
 **A set's photo is stored at 1600 px.** An unedited camera photo taken in a workout uploaded at its full size (only the post composer ran the post-time resize). The workout's upload queue now runs the composer's own rule (`prepareImageForUpload`, `SET_PHOTO_OUTPUT`) in the upload task, after the tile is on screen. The original is not kept. Photos stored before this are not rewritten.
 
 Proof lives in `e2e/feed-post-open.spec.ts` and `src/lib/media/__tests__/carousel.test.ts`.
+
+## The card's action row: states you can see, who liked, a message with a share (Tom, Dec 18 2026, zero DDL)
+
+- **Liked and saved are shapes, not only colours.** The heart and the bookmark are OUTLINES until liked or saved, then filled (the heart red, the bookmark yellow). Since the icons round both were the filled glyph in both states: the old `fas` / `far` classes mean nothing to the sprite, so a like was only a colour change. A state is chosen by the icon (`faHeart` / `faHeartRegular`), never by a class.
+- **Like is two controls.** The heart likes (`data-post-like`); the count beside it (`data-post-like-count`) opens the list of who liked, and is disabled at zero.
+- **Who liked** (`GET /api/posts/[id]/likes`, `LikersModal`): whoever may read the post may read its list (`canReadPost`; anyone else gets the post's own 404). A person with a block between them and the viewer, either way, is left out. Newest first, 30 a page by keyset on the like's time (`src/lib/likes/likers.ts`). `private, no-store`. A row goes to the person's profile. The window is portalled to the body at z-[60], so it opens over the post window too.
+- **Save sits beside Share, the last control of the row.** The views count is a line of its own under the controls at every width (Save used to follow it, so on a phone Save sat under the views).
+- **A share can carry a message.** The share window has one message box (500 characters, `src/lib/posts/share-note.ts`). Its words ride the SAME message as the post (`messages.content` beside `shared_post_id`; the send route always took it) and are drawn above the post's card in the chat; they stay when the post can no longer be shown to that reader. Words typed and sent to nobody ask before the window closes (`useDirtyClose`). A failed send says so (it used to fail in silence).
+- **Saved posts have a door on the person's own profile** (the stats row's "Saved"), besides the avatar menu and the phone menu.
+
+Proof lives in `e2e/likes.spec.ts`, `e2e/direct-message.spec.ts` (the share message), `src/lib/likes/__tests__/likers.test.ts`, `src/lib/posts/__tests__/share-note.test.ts`.

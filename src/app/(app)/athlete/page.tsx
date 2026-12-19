@@ -9,6 +9,8 @@ import ProfileCoverHeader from '@/components/profile/ProfileCoverHeader';
 import ProfileCornerControl from '@/components/profile/ProfileCornerControl';
 import { useAuth } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { faBookmarkRegular } from '@/lib/icons/fa/bookmark-regular';
 import { useToast } from '@/components/Toast';
 import LazyImage from '@/components/LazyImage';
 import ProfileMediaTabs from '@/components/ProfileMediaTabs';
@@ -439,7 +441,7 @@ export default function AthleteProfilePage() {
                   )}
                   
                   {/* Stats Row — Fans, Following, Posts (Tom's order) */}
-                  <div className="flex items-center gap-6 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-4 sm:gap-x-6 text-sm">
                     <button
                       onClick={() => {
                         setFollowersModalTab('followers');
@@ -464,6 +466,16 @@ export default function AthleteProfilePage() {
                       <span className="font-semibold text-primary">{postsCount}</span>
                       <span>Posts</span>
                     </div>
+                    {/* The way to the posts this person saved (Tom, Dec 18 2026): the page existed, behind the
+                        avatar menu only. Own profile only: saved posts are the person's own list. */}
+                    <Link
+                      href="/athlete/saved"
+                      className="flex items-center gap-1.5 min-h-[44px] -my-3 font-semibold text-tertiary hover:text-brand-fg transition-colors"
+                      data-profile-saved-link=""
+                    >
+                      <FaIcon icon={faBookmarkRegular} />
+                      <span>Saved</span>
+                    </Link>
                   </div>
 
                   {/* Social links — the visitor's rendering (ProfileSocialLinks);

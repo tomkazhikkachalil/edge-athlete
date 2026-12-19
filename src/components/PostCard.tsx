@@ -80,6 +80,9 @@ import { faEyeRegular } from '@/lib/icons/fa/eye-regular';
 import { faEyeSlash } from '@/lib/icons/fa/eye-slash';
 import { faFlagCheckered } from '@/lib/icons/fa/flag-checkered';
 import { faHeart } from '@/lib/icons/fa/heart';
+import { faHeartRegular } from '@/lib/icons/fa/heart-regular';
+import { faBookmarkRegular } from '@/lib/icons/fa/bookmark-regular';
+const LikersModal = dynamic(() => import('./posts/LikersModal'), { ssr: false });
 import { faHourglassHalf } from '@/lib/icons/fa/hourglass-half';
 import { faLock } from '@/lib/icons/fa/lock';
 import { faPenToSquare } from '@/lib/icons/fa/pen-to-square';
@@ -380,6 +383,8 @@ function PostCard({
 
   // Resume-banner deep link: open the viewer's own score entry once, as soon
   const [showShareModal, setShowShareModal] = useState(false);
+  // Who liked: opened by a tap on the like count.
+  const [likersOpen, setLikersOpen] = useState(false);
   const [challengeOpen, setChallengeOpen] = useState(false);
 
   // The one number the post is "about", for the strip over the lead media.
@@ -1447,18 +1452,37 @@ function PostCard({
         // of its own under the views count (an upright tablet, Dec 14 2026).
         <div className="ea-post-actions px-3 sm:px-6 md:px-4 lg:px-6 py-micro border-t border-border-subtle">
           <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start sm:gap-6 md:gap-4 lg:gap-6">
-            <button
-              onClick={handleLike}
-              disabled={actingAs}
-              title={actingAs ? 'Switch back to your own account to do this' : undefined}
-              data-post-like={isLiked ? 'on' : 'off'}
-              className={`flex items-center justify-center gap-2 min-w-[44px] text-base font-bold transition-colors min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed ${
-                isLiked ? 'text-red-600 dark:text-red-400' : 'text-primary hover:text-red-600'
-              }`}
-            >
-              <FaIcon icon={faHeart} className={`text-lg ${isLiked ? 'fas' : 'far'}`} />
-              <span>{localLikesCount}</span>
-            </button>
+            {/* Like is two controls (Dec 18 2026, Tom): the heart likes; the count opens the list of who liked.
+                The heart is an OUTLINE until liked, then filled and red. Since the icons round it had been the
+                filled glyph in both states (the old `fas` / `far` classes mean nothing to the sprite), so only
+                its colour said "liked". */}
+            <span className="flex items-center">
+              <button
+                onClick={handleLike}
+                disabled={actingAs}
+                title={actingAs ? 'Switch back to your own account to do this' : undefined}
+                aria-label={isLiked ? 'Unlike' : 'Like'}
+                aria-pressed={isLiked}
+                data-post-like={isLiked ? 'on' : 'off'}
+                className={`flex items-center justify-center min-w-[44px] text-base font-bold transition-colors min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed ${
+                  isLiked ? 'text-red-600 dark:text-red-400' : 'text-primary hover:text-red-600'
+                }`}
+              >
+                <FaIcon icon={isLiked ? faHeart : faHeartRegular} className="text-lg" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setLikersOpen(true)}
+                disabled={localLikesCount <= 0}
+                aria-label={localLikesCount === 1 ? '1 like: see who liked this' : `${localLikesCount} likes: see who liked this`}
+                data-post-like-count=""
+                className={`-ml-1 flex min-h-[44px] min-w-[28px] items-center justify-center px-1 text-base font-bold transition-colors disabled:cursor-default ${
+                  isLiked ? 'text-red-600 dark:text-red-400' : 'text-primary'
+                } ${localLikesCount > 0 ? 'hover:underline' : ''}`}
+              >
+                <span>{localLikesCount}</span>
+              </button>
+            </span>
 
             <button
               onClick={handleComment}
@@ -1481,17 +1505,6 @@ function PostCard({
               </button>
             )}
 
-            {/* Icon-only actions: min-w so the tap target isn't just the
-                ~20px glyph (like/comment get width from their counts) */}
-            <button
-              onClick={handleShare}
-              className="flex items-center justify-center text-base font-bold text-primary hover:text-green-600 transition-colors min-h-[44px] min-w-[44px]"
-              title="Share post"
-              aria-label="Share post"
-            >
-              <FaIcon icon={faShareFromSquareRegular} className="text-lg" />
-            </button>
-
             {/* Play (244): the owner dares a friend to beat this result. */}
             {isOwner && !actingAs && challengePrefill && (
               <button
@@ -1505,20 +1518,19 @@ function PostCard({
               </button>
             )}
 
-            {/* Impact (252): seen by everyone (Tom) — people who saw the post,
-                one per person per day, and video plays. Its own line on a
-                phone (the six controls own the first), inline from sm up. */}
-            {((post.views_count ?? 0) > 0 || (post.plays_count ?? 0) > 0) && (
-              <span
-                data-post-views=""
-                className="basis-full sm:basis-auto sm:ml-auto flex items-center gap-1.5 text-sm text-tertiary tabular-nums"
-                title="People who saw this post, counted once per person per day"
-              >
-                <FaIcon icon={faEyeRegular} />
-                <span>{countLabel(post.views_count ?? 0, 'view')}</span>
-                {(post.plays_count ?? 0) > 0 && <span>· {countLabel(post.plays_count ?? 0, 'play')}</span>}
-              </span>
-            )}
+            {/* Icon-only actions: min-w so the tap target isn't just the
+                ~20px glyph (like/comment get width from their counts).
+                Share, then Save beside it as the LAST control of the row (Tom, Dec 18 2026): Save used to
+                follow the views count, which on a phone is a line of its own, so Save sat under it. */}
+            <button
+              onClick={handleShare}
+              className="flex items-center justify-center text-base font-bold text-primary hover:text-green-600 transition-colors min-h-[44px] min-w-[44px]"
+              title="Share post"
+              aria-label="Share post"
+              data-post-share=""
+            >
+              <FaIcon icon={faShareFromSquareRegular} className="text-lg" />
+            </button>
             <button
               onClick={handleSave}
               disabled={actingAs}
@@ -1527,9 +1539,27 @@ function PostCard({
               }`}
               title={actingAs ? 'Switch back to your own account to do this' : isSaved ? 'Unsave post' : 'Save post'}
               aria-label={isSaved ? 'Unsave post' : 'Save post'}
+              aria-pressed={isSaved}
+              data-post-save={isSaved ? 'on' : 'off'}
             >
-              <FaIcon icon={faBookmark} className={`text-lg ${isSaved ? 'fas' : 'far'}`} />
+              {/* An outline until saved, then filled (the heart's rule). */}
+              <FaIcon icon={isSaved ? faBookmark : faBookmarkRegular} className="text-lg" />
             </button>
+
+            {/* Impact (252): seen by everyone (Tom) — people who saw the post,
+                one per person per day, and video plays. A line of its own under the
+                controls at every width (Dec 18 2026): the controls own the first line. */}
+            {((post.views_count ?? 0) > 0 || (post.plays_count ?? 0) > 0) && (
+              <span
+                data-post-views=""
+                className="basis-full flex items-center gap-1.5 text-sm text-tertiary tabular-nums"
+                title="People who saw this post, counted once per person per day"
+              >
+                <FaIcon icon={faEyeRegular} />
+                <span>{countLabel(post.views_count ?? 0, 'view')}</span>
+                {(post.plays_count ?? 0) > 0 && <span>· {countLabel(post.plays_count ?? 0, 'play')}</span>}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -1744,6 +1774,8 @@ function PostCard({
       )}
 
       {/* Share Post Modal */}
+      {likersOpen && <LikersModal postId={post.id} currentUserId={currentUserId} onClose={() => setLikersOpen(false)} />}
+
       <SharePostModal
         isOpen={showShareModal}
         onClose={() => setShowShareModal(false)}
