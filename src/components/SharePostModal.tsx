@@ -16,6 +16,7 @@ import { useDirtyClose } from '@/hooks/useDirtyClose';
 import ConfirmModal from '@/components/ConfirmModal';
 import { COPY } from '@/lib/copy';
 import { SHARE_NOTE_MAX, shareNoteDirty, shareNoteOf } from '@/lib/posts/share-note';
+import { shareOutcome, shareSendLabel, toggleShareTarget } from '@/lib/posts/share-targets';
 
 interface SharePostModalProps {
   isOpen: boolean;
@@ -35,8 +36,12 @@ export default function SharePostModal({
 }: SharePostModalProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState<string | null>(null); // conversation ID being sent to
+  // Choose, then send (Tom, Dec 19 2026): a tap on a name CHOOSES it (a second tap takes it back); the chosen
+  // conversations are listed under the message box, and one Send button sends the post to all of them.
+  const [selected, setSelected] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set()); // conversation IDs already sent
+  const [outcome, setOutcome] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [copySuccess, setCopySuccess] = useState(false);
   // A message that goes with the post (Tom, Dec 18 2026): typed once, sent with the post to every conversation
@@ -56,6 +61,8 @@ export default function SharePostModal({
       // Per-open resets live inside the IIFE with the fetch: same tick, and
       // the rule only inspects statements directly in the effect body.
       setSent(new Set());
+      setSelected([]);
+      setOutcome(null);
       setSearch('');
       setCopySuccess(false);
       setNote('');
@@ -133,35 +140,53 @@ export default function SharePostModal({
     });
   }, [conversations, search, getConversationDisplay]);
 
-  const handleSendToConversation = async (conversationId: string) => {
-    if (sending || sent.has(conversationId)) return;
-
-    setSending(conversationId);
-    setSendFailed(false);
-    const words = shareNoteOf(note);
-    try {
-      const response = await fetch(`/api/messages/${conversationId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'shared_post',
-          shared_post_id: postId,
-          ...(words ? { content: words } : {}),
-        }),
-      });
-
-      if (!response.ok) throw new Error('Failed to send');
-
-      setSent(prev => new Set(prev).add(conversationId));
-      setSentNote(note);
-    } catch (e) {
-      console.error('Failed to send shared post to conversation:', e);
-      // It used to fail in silence: the row simply went back to "Send".
-      setSendFailed(true);
-    } finally {
-      setSending(null);
-    }
+  const toggle = (conversationId: string) => {
+    if (sending) return;
+    setSelected(prev => toggleShareTarget(prev, conversationId, sent));
   };
+
+  // One Send for everyone chosen: the same message to each, one after the other (the order they were chosen in).
+  // A conversation that fails stays chosen, so Send tries it again; the ones that went are marked Sent.
+  const handleSend = async () => {
+    if (sending || selected.length === 0) return;
+    setSending(true);
+    setSendFailed(false);
+    setOutcome(null);
+    const words = shareNoteOf(note);
+    const went: string[] = [];
+    const failed: string[] = [];
+    for (const conversationId of selected) {
+      try {
+        const response = await fetch(`/api/messages/${conversationId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'shared_post',
+            shared_post_id: postId,
+            ...(words ? { content: words } : {}),
+          }),
+        });
+        if (!response.ok) throw new Error('Failed to send');
+        went.push(conversationId);
+      } catch (e) {
+        console.error('Failed to send shared post to conversation:', e);
+        failed.push(conversationId);
+      }
+    }
+    if (went.length > 0) {
+      setSent(prev => { const next = new Set(prev); for (const id of went) next.add(id); return next; });
+      setSentNote(note);
+    }
+    setSelected(failed);
+    setSendFailed(failed.length > 0);
+    setOutcome(shareOutcome(went.length, failed.length));
+    setSending(false);
+  };
+
+  const selectedDisplays = selected
+    .map(id => conversations.find(c => c.id === id))
+    .filter((c): c is Conversation => !!c)
+    .map(c => ({ id: c.id, ...getConversationDisplay(c) }));
 
   const handleCopyLink = async () => {
     try {
@@ -233,7 +258,27 @@ export default function SharePostModal({
             className="w-full resize-none rounded-lg bg-surface-sunken px-3 py-2 text-base text-primary placeholder:text-muted"
             data-share-note=""
           />
-          {sendFailed && <p className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert" data-share-failed="">That did not send. Try again.</p>}
+          {/* Who it goes to: everyone chosen so far, each removable, before anything is sent. */}
+          {selectedDisplays.length > 0 && (
+            /* Many chosen: the list of them scrolls in its own few lines, so the names below keep their room. */
+            <div className="mt-2 flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto" data-share-selected="">
+              <span className="text-xs font-semibold text-muted">Sending to</span>
+              {selectedDisplays.map(d => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => toggle(d.id)}
+                  disabled={sending}
+                  aria-label={`Remove ${d.name}`}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand-soft py-1 pl-2.5 pr-2 text-sm font-medium text-brand-fg-strong disabled:opacity-60"
+                  data-share-chip={d.id}
+                >
+                  <span className="truncate">{d.name}</span>
+                  <FaIcon icon={faXmark} className="text-xs" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Search */}
@@ -265,9 +310,12 @@ export default function SharePostModal({
                     {frequentContacts.map((contact) => (
                       <button
                         key={contact.conversationId}
-                        onClick={() => handleSendToConversation(contact.conversationId)}
-                        disabled={!!sending || sent.has(contact.conversationId)}
+                        type="button"
+                        onClick={() => toggle(contact.conversationId)}
+                        disabled={sending || sent.has(contact.conversationId)}
+                        aria-pressed={selected.includes(contact.conversationId)}
                         className="flex flex-col items-center gap-1.5 min-w-[60px] disabled:opacity-60"
+                        data-share-quick={contact.conversationId}
                       >
                         <div className="relative">
                           {contact.avatarUrl ? (
@@ -288,9 +336,9 @@ export default function SharePostModal({
                               <FaIcon icon={faCheck} className="text-white text-[10px]" />
                             </div>
                           )}
-                          {sending === contact.conversationId && (
-                            <div className="absolute inset-0 bg-surface/60 rounded-full flex items-center justify-center">
-                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-brand"></div>
+                          {selected.includes(contact.conversationId) && (
+                            <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-brand rounded-full flex items-center justify-center">
+                              <FaIcon icon={faCheck} className="text-white text-[10px]" />
                             </div>
                           )}
                         </div>
@@ -313,14 +361,17 @@ export default function SharePostModal({
                     {filteredConversations.map((conv) => {
                       const display = getConversationDisplay(conv);
                       const isSent = sent.has(conv.id);
-                      const isSending = sending === conv.id;
+                      const isSelected = selected.includes(conv.id);
 
                       return (
                         <button
                           key={conv.id}
-                          onClick={() => handleSendToConversation(conv.id)}
-                          disabled={!!sending || isSent}
-                          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-surface-muted transition-colors disabled:opacity-60"
+                          type="button"
+                          onClick={() => toggle(conv.id)}
+                          disabled={sending || isSent}
+                          aria-pressed={isSelected}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-surface-muted transition-colors disabled:opacity-60 ${isSelected ? 'bg-surface-muted' : ''}`}
+                          data-share-row={conv.id}
                         >
                           {/* Avatar */}
                           {display.avatarUrl ? (
@@ -350,10 +401,14 @@ export default function SharePostModal({
                             <span className="text-xs font-medium text-green-600 dark:text-green-400 flex items-center gap-1">
                               <FaIcon icon={faCheck} /> Sent
                             </span>
-                          ) : isSending ? (
-                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-brand"></div>
                           ) : (
-                            <span className="text-xs font-medium text-brand-fg">Send</span>
+                            /* The mark of a choice: empty until chosen, filled once it is. */
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${isSelected ? 'border-brand bg-brand text-white' : 'border-border-strong'}`}
+                            >
+                              {isSelected && <FaIcon icon={faCheck} className="text-[11px]" />}
+                            </span>
                           )}
                         </button>
                       );
@@ -377,6 +432,32 @@ export default function SharePostModal({
               )}
             </>
           )}
+        </div>
+
+        {/* The one Send: nothing goes anywhere until it is pressed. Once everything chosen has gone, it is Done. */}
+        <div className="border-t border-border px-4 py-3">
+          {outcome && (
+            <p className={`mb-2 text-sm ${sendFailed ? 'text-red-600 dark:text-red-400' : 'text-secondary'}`} role={sendFailed ? 'alert' : 'status'} data-share-outcome="" {...(sendFailed ? { 'data-share-failed': '' } : {})}>
+              {outcome}
+            </p>
+          )}
+          {selected.length === 0 && sent.size > 0 ? (
+            <button type="button" onClick={requestClose} className="ea-cta flex w-full items-center justify-center rounded-lg px-4 py-3 text-base font-semibold text-white" data-share-done="">
+              Done
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={sending || selected.length === 0}
+              className="ea-cta flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-base font-semibold text-white disabled:opacity-50"
+              data-share-send=""
+            >
+              <FaIcon icon={faPaperPlane} />
+              {shareSendLabel(selected.length, sending)}
+            </button>
+          )}
+          {selected.length === 0 && sent.size === 0 && <p className="mt-1.5 text-center text-xs text-muted">Choose who to send it to.</p>}
         </div>
 
         {/* Secondary share options */}

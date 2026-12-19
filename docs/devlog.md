@@ -1,5 +1,25 @@
 # Development Log
 
+## December 19, 2026 (01:08) — Sending a post to chats: choose people, then one Send; a shared post opens full from the small chat window
+
+Tom: "when you select names, you can't group together or have a list of people you select before sending. I want the ability to select ppl I want to send to, then have a send button to send it. Additionally, when a post gets sent into a chat it shows up small and not full expanded when clicked. It should show up the same as a post on the feed gets seen." Zero DDL. Spec: `docs/specs/feed-and-posts.md`, "The card's action row".
+
+**The 00:29 entry is live.** #1820 merged as `b99b9c56`; `/api/health` showed it at 00:44; the tile test passed on production, mobile then desktop.
+
+**Part 1, what was wrong.** In the share window the first tap on a name sent the post at once. There was no way to gather several people and no Send button.
+
+**Part 1, changed.** A tap chooses (a second tap takes it back); the chosen are listed under the message box as removable chips; one Send button ("Send to 3") sends the post and the message to each, in the order chosen. A failure keeps that conversation chosen and says how many went. After everything has gone the button is Done. The rules are pure (`src/lib/posts/share-targets.ts`, with a test).
+
+**Part 2, what I found.** On the Messages page a tap on a shared post already opened the post window, the same one the feed opens. In the dock's small chat window (desktop and tablet) the tap did nothing: `MiniChatWindow` never passed `onViewPost`. So there the small card was all a person could see. That is my reading of "shows up small and not full expanded when clicked"; Tom has not confirmed it.
+
+**Part 2, changed.** The small chat window opens the post window too, loaded on the first tap and drawn on the page body so it covers the screen.
+
+**Not changed (mine).** The card inside the chat is still the compact preview (first media, two lines of caption, author); it does not show stats. Making that card look like the feed's card is a bigger change and waits for Tom's word.
+
+**Proof.** `npm run verify` exit 0 (780 files, 7,963 tests); audit, guardrails, blocklists exit 0. `e2e/direct-message.spec.ts` (the share test, desktop, staging, local build): choosing sends nothing, two chips, one taken back and chosen again, one Send makes exactly two requests each carrying the words, "Sent to 2 chats.", Done closes; then the shared post opens over the whole screen from the full chat and from the small chat window. Share window looked at and measured at 320 and 375 px (Send in view, 48 px tall, chips inside the screen, no sideways scroll) with a temporary test, deleted.
+
+**Not covered.** The share test has no phone registration (the dock does not exist on a phone); the phone look was the temporary test only. A send that fails part-way was not driven in a browser (its sentence is unit-tested). webkit, android, tablets, a real phone not run.
+
 ## December 19, 2026 (00:29) — The grid tile follows Tom's preview
 
 Tom sent the tile brief again (the same text as Dec 18, now the one spec) with a preview canvas to match. The brief was already live; the preview differed from what shipped, so this pass brings the tile to it. Visual and layout only, zero DDL. Spec: `docs/specs/profile.md`, "The grid tile".

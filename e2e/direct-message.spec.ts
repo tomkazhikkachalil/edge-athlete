@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test';
-import { apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
+import { adminClient, apiAs, loadQaUser, readErrorBody } from './helpers/qa-user';
 
 // DM loop: conversation + first message created via API as A (the New Message
 // modal's athlete search is public-only, so private users can't find each
@@ -139,6 +139,7 @@ test('share a post with a message: the words go with the post and show above it 
   const stamp = Date.now().toString(36);
   const apiA = await apiAs('state.json');
   let postId: string | null = null;
+  let groupId = '';
   try {
     const post = await apiA.post('/api/posts', { data: { postType: 'general', caption: `qa-share-note-${stamp}`, visibility: 'public' } });
     expect(post.ok(), await readErrorBody(post)).toBe(true);
@@ -147,6 +148,10 @@ test('share a post with a message: the words go with the post and show above it 
     const convRes = await apiA.post('/api/messages', { data: { type: 'direct', participantId: userB.id } });
     expect(convRes.ok(), await readErrorBody(convRes)).toBe(true);
     const conversationId = (await convRes.json()).conversationId as string;
+    // A second conversation to choose: a group with the same person.
+    const groupRes = await apiA.post('/api/messages', { data: { type: 'group', name: `qa-share-group-${stamp}`, participantIds: [userB.id] } });
+    expect(groupRes.ok(), await readErrorBody(groupRes)).toBe(true);
+    groupId = (await groupRes.json()).conversationId as string;
 
     await page.goto('/feed');
     const card = page.locator('[data-testid="post-card"]').filter({ hasText: `qa-share-note-${stamp}` }).first();
@@ -164,15 +169,38 @@ test('share a post with a message: the words go with the post and show above it 
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(note).toHaveValue(`Look at this ${stamp}`);
 
-    // Send to the conversation: the request carries the words beside the post.
-    const sent = page.waitForResponse(r => r.url().includes(`/api/messages/${conversationId}/messages`) && r.request().method() === 'POST');
-    await share.locator('button', { hasText: 'Send' }).first().click();
-    const response = await sent;
-    expect(response.status()).toBe(201);
-    expect(response.request().postDataJSON()).toMatchObject({ type: 'shared_post', shared_post_id: postId, content: `Look at this ${stamp}` });
-    await expect(share.getByText('Sent').first()).toBeVisible();
-    // Sent words are not unsent work: Close closes.
-    await share.getByRole('button', { name: 'Close' }).click();
+    // Choose, then send (Dec 19 2026). A tap on a name CHOOSES it and sends nothing; the chosen are listed
+    // and each can be taken back; one Send sends the post, with the words, to all of them.
+    const send = share.locator('[data-share-send]');
+    await expect(send).toBeDisabled();
+    const posts: string[] = [];
+    page.on('request', r => { if (r.method() === 'POST' && /\/api\/messages\/[^/]+\/messages$/.test(new URL(r.url()).pathname)) posts.push(r.url()); });
+    await share.locator(`[data-share-row="${conversationId}"]`).click();
+    await share.locator(`[data-share-row="${groupId}"]`).click();
+    await expect(share.locator('[data-share-chip]')).toHaveCount(2);
+    await expect(send).toHaveText('Send to 2');
+    // Taken back from the list, chosen again from its row.
+    await share.locator(`[data-share-chip="${groupId}"]`).click();
+    await expect(share.locator('[data-share-chip]')).toHaveCount(1);
+    await expect(share.locator(`[data-share-row="${groupId}"]`)).toHaveAttribute('aria-pressed', 'false');
+    await share.locator(`[data-share-row="${groupId}"]`).click();
+    await expect(send).toHaveText('Send to 2');
+    expect(posts, 'choosing sends nothing').toEqual([]);
+    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/share-chosen-${test.info().project.name}.png` });
+
+    const sentDm = page.waitForResponse(r => r.url().includes(`/api/messages/${conversationId}/messages`) && r.request().method() === 'POST');
+    const sentGroup = page.waitForResponse(r => r.url().includes(`/api/messages/${groupId}/messages`) && r.request().method() === 'POST');
+    await send.click();
+    for (const response of [await sentDm, await sentGroup]) {
+      expect(response.status()).toBe(201);
+      expect(response.request().postDataJSON()).toMatchObject({ type: 'shared_post', shared_post_id: postId, content: `Look at this ${stamp}` });
+    }
+    await expect(share.locator('[data-share-outcome]')).toHaveText('Sent to 2 chats.');
+    await expect(share.locator('[data-share-chip]')).toHaveCount(0);
+    await expect(share.locator(`[data-share-row="${conversationId}"]`)).toContainText('Sent');
+    expect(posts).toHaveLength(2);
+    // Everything chosen has gone: the button is Done, and it closes (sent words are not unsent work).
+    await share.locator('[data-share-done]').click();
     await expect(share).toHaveCount(0);
 
     // In the chat the words sit above the post's card, in one message.
@@ -180,8 +208,32 @@ test('share a post with a message: the words go with the post and show above it 
     const words = page.locator('[data-message-share-note]', { hasText: `Look at this ${stamp}` }).last();
     await expect(words).toBeVisible({ timeout: 30_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // A tap on the shared post opens it in the post window, over the whole screen, as a post opens from the feed…
+    const sharedCard = page.locator('button', { hasText: 'Shared post' }).filter({ hasText: `qa-share-note-${stamp}` }).last();
+    const openedOverThePage = async () => {
+      const detail = page.locator('[data-post-detail]');
+      await expect(detail.locator('[data-testid="post-card"]').filter({ hasText: `qa-share-note-${stamp}` })).toBeVisible({ timeout: 20_000 });
+      const box = await detail.boundingBox();
+      const view = page.viewportSize()!;
+      expect(box && Math.round(box.width) === view.width && Math.round(box.height) === view.height, `the window covers the screen: ${JSON.stringify(box)}`).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+    };
+    await sharedCard.click();
+    await openedOverThePage();
+
+    // …and from the small chat window too (Dec 19 2026): there a tap used to do nothing.
+    await page.getByRole('button', { name: 'Minimize to chat dock' }).click();
+    const mini = page.getByTestId('mini-chat-window');
+    await expect(mini).toBeVisible({ timeout: 15_000 });
+    await mini.locator('button', { hasText: 'Shared post' }).filter({ hasText: `qa-share-note-${stamp}` }).last().click();
+    if (process.env.EA_SHOTS) { await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.EA_SHOTS}/share-dock-open-${test.info().project.name}.png` }); }
+    await openedOverThePage();
+    await expect(mini).toBeVisible();
   } finally {
     if (postId) await apiA.delete(`/api/posts/${postId}`).catch(() => undefined);
+    if (groupId) await adminClient().from('conversations').delete().eq('id', groupId);
     await apiA.dispose();
   }
 });
