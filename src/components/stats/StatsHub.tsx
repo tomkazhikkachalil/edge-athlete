@@ -437,7 +437,9 @@ export default function StatsHub({
 
       {/* Media grid — the sport's story, dominant below the numbers */}
       {!loading && visibleItems.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+        /* The same grid as the Media tab: the columns come from its own width (`.ea-tile-grid`). */
+        <div className="ea-tile-grid-box">
+        <div className="ea-tile-grid grid" data-tile-grid="">
           {visibleItems.map((item, index) => (
             <MediaGridItem
               key={item.id}
@@ -449,6 +451,7 @@ export default function StatsHub({
               }}
             />
           ))}
+        </div>
         </div>
       )}
 

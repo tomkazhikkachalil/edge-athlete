@@ -671,7 +671,9 @@ export default function ProfileMediaTabs({ profileId, currentUserId, isOwnProfil
 
           {/* Media grid */}
           {!loading && items.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+        /* The columns come from the grid's own width (`.ea-tile-grid`, Dec 18 2026), not from the screen's. */
+        <div className="ea-tile-grid-box">
+        <div className="ea-tile-grid grid" data-tile-grid="">
           {items.map((item, index) => (
             <MediaGridItem
               key={item.id}
@@ -680,6 +682,7 @@ export default function ProfileMediaTabs({ profileId, currentUserId, isOwnProfil
               onClick={() => handleItemClick(index)}
             />
           ))}
+        </div>
         </div>
       )}
 

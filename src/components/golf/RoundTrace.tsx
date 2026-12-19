@@ -19,6 +19,10 @@ interface RoundTraceProps {
 }
 
 const HEIGHT = TRACE_RISE + TRACE_DROP + 1;
+/** A vertical length of the strip. The unit is 1 px unless a host re-values
+ *  `--trace-u` (the profile grid tile does, so the strip grows with the
+ *  tile); everywhere else the strip is exactly what it was. */
+const u = (n: number) => `calc(var(--trace-u, 1px) * ${n})`;
 
 export default function RoundTrace({ holes, columns, className = '' }: RoundTraceProps) {
   const bars = traceBars(holes, columns);
@@ -28,26 +32,26 @@ export default function RoundTrace({ holes, columns, className = '' }: RoundTrac
       aria-label={traceAlt(holes)}
       data-round-trace=""
       className={`grid gap-[2px] w-full ${className}`}
-      style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, height: HEIGHT }}
+      style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, height: u(HEIGHT) }}
     >
       {bars.map((bar, i) => (
         <span key={i} className="relative block h-full" data-trace-bar={bar.kind}>
           {bar.kind === 'par' && (
             <span
               className="absolute inset-x-0 block"
-              style={{ top: TRACE_RISE - 1, height: bar.height, backgroundColor: toneVar(bar.tone), opacity: 0.75 }}
+              style={{ top: u(TRACE_RISE - 1), height: u(bar.height), backgroundColor: toneVar(bar.tone), opacity: 0.75 }}
             />
           )}
           {bar.kind === 'up' && (
             <span
               className="absolute inset-x-0 block rounded-t-[2px]"
-              style={{ bottom: TRACE_DROP + 1, height: bar.height, backgroundColor: toneVar(bar.tone) }}
+              style={{ bottom: u(TRACE_DROP + 1), height: u(bar.height), backgroundColor: toneVar(bar.tone) }}
             />
           )}
           {bar.kind === 'down' && (
             <span
               className="absolute inset-x-0 block"
-              style={{ top: TRACE_RISE, height: bar.height, backgroundColor: toneVar(bar.tone) }}
+              style={{ top: u(TRACE_RISE), height: u(bar.height), backgroundColor: toneVar(bar.tone) }}
             />
           )}
         </span>
