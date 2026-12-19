@@ -78,6 +78,6 @@ A section is on when its FIRST module is. The setup turns off the modules golf h
 
 ### Tests
 
-`src/lib/org-sites/__tests__/nav-more.test.ts`; the order in `setup.test.ts`; `e2e/org-site-sections.spec.ts` (`@mobile`: the setup through its API with every section on, the draft's order, then the live site at 1280 px — Home and six, More opens inside the screen and its link works — and at 375 px, the whole list in the Menu).
+`src/lib/org-sites/__tests__/nav-more.test.ts`; the order in `setup.test.ts`; `e2e/org-site-section-list.spec.ts` (`@mobile`: the setup through its API with every section on, the draft's order, then the live site at 1280 px — Home and six, More opens inside the screen and its link works — and at 375 px, the whole list in the Menu).
 
 `src/lib/site-builder/__tests__/setup.test.ts` (the list, the count, the colours against the readability rule, the actions through the real reducer and schema, the second colour's carry-over). `e2e/org-site-start.spec.ts`: a golf club on a phone (`@mobile`: the welcome card, the notice once, Edit site, Save, the draft's modules and theme, nothing live) and a golf club with no site on a laptop (the console door, side by side, Reserved refused, the tree's count, Create my site, the draft site). They replace the two golf welcome-gallery tests.
