@@ -133,6 +133,9 @@ export function themeAttrs(site: ThemeSource): ThemeAttrs {
     // the in-app org page derives its dark link colour the same way (brand.ts).
     style['--org-accent-fg-dark'] = readableOn(accent, APP_SURFACE_DARK) ?? accent;
   }
+  // The setup's second colour (Dec 19 2026): the cover and the header band.
+  // Absent = they keep the accent pair, as before.
+  if (tokens.second) style['--org-cover'] = tokens.second;
   if (font) style['--org-heading-font'] = `'${font.family}', ${font.fallback}`;
   return {
     ...(Object.keys(style).length > 0 ? { style: style as CSSProperties } : {}),

@@ -36,6 +36,7 @@ import ScopedConsole, { type ScopedGrantView } from '@/components/orgs/console/S
 import { ALL_ON, sectionAllowed, switchesOf, type OrgSwitches } from '@/lib/orgs/switches';
 import { openPreview } from '@/components/site-builder/openPreview';
 import WelcomeDesignPick from '@/components/orgs/WelcomeDesignPick';
+import { setupReadyFor } from '@/lib/site-builder/setup';
 import { POOL_LETTERS } from '@/lib/competitions/pools';
 import BackupBanner from '@/components/authority/BackupBanner';
 import FaIcon from '@/components/FaIcon';
@@ -2526,7 +2527,18 @@ export default function OrgConsolePage() {
           <div className="mb-4">
             <YouTubeConnectCard owner={`${side}:${orgId}`} compact />
           </div>
-          {site === null ? (
+          {site === null && setupReadyFor(orgSport) ? (
+            // Dec 19 2026: a golf organization's site starts in the five-step
+            // setup (sport, address, look, sections, admin). Every other sport
+            // keeps the address card below until its own setup is built.
+            <Link
+              href={`/app/org/${side}/${orgId}/site/setup`}
+              className="inline-flex items-center px-4 py-2 text-sm min-h-[40px] rounded-lg bg-brand text-white font-medium hover:bg-brand-hover transition-colors"
+              data-site-setup-door="new"
+            >
+              Create your site
+            </Link>
+          ) : site === null ? (
             <>
               {!slugPickerOpen ? (
                 <button
@@ -2678,6 +2690,18 @@ export default function OrgConsolePage() {
                 >
                   Open the editor →
                 </Link>
+                {/* Dec 19 2026: the five-step setup, reopened on a golf site
+                    (the address is locked there; sections and the look save
+                    to the draft). */}
+                {setupReadyFor(orgSport) && (
+                  <Link
+                    href={`/app/org/${side}/${orgId}/site/setup`}
+                    className="px-3 py-1.5 text-sm rounded-md border border-border-strong text-secondary hover:bg-surface-sunken transition-colors"
+                    data-site-setup-door="edit"
+                  >
+                    Edit site
+                  </Link>
+                )}
                 {/* "Take site live / offline" — the site's existence (manage_org);
                     "Publish changes" below is the draft's promotion. Two words
                     for two acts (going live also promotes a dirty draft). */}
@@ -3094,7 +3118,22 @@ export default function OrgConsolePage() {
         )}
         {/* Sep 11 2026: the design moment — right after the sport was picked,
             on a phone too; renders only for a fresh site. */}
-        {welcome && (side === 'league' || side === 'club') && (
+        {/* Dec 19 2026: a golf organization meets the five-step setup here
+            in place of the design gallery. */}
+        {welcome && (side === 'league' || side === 'club') && setupReadyFor(orgSport) && (
+          <section aria-label="Set up your website" className="rounded-xl border border-border bg-surface p-4 sm:p-5" data-welcome-setup="">
+            <p className="font-medium text-primary">Set up your website</p>
+            <div className="mt-3">
+              <Link
+                href={`/app/org/${side}/${orgId}/site/setup`}
+                className="inline-flex min-h-[44px] items-center rounded-md bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover transition-colors"
+              >
+                Start
+              </Link>
+            </div>
+          </section>
+        )}
+        {welcome && (side === 'league' || side === 'club') && !setupReadyFor(orgSport) && (
           <WelcomeDesignPick side={side} orgId={orgId} plural={plural as 'leagues' | 'clubs'} />
         )}
         <div>

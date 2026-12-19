@@ -42,7 +42,8 @@ export default function HeroSection({ site, w, spec, compact = false }: { site: 
     }${heroImage && !compact ? ' min-h-[240px] sm:min-h-[320px] flex flex-col justify-end' : ''}`}
     style={{
       backgroundImage:
-        'linear-gradient(to right, var(--org-accent), var(--org-accent-strong))',
+        // The setup's second colour (`--org-cover`) fills the cover when the site sets one.
+        'linear-gradient(to right, var(--org-cover, var(--org-accent)), var(--org-cover, var(--org-accent-strong)))',
     }}
   >
     {/* S1: the club's photo (a site asset through the tokenless
@@ -65,7 +66,7 @@ export default function HeroSection({ site, w, spec, compact = false }: { site: 
           className="absolute inset-0"
           style={{
             backgroundImage:
-              'linear-gradient(to top, var(--org-accent-strong) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.15) 100%)',
+              'linear-gradient(to top, var(--org-cover, var(--org-accent-strong)) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.15) 100%)',
           }}
         />
       </>

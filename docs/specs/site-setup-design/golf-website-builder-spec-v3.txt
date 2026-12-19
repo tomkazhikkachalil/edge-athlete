@@ -1,0 +1,436 @@
+EDGE ATHLETE: GOLF WEBSITE BUILDER
+Design spec, v3, 3 December 2026
+
+====================================================================
+0. SCOPE RULES (READ FIRST)
+====================================================================
+
+0.1 What this spec covers
+  A. The website builder (the editor) for golf organizations: clubs,
+     leagues and events or tours.
+  B. The public website templates golf organizations get.
+  C. A three step setup flow, the same for every sport, that replaces "Create your site" plus the
+     design gallery for golf organizations.
+
+0.2 What must NOT change
+The app is already built out. Do not change, remove, rename, reorder or
+restyle anything outside this spec. That includes:
+  * Main app navigation, header icons, Create button and Create sheet.
+  * The console, except the Website section's "Open the editor" and
+    "Create your site" buttons, which now open the new screens.
+  * The draft, preview, publish and history model. Editing still saves
+    to a draft. Visitors only see changes after Publish.
+  * Who can edit and who can take a site live (owner, managers, admin
+    staff, Website job). Same rules as today.
+  * Privacy rules: shortened names, supervised children, photo consent,
+    private organizations, members only blocks, visitor counting.
+  * The newsroom and how news publishes.
+  * Data sources. Every live block reads the same data it reads today.
+  * Team sport organizations keep today's builder until their sport
+    pack exists (section 7).
+
+IMPORTANT: The mockups show simplified app headers as placeholders.
+Keep the app's real header. The site content in the mockups uses a
+made up league ("Maple Hollow Golf League") and made up numbers.
+
+0.3 Where building happens
+Building is a desktop web app experience, laid out like a store builder:
+block list on the left, live page in the middle, settings in the same
+left panel. The phone is how visitors view the site. See decision 1.
+
+====================================================================
+1. PRINCIPLES
+====================================================================
+
+1.1 The site builds itself from the league. Pages and blocks fill from
+    rounds, members, the course and news already in Edge Athlete.
+1.2 The site grows by itself. Every round gets a round page and every
+    member with a public profile gets a player page, from a template.
+    Nobody has to "add a page" for each week.
+1.3 Three steps to start: sport, template, brand. Most is prefilled.
+1.4 Titles only. No explanatory text on controls. An "i" icon only
+    where a first time user truly needs it.
+1.5 What you see is the site. The middle of the editor is the real
+    page with real data, restyling live as settings change.
+1.6 No layout math. No grid sizes, no drag to resize, no "12x5". Blocks
+    stack, and each block picks its own width. Order is set by drag
+    in the block list.
+
+====================================================================
+2. WHAT CHANGES FROM TODAY (NOTHING IS LOST)
+====================================================================
+
+Today                         | New place
+Create your site + address    | Setup step 3, address under the name
+Start from (12 designs)       | Five sport neutral templates in setup
+                              | step 2 and in Style.
+Checklist chips               | Removed. Setup builds a full site, so
+                              | there is nothing to tick off.
+Show sample data toggle       | Removed. Empty live blocks show sample
+                              | content in the editor only, tagged
+                              | Sample. Visitors never see it.
+Add section picker            | Add a block popover (4)
+Section settings panel        | Block settings in left panel (3)
+Drag and resize on canvas     | Drag to reorder in the block list.
+                              | Width is automatic.
+Hide a section                | Eye icon on each block row
+Theme panel                   | Style tab (6)
+Settings panel                | Settings tab: address, search and
+                              | sharing, sharing picture, footer, own
+                              | domain, site live switch, site icon
+Page menu + extra pages       | Pages tab (5) and the page picker in
+                              | the top bar
+Subpages and navigation       | Pages tab switches set what is in the
+                              | menu. Order by drag.
+Publish changes + label       | Publish dialog (7)
+History, restore, discard     | Unchanged, in the console
+Logo goes live straight away  | Unchanged
+
+====================================================================
+3. SCREENS (DESKTOP, 1440 x 900 REFERENCE)
+====================================================================
+
+SCREEN 1: START (three steps, same for every sport)
+  Left column (580 wide), live preview on the right the whole time.
+  Stepper on top: 1 Sport, 2 Template, 3 Brand. Any step is clickable.
+  Done steps show a green number. Back and Next at the bottom.
+
+  Step 1, Sport. Heading "What are you building for?"
+    Sport: tiles for every sport the app supports. Prefilled from the
+      organization, so most people just press Next.
+    Type: Club, League, Team, Event. Prefilled the same way.
+    Found: "32 members, 9 rounds, 1 course" from their data, in the
+      sport's own words (games and rink for hockey).
+    The preview changes its words and data with the sport: golf shows
+      Leaderboard and Next round, hockey shows Standings and Next game.
+
+  Step 2, Template. Heading "Pick a template"
+    Cards with a small layout sketch and a name. Titles only.
+    Scoreboard: scores and table first.
+    Clubhouse: big welcome, news and next event, then the table.
+    Game day: big welcome, live strip, next event across the page.
+    Community: news, next event, photos.
+    Simple: welcome, next event, join.
+    Templates are layouts only. The same five work for every sport.
+    Picking one rearranges the preview at once.
+
+  Step 3, Brand. Heading "Make it yours"
+    Name: text field. The address under it is made from the name, with
+      a green lamp when it is free. Address rules are today's rules.
+    Logo: a monogram made from the name by default, plus Upload logo.
+    Colour: eight swatches plus a custom colour button. Keep today's
+      readability check.
+    Lettering: Classic (serif), Modern (sans), Bold (condensed caps).
+    Background: Dark or Light.
+    Button: Build my site.
+
+  After Build my site: the site exists as a draft (offline), pages and
+    blocks are created (section 5), and the builder opens.
+
+SCREEN 2: BUILDER, BLOCKS TAB (the main screen)
+  Top bar (64 high):
+    Back to console. Site name with status lamp and text: "Saved",
+    "Saving", "Saved · 2 changes not live", "Live · just now", or a
+    warning when offline or someone else changed the site.
+    Centre: page picker button showing the current page (Home ▾).
+      Lists your pages and the templates (Round page, Player page,
+      Division page).
+    Right: Undo, Redo, device switch (computer, phone), Preview,
+      Publish with a count of unpublished changes.
+  Left rail (68 wide): Blocks, Pages, Style, Settings. Icon plus small
+    label. Active one has the purple tinted fill.
+  Left panel (310 wide), Blocks tab:
+    Page name heading.
+    Header row, locked.
+    Block list: drag handle, block name, green lamp when it fills
+      itself, eye button to hide or show. Hidden blocks show greyed
+      with a line through and vanish from the preview at once.
+    Add block button (dashed) at the end of the list.
+    Footer row, locked.
+  Middle: the page preview, scrolls on its own. Clicking a block in the
+    preview selects it, same as clicking it in the list.
+  Device switch: phone shows the same page at 390 wide in the middle.
+    It is a preview only. No separate phone layout to manage.
+
+SCREEN 3: BLOCK SETTINGS
+  Clicking a block name swaps the left panel to its settings. Back
+  arrow returns to the list. In the preview the block gets a purple
+  outline and a purple name tab on its top left.
+  Every block uses the same four groups, each a segmented control:
+    Show (what data), How many, Look, Who sees it (Everyone, Members).
+  Then the block's own words (title, text, photo, button).
+  Remove block at the bottom, outlined in red.
+  Leaderboard example: Show Season or This week. How many Top 3 or
+  Top 5. Look Table or Cards. Who sees it. Title.
+  Settings change the preview live.
+
+SCREEN 4: ADD A BLOCK
+  Popover beside the block list (560 wide).
+  Group 1, green lamp, "Live from your league": Leaderboard, This week,
+    Next round, Latest rounds, Course guide, Members, plus Stats,
+    Points race, Photos, News, Venues, Documents, Register as the
+    data allows.
+  Group 2, "Your own": Text, Photo, Video, Contact form, Join form,
+    Sponsors.
+  Tiles show titles only. Tap adds the block below the selected block,
+  or at the end, and selects it.
+
+SCREEN 5: PAGES TAB
+  Heading "Pages" and a gold count "7 in menu".
+  Home: always on.
+  Each page: name and a switch. On is gold with a glowing knob that
+    slides right (same mechanical switch as the sport picker favourite).
+    Off is grey and the name dims. Switch = in the menu or not.
+  Your own page (dashed button). Up to 20, today's limit.
+  "Grows by itself" group, gold lamp: Round pages (9), Player pages
+    (32), Division pages (3). Count is how many exist. Click opens that
+    template in the builder (screen 8).
+  When more than 6 pages are on, the public menu moves the rest into
+  More automatically.
+
+SCREEN 6: STYLE TAB
+  Look: three rows (chip, name, lamp). Tour, Clubhouse, Links.
+  Colour: six swatches.
+  Light or dark: Auto, Light, Dark.
+  Logo: thumbnail and Change.
+  Everything restyles the preview live.
+
+SCREEN 7: PUBLISH
+  Dimmed screen, centred dialog (460 wide).
+  Title "Publish 2 changes". A plain list of what changed, one row each
+  with an amber lamp ("Leaderboard shows top 5", "Colour changed to
+  Gold"). Use today's change summary data.
+  Slide to publish bar, same component as Go Live and slide to post.
+  After the slide: green "Live now", status changes to "Live · just
+  now". First publish of a brand new site follows today's rule: only
+  owner or manager can take it live.
+
+SCREEN 8: ROUND PAGE TEMPLATE
+  Same builder. Page picker reads "Round page". An amber banner over
+  the block list: "Every round uses this · 9 pages".
+  Blocks: Round header, Leaderboard, Tee times, Course, Photos, Recap.
+  Hiding a block hides it on every round page.
+  Player page and Division page templates work the same way.
+
+====================================================================
+4. THE PUBLIC GOLF SITE (WHAT SETUP CREATES)
+====================================================================
+
+Modelled on how a pro tour site is organized, scaled to a small club,
+league or division.
+
+4.1 Persistent top
+  Division bar (only when the organization has more than one division):
+    "Division" then chips, All plus each division. Picking one filters
+    every page. Sign in on the right.
+  Header: logo, name, menu, Join button in the accent colour.
+    Menu order: Leaderboard, Schedule, Standings, Players, Stats, News,
+    More. Course, Photos, Sponsors, Documents, Contact and your own
+    pages sit under More unless switched into the main menu.
+  Live strip: shows only while a round is live. Red LIVE lamp, round
+    name, top 4 with points and thru (thru in red while on course),
+    "Full leaderboard" link.
+
+4.2 Pages
+  Home: welcome (course art or photo, headline, Join and See this
+    week), points race table with Next round and Top this week beside
+    it, course guide (hole cards with a small hole drawing, par,
+    yards), news, Join band, sponsors, footer.
+  Leaderboard: the live or latest round.
+  Schedule: list of rounds, each links to its round page. Calendar
+    subscribe as today.
+  Standings: the season points race. Golf wording for today's
+    standings.
+  Round page (template, one per round): breadcrumb, status lamp, name
+    and format, date and course, field size, rounds in and on course
+    counts, tabs (Leaderboard, Tee times, Course, Photos, Recap).
+    Leaderboard: Pos, Player, Thru, Gross, Pts. Side: On the course now
+    with Watch the live feed (opens the live round viewer), and round
+    highlights. Recap fills from the news "Draft a recap" post when it
+    is published.
+  Player page (template, one per member): avatar, name, division,
+    handicap, member since, points race position, stat tiles (Rounds,
+    Average pts, Best round, Birdies), season results that link to
+    round pages, latest round scorecard strip using the classic
+    circle and square marks from the app.
+  Division page (template): that division's standings, schedule and
+    players.
+  Course, Stats, News, Photos, Join, Contact, your own pages: today's
+    data, in the new look.
+
+4.3 Privacy on templates
+  Player pages exist only for members whose profile is public and who
+  are not supervised children. Everyone else appears in tables as first
+  name and last initial with no link. Photos follow today's consent
+  rules. Members only blocks and private organizations as today.
+
+4.4 Looks
+  Tour: deep green ground, cream text, serif headings, accent colour on
+    leader, buttons and flag. Default for leagues.
+  Clubhouse: cream ground, dark green text, serif headings. Default for
+    clubs.
+  Links: white ground, near black text, clean sans headings.
+  Auto light or dark follows the visitor's device, as today.
+
+====================================================================
+5. WHAT SETUP CREATES
+====================================================================
+
+  Golf league: Home, Leaderboard, Schedule, Standings, Players, Stats,
+    News, Course, Join. Round, Player and Division templates.
+  Golf club: Home, Course, Events (schedule), Leaderboard, News,
+    Members, Contact, Join.
+  Event or tour: Home, Leaderboard, Tee times, Field (players), Course,
+    Results, Sponsors.
+  Pages with no data yet are created but switched out of the menu until
+  they have content, the same rule today's empty sections follow.
+
+====================================================================
+6. VISUAL TOKENS (EDITOR, MATCHES THE APP)
+====================================================================
+
+  Ground #0d0c12. Panels #16141d. Deeper panel #121019. Preview well
+  #0a0910. Text #f1eff8, muted #a39fb4. Tinted border
+  rgba(139,92,246,.3); selected border #8b5cf6 with a 3px halo
+  rgba(139,92,246,.18). Primary button #8b5cf6.
+  Lamps: 7 to 8px dots with soft glow. Green #34d399 fills itself or
+  saved. Amber #f5b942 changes and templates. Red #f05252 live.
+  Switch on: gold track rgba(245,185,66,.22), border and knob #f5b942.
+  Fonts: Space Grotesk for headings and small caps labels, Inter for
+  everything else. Public site serif: Fraunces.
+  Radius: 12 controls, 14 to 16 cards, 20 to 24 dialogs.
+  Touch targets 40px minimum in the editor.
+
+====================================================================
+7. HOW TEMPLATES WORK FOR EVERY SPORT
+====================================================================
+
+A site is three separate layers. Never mix them.
+
+  LAYER 1: TEMPLATE (layout, sport neutral)
+    An ordered list of generic slots per page, plus a welcome style.
+    Slots: welcome, live, table, next event, results, people, venue,
+    news, photos, join, sponsors, text.
+    Example: Scoreboard home = welcome (small), live, table, next
+    event, news. A template never names a sport.
+
+  LAYER 2: SPORT PACK (words, data, page templates)
+    Says what each slot means for one sport:
+      table      golf: Leaderboard / points race. Hockey: Standings.
+      next event golf: Next round. Hockey: Next game.
+      results    golf: Latest rounds. Hockey: Scores.
+      people     golf: Players. Hockey: Teams and rosters.
+      venue      golf: Course guide with holes. Hockey: Rink.
+      live       golf: on the course, thru. Hockey: score and period.
+    Also supplies: menu names and order, the pages that grow by
+    themselves (golf: Round, Player, Division. Team sports: Game,
+    Team, Player, Division), the "Found" wording, and which blocks
+    the Add a block list offers.
+    A slot the sport has no data for is skipped.
+
+  LAYER 3: BRAND (the organization)
+    Name, logo, colour, lettering, background.
+
+  Template x sport pack x brand = the site. Five templates and eight
+  sports give forty starting sites with no extra design work. A new
+  sport means writing one pack. A new template works for every sport
+  the day it ships.
+
+  Store it that way: the site record keeps template id, sport pack id
+  and brand values, plus the owner's block edits on top. Changing the
+  template later keeps their words and photos, as "keep your sections"
+  does today.
+
+  Golf is the first pack. The golf public pages in section 4 are what
+  the golf pack produces. The old golf looks (Tour, Clubhouse, Links)
+  become brand presets: a colour, lettering and background set.
+
+====================================================================
+8. OPEN DECISIONS
+====================================================================
+
+  1. Phone editing: keep today's phone list editor for quick fixes, or
+     show "Open on a computer to edit" with Preview only?
+  2. Should setup take the site live straight away (slide to publish on
+     the start screen) or always open the builder first? Mockup opens
+     the builder first.
+  3. Division bar: show it for every organization with divisions, or
+     only when the owner switches it on?
+  4. Player pages: on by default for public profiles, or opt in per
+     member?
+  5. Guests: can any member add a guest when scoring a round, or only
+     managers?
+  6. When a guest joins, does the manager confirm "Same person", or
+     does the invite link do it with no check?
+
+====================================================================
+9. ANY SIZE: 2 PLAYERS TO 100 PLUS
+====================================================================
+
+The owner never picks a size. Blocks and menus adapt to the count.
+
+  2 players
+    Home becomes head to head: both players, wins each, a share bar.
+    Then Rounds (date, course, winner, score), Next round, and a
+    "Room for more" join band.
+    Menu: Rounds, Course, Join. No Standings, Players, Stats or
+    Division pages. They switch on by themselves as people join.
+  3 to 8 players
+    Tables show everyone. No "Top 5", no search, no Show more.
+    Players page appears. Division bar stays off.
+  9 to 40 players
+    The standard site in section 4. Home tables show the top 5 with a
+    link to the full table.
+  More than 40 players
+    Full tables get Find a player search, division chips, a movement
+    column (up or down since last round), ties shown as T4, 12 rows
+    then "Show 25 more", and a count ("1 to 12 of 100").
+    Players page becomes a searchable directory.
+  Block setting "How many" gains Auto as the default. Top 3, Top 5 and
+  All stay as overrides.
+  A block with nothing to show stays hidden, as today.
+
+====================================================================
+10. GUESTS (PLAYERS WHO ARE NOT ON THE APP YET)
+====================================================================
+
+NOTE: this is new functionality in rosters and scoring, not only the
+website. It is the one part of this spec that reaches outside the
+builder. Build it as an add on. Do not change how members work.
+
+10.1 What a guest is
+  A name only player. No account, no email needed, no photo.
+  Created in two places: the Players screen (Add guest), and the
+  players step of a round ("Add guest" beside Tag People).
+  A guest can be scored like anyone and counts in every table.
+
+10.2 How a guest looks
+  Dashed ring avatar with initials, and a small Guest tag.
+  In the editor and console the ring and tag are amber. On the public
+  site they use the site's muted colour.
+  Name is always first name and last initial. No link, no player
+  page. Members with public profiles keep their link and page.
+
+10.3 Players screen (console)
+  Top: Players, On the app (green lamp), Guests (amber, dashed).
+  Name field plus Add guest. Filter: All, On the app, Guests.
+  List: avatar, name, Guest tag, rounds, status. Status is On the
+  app, Invite sent, or an Invite button.
+  Copy invite link in the top bar invites everyone at once.
+  Needs you (right side):
+    "[Name] joined the app": guest ring, arrow, member avatar,
+      "8 rounds, 127 pts move over". Buttons: Not them, Same person.
+      Same person moves every round and stat to the member and
+      removes the guest. Links and a player page appear on the site.
+    "Two guests look alike": both names and round counts. Buttons:
+      Keep both, Combine.
+  On your site: a sample member row and guest row.
+
+10.4 Rules
+  A personal invite link is tied to one guest, so joining through it
+  offers that guest as the match.
+  Nothing a guest played is lost when they join or are combined.
+  A guest can be renamed or removed by a manager at any time.
+  A child guest is a name only. When the family joins, the claim goes
+  through the parent in the Family console, and the child's privacy
+  rules apply from then on.
