@@ -65,6 +65,7 @@ import { fetchPublicMemberStats } from '@/lib/org-sites/member-stats';
 import { leadersFromMemberStats } from '@/lib/org-sites/member-leaders';
 import type { MemberStats } from '@/lib/golf/member-stats';
 import type { OrgKind } from '@/lib/orgs/org-ref';
+import { forwardedAddress } from '@/lib/org-sites/address-server';
 
 // The (public) segment's per-slug cached reads: unstable_cache with the
 // `org-site:{slug}` tag (console writes revalidateTag it — publish,
@@ -80,6 +81,12 @@ const perSlug = <T>(keyParts: string[], slug: string, fn: () => Promise<T>): Pro
 
 export const getCachedSite = (slug: string): Promise<PublicSite | null> =>
   perSlug(['org-site', slug], slug, () => getPublicSiteBySlug(getSupabaseAdmin(), slug));
+
+/** 350 (Dec 19 2026): an address no site has NOW — the current address of
+ *  the live site that left it, or null. Same tag as the site, so an address
+ *  change purges it with everything else. */
+export const getCachedForward = (slug: string): Promise<string | null> =>
+  perSlug(['org-site-forward', slug], slug, () => forwardedAddress(getSupabaseAdmin(), slug));
 
 export const getCachedStandings = (
   slug: string,

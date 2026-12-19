@@ -40,6 +40,8 @@ import { parseStoredLayout } from '@/lib/site-builder/layout-schema';
 import { NEUTRAL_ORG, type GalleryOrg } from '@/lib/site-builder/gallery';
 import type { SiteLayout } from '@/lib/site-builder/layout';
 import { recordAuthority } from '@/lib/authority/audit-server';
+import { heldByAnotherSite, readOldAddresses, siteAddressPOST } from './address-server';
+import { oldAddressBlocks } from './address-change';
 import { HELD_MESSAGE, readSiteHold } from '@/lib/authority/hold-server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches the authz.ts Admin alias; schema-agnostic helper
@@ -91,13 +93,17 @@ export async function mintSubdomain(admin: Admin, orgName: string): Promise<stri
     .filter(c => !RESERVED_ROOT_SLUGS.has(c));
   if (candidates.length === 0) return null;
 
-  const [{ data: reserved }, { data: taken }] = await Promise.all([
+  const [{ data: reserved }, { data: taken }, old] = await Promise.all([
     admin.from('reserved_handles').select('handle').in('handle', candidates),
     admin.from('org_sites').select('subdomain').in('subdomain', candidates),
+    readOldAddresses(admin, candidates),
   ]);
+  const now = new Date();
   const blocked = new Set([
     ...(reserved ?? []).map(r => (r.handle as string).toLowerCase()),
     ...(taken ?? []).map(r => (r.subdomain as string).toLowerCase()),
+    // 350: an address another site left within the last twelve months.
+    ...old.filter(r => oldAddressBlocks(r, null, now)).map(r => r.subdomain),
   ]);
   return candidates.find(c => !blocked.has(c)) ?? null;
 }
@@ -245,17 +251,30 @@ export async function loadGalleryOrg(admin: Admin, side: OrgKind, orgId: string,
  *  and the create path. */
 async function slugAvailability(
   admin: Admin,
-  slug: string
+  slug: string,
+  /** Dec 19 2026 (350): the asking organization's site, when it has one — its
+   *  own old addresses stay open to it; another site's are taken for a year. */
+  siteId: string | null = null
 ): Promise<'available' | 'reserved' | 'taken' | 'invalid'> {
   if (!isValidSubdomain(slug)) return 'invalid';
   if (RESERVED_ROOT_SLUGS.has(slug)) return 'reserved';
-  const [{ data: reserved }, { data: taken }] = await Promise.all([
+  const [{ data: reserved }, { data: taken }, held] = await Promise.all([
     admin.from('reserved_handles').select('handle').eq('handle', slug).maybeSingle(),
     admin.from('org_sites').select('id').eq('subdomain', slug).maybeSingle(),
+    heldByAnotherSite(admin, slug, siteId),
   ]);
   if (reserved) return 'reserved';
-  if (taken) return 'taken';
+  if (taken || held) return 'taken';
   return 'available';
+}
+
+/** Change a site's address (350): the same availability and identity rules a
+ *  new site's address passes; the old one is kept and forwards. */
+export async function siteAddressChangePOST(admin: Admin, side: OrgKind, orgId: string, userId: string, requested: string): Promise<NextResponse> {
+  return siteAddressPOST(admin, side, orgId, userId, requested, slugAvailability, async slug => {
+    const identity = await loadOrgIdentity(admin, side, orgId);
+    return identity ? judgeSlug(slug, identity) : { verdict: 'ok' as const };
+  });
 }
 
 /** The slug engine (phase 6 R1, Tom's ask): suggestions composed from
@@ -271,10 +290,14 @@ export async function slugOptionsGET(
   const identity = await loadOrgIdentity(admin, side, orgId);
   if (!identity) return NextResponse.json({ error: 'Organization not found' }, { status: 404 });
 
+  // 350: an organization that has a site is asking about a CHANGE — its own
+  // current address reads as taken, its own old addresses as free.
+  const { data: ownSite } = await admin.from('org_sites').select('id').eq(ORG_ID, orgId).maybeSingle();
+  const siteId = (ownSite as { id: string } | null)?.id ?? null;
   const raw = suggestSlugs(identity);
   const suggestions: { slug: string; available: boolean }[] = [];
   for (const slug of raw) {
-    suggestions.push({ slug, available: (await slugAvailability(admin, slug)) === 'available' });
+    suggestions.push({ slug, available: (await slugAvailability(admin, slug, siteId)) === 'available' });
   }
 
   let candidateReport: {
@@ -285,7 +308,7 @@ export async function slugOptionsGET(
   } | null = null;
   if (candidate) {
     const slug = candidate.toLowerCase().trim();
-    const availability = await slugAvailability(admin, slug);
+    const availability = await slugAvailability(admin, slug, siteId);
     const judged = judgeSlug(slug, identity);
     candidateReport = {
       slug,

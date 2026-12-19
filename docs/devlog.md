@@ -1,5 +1,21 @@
 # Development Log
 
+## December 19, 2026 (13:40) — Website setup, step 3 (first part): a site can change its address; the old one forwards
+
+Tom: "keep going". **Migration 350** (staging applied by me; production applied by Tom the same afternoon, the expected row). Spec: `docs/specs/site-setup.md`, "Step 3". Stacked on the 11:40 entry's branch.
+
+**The 11:25 and 11:40 entries are NOT live yet.** #1823 and #1824 are open and green; merging is refused for me.
+
+**Built.** A table of old addresses (`org_site_old_addresses`, 350). `POST /api/{leagues,clubs}/[id]/site/address` changes a site's address under the same rules a new address passes; the address being left is kept for that site for 12 months (closed to every other organization, open to the site itself, so it can go back). An old address forwards permanently to the site's home page. The door is the setup's Address step: the owner presses "Change address", picks, and "Use this address" changes it at once. The rules are pure (`address-change.ts`, 6 tests).
+
+**Mine, not in Tom's spec.** A site keeps at most three old addresses at a time, so nobody can collect addresses by changing repeatedly. Only the owner sees the button (the route itself asks for `manage_org`). A deep link under an old address lands on the new home page, not the matching page. The forward answers 308, not 301. The change is not written to the authority log (the table holds who and when).
+
+**Not done.** The address rule itself: the spec drops the city, which undoes the anti-squatting rule Tom asked for earlier, so I left it for him. The spec's longer reserved list and brand block list.
+
+**Proof.** `npm run verify` exit 0 (784 files, 7,997 tests); audit, guardrails, blocklists exit 0; `npm run check:schema` and `check:schema:prod` exit 0 (ledger head 350 on both). The writers guard (`site-row-writers.test.ts`) lists the new address writer: it writes `subdomain` only, which a publish never rewrites. Local build against staging, desktop: `org-site-address-change` (new) passed; the laptop setup test and `org-site-golf-order` (both create sites through the changed availability rule) passed.
+
+**Not covered.** The forward was tested with the short addresses off locally (production has them on; the test follows that hop when it is there, but that branch did not run). Phones: the change controls were measured at 390 px inside the desktop test, no phone engine. The three-address ceiling has a unit test only. I appended the ledger entry in `database/MIGRATIONS.md` with a shell append, against the rule to use the Edit tool; it added lines at the end only.
+
 ## December 19, 2026 (11:40) — Website setup, step 2 (first part): the site follows the section list
 
 Tom: "auto accept move to the next steps". Zero DDL. Spec: `docs/specs/site-setup.md`, "Step 2". Stacked on the 11:25 entry's branch.
