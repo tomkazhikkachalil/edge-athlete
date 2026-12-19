@@ -25,6 +25,7 @@ import { navEntries } from '@/lib/org-sites/nav';
 import { activeBanner, type BannerNotice } from '@/lib/org-sites/banner';
 import { groupTeamsForNav, type NavTeamInput } from '@/lib/org-sites/nav-groups';
 import { SiteMenu, SiteNavInline, type SiteNavLink } from './SiteNav';
+import { setupReadyFor } from '@/lib/site-builder/setup';
 
 // ── The site shell (phase 3 R1, nav in R2; extracted in Site Builder P2-B) ──
 // The header (bar or band), the nav strip of ENABLED subpage modules + public
@@ -119,6 +120,9 @@ export default function SiteShell({
   // L1: ONE link list rendered twice — the md+ row (SiteNavInline) and the
   // phone menu (SiteMenu). Same order as ever: Home, then the entries.
   const groupedTeams = groupTeamsForNav(navTeams);
+  // Dec 19 2026 (website setup, step 2): a sport on the section model folds
+  // the links past six under More; every other sport's row is as it was.
+  const foldMore = setupReadyFor(site.sportKey);
   const links: SiteNavLink[] = [{ key: 'home', href: base || '/', label: 'Home' }];
   for (const entry of entries) {
     if (entry.kind === 'module') {
@@ -209,7 +213,7 @@ export default function SiteShell({
             </Link>
             {hasNav && <SiteMenu links={links} tone={tone} />}
           </div>
-          {hasNav && <SiteNavInline links={links} tone={tone} />}
+          {hasNav && <SiteNavInline links={links} tone={tone} foldMore={foldMore} />}
         </header>
       ) : (
         <header
@@ -229,7 +233,7 @@ export default function SiteShell({
             </Link>
             {hasNav && <SiteMenu links={links} tone={tone} />}
           </div>
-          {hasNav && <SiteNavInline links={links} tone={tone} />}
+          {hasNav && <SiteNavInline links={links} tone={tone} foldMore={foldMore} />}
         </header>
       )}
       {footer.sponsorBar === 'header' && sponsorBar}

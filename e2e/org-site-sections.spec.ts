@@ -1,162 +1,109 @@
 import { test, expect } from './helpers/test';
 import { createQaOrg, deleteQaOrgs } from './helpers/org';
-import { adminClient, apiAs, loadQaUser, readErrorBody, resetRateBucket } from './helpers/qa-user';
-import { publishSite, revisionsSupported } from './helpers/org-site';
-import { awaitDraftSaved, pollUntil } from './helpers/isr';
+import { adminClient, apiAs, loadQaUser, resetRateBucket } from './helpers/qa-user';
+import { publishSite } from './helpers/org-site';
 
-// The Sections list — the phone editor (Sep 11 2026). Below lg the editor's
-// main is the SAME draft as a list in reading order: Move up / Move down and a
-// named size per section, each one undo step autosaved like a drag. After
-// publishing, the public page renders the list's order and the resized tile's
-// column span — the list shows what the phone shows.
+// Website setup, step 2 (Dec 19 2026): a golf site made by the setup follows
+// the SECTION LIST — the menu is in the list's order, the links past six sit
+// under More on a laptop, and the phone menu lists them all. A club without a
+// sport keeps its row. `docs/specs/site-setup.md`.
 
-type Canvas = { layout: { widgets: { id: string; key: string; x: number; y: number; w: number }[] }; draft: unknown };
-const reading = (c: Canvas) => [...c.layout.widgets].sort((a, b) => a.y - b.y || a.x - b.x);
+const stamp = Date.now().toString(); // the epoch: the sweep's QA-name rule keys on it
 
-test('@mobile org site sections: the phone editor lists the draft; Move down and Size re-flow it; publish renders the new order', async ({ browser }) => {
-  test.setTimeout(180_000);
-  const owner = loadQaUser('user-b.json');
+async function readErrorBody(res: { text: () => Promise<string> }): Promise<string> {
+  return (await res.text()).slice(0, 300);
+}
+
+test('@mobile a golf site made by the setup: the menu follows the section list, More holds the links past six, the phone menu lists them all', async ({ browser, request }) => {
+  test.setTimeout(150_000);
   const admin = adminClient();
-  await resetRateBucket(admin, 'org-site', owner.id);
-  await resetRateBucket(admin, 'org-site-draft', owner.id);
+  const owner = loadQaUser('user-b.json');
   const ownerApi = await apiAs('state-b.json');
-  const stamp = Date.now();
-  const league = await createQaOrg(admin, 'league', { name: `QA Sections League ${stamp}`, sport_key: 'ice_hockey', owner_profile_id: owner.id });
-  const leagueId = league.id;
-  await admin.from('memberships').insert([{ org_id: leagueId, profile_id: owner.id, role: 'owner' }]);
+  const club = await createQaOrg(admin, 'club', {
+    name: `QA Sections Golf Club ${stamp}`,
+    owner_profile_id: owner.id,
+    sport_key: 'golf',
+    city: 'Kanata',
+    region: 'ON',
+    approved_at: new Date().toISOString(),
+  });
+  const clubId = club.id;
   try {
-    let res = await ownerApi.post(`/api/leagues/${leagueId}/site`);
-    expect(res.status(), await readErrorBody(res)).toBe(200);
-    const subdomain = (await res.json()).site.subdomain as string;
-    // Live first: the public page is read at the end (and the gallery's
-    // first-open offer only meets a never-published site).
-    res = await ownerApi.patch(`/api/leagues/${leagueId}/site`, { data: { action: 'publish' } });
-    expect(res.status(), await readErrorBody(res)).toBe(200);
-    test.skip(!(await revisionsSupported(ownerApi, 'league', leagueId)), 'org_site_revisions missing — run migration 180');
-    const before = (await (await ownerApi.get(`/api/leagues/${leagueId}/site/canvas`)).json()) as Canvas;
-    const orderBefore = reading(before).map(w => w.id);
-    expect(orderBefore.length).toBeGreaterThan(3);
-    expect(reading(before)[0].key).toBe('hero');
+    await admin.from('memberships').insert([{ org_id: clubId, profile_id: owner.id, role: 'owner' }]);
+    await resetRateBucket(admin, 'org-site', owner.id);
 
-    const ctx = await browser.newContext({ storageState: 'e2e/.auth/state-b.json', viewport: { width: 390, height: 844 } });
+    // The setup, as the screen sends it: an address from the ideas, every section on.
+    const ideas = await ownerApi.get(`/api/clubs/${clubId}/site/slug-options`);
+    expect(ideas.status(), await readErrorBody(ideas)).toBe(200);
+    const slug = ((await ideas.json()) as { suggestions: { slug: string; available: boolean }[] }).suggestions.find(s => s.available)?.slug;
+    expect(slug, 'a free address idea').toBeTruthy();
+    const setup = await ownerApi.post(`/api/clubs/${clubId}/site/setup`, {
+      data: {
+        subdomain: slug,
+        main: '#2e8b57',
+        second: '#23406e',
+        appearance: 'light',
+        sections: { schedule: true, stats: true, media: true, news: true, members: true, venues: true, sponsors: true, registration: true, contact: true },
+      },
+    });
+    expect(setup.status(), await readErrorBody(setup)).toBe(201);
+
+    // The draft's order is the section list's.
+    const read = await ownerApi.get(`/api/clubs/${clubId}/site`);
+    expect(read.status(), await readErrorBody(read)).toBe(200);
+    const mods = ((await read.json()) as { modules: { module_key: string; sort_order: number }[] }).modules;
+    const order = [...mods].sort((a, b) => a.sort_order - b.sort_order).map(m => m.module_key).filter(k => k !== 'hero');
+    expect(order.slice(0, 12)).toEqual(['schedule', 'standings', 'leaders', 'divisions', 'gallery', 'news', 'members', 'courses', 'venues', 'sponsors', 'register', 'contact']);
+
+    await publishSite(ownerApi, 'club', clubId);
+    const live = await ownerApi.patch(`/api/clubs/${clubId}/site`, { data: { action: 'publish' } });
+    expect(live.status(), await readErrorBody(live)).toBe(200);
+    await expect
+      .poll(async () => (await request.get(`/org/${slug}`)).status(), { timeout: 30_000, intervals: [1000, 2000, 3000] })
+      .toBe(200);
+
+    // A laptop: Home and six links in the row, the rest under More.
+    const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     try {
-      const page = await ctx.newPage();
-      await page.goto(`/app/org/league/${leagueId}/site/edit`);
-      const list = page.locator('[data-sb-sections]');
-      await expect(list).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator('[data-sb-canvas]')).toBeHidden();
-      const rows = list.locator('[data-sb-section]');
-      await expect(rows).toHaveCount(orderBefore.length);
-      // The rows ARE the reading order; the hero leads and has no controls.
-      expect(await rows.evaluateAll(els => els.map(el => el.getAttribute('data-sb-section')))).toEqual(orderBefore);
-      await expect(rows.first()).toHaveAttribute('data-sb-section-key', 'hero');
-      await expect(rows.first().locator('[data-sb-move]')).toHaveCount(0);
-      // Just under the hero: "up" is refused (nothing moves above the hero); the last has no "down".
-      await expect(rows.nth(1).locator('[data-sb-move="up"]')).toBeDisabled();
-      await expect(rows.last().locator('[data-sb-move="down"]')).toBeDisabled();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
-      // Move the first section under the hero down one step → one autosave.
-      const movedId = orderBefore[1];
-      await rows.nth(1).locator('[data-sb-move="down"]').click();
-      await awaitDraftSaved(page);
-      const expected = [...orderBefore];
-      [expected[1], expected[2]] = [expected[2], expected[1]];
-      expect(await rows.evaluateAll(els => els.map(el => el.getAttribute('data-sb-section')))).toEqual(expected);
-      const afterMove = (await (await ownerApi.get(`/api/leagues/${leagueId}/site/canvas`)).json()) as Canvas;
-      expect(afterMove.draft).not.toBeNull();
-      expect(reading(afterMove).map(w => w.id)).toEqual(expected);
-
-      // Size → medium on the STAFF section (a half widget, and the league's
-      // owner is on it, so it is never empty — it renders publicly): w = 6.
-      const target = list.locator('[data-sb-section-key="staff"]');
-      await expect(target).toBeVisible();
-      const resizedId = (await target.getAttribute('data-sb-section'))!;
-      await expect(target.locator('[data-sb-size="medium"]')).toHaveAttribute('aria-checked', 'false');
-      await target.locator('[data-sb-size="medium"]').click();
-      await awaitDraftSaved(page);
-      await expect(target.locator('[data-sb-size="medium"]')).toHaveAttribute('aria-checked', 'true');
-      const afterSize = (await (await ownerApi.get(`/api/leagues/${leagueId}/site/canvas`)).json()) as Canvas;
-      expect(afterSize.layout.widgets.find(w => w.id === resizedId)!.w).toBe(6);
-      const finalOrder = reading(afterSize).map(w => w.id);
-      expect(finalOrder.indexOf(movedId)).toBe(2);
-
-      // Undo is one step per list edit: two edits, two undos → the original order.
-      await page.getByRole('button', { name: 'Undo' }).click();
-      await page.getByRole('button', { name: 'Undo' }).click();
-      await awaitDraftSaved(page);
-      expect(await rows.evaluateAll(els => els.map(el => el.getAttribute('data-sb-section')))).toEqual(orderBefore);
-      await page.getByRole('button', { name: 'Redo' }).click();
-      await page.getByRole('button', { name: 'Redo' }).click();
-      await awaitDraftSaved(page);
-      expect(await rows.evaluateAll(els => els.map(el => el.getAttribute('data-sb-section')))).toEqual(finalOrder);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-
-      // Program 2, A1 (Sep 11 2026): words and colours on a phone. Edit opens
-      // the section's properties as a bottom sheet — the SAME panel as the
-      // desktop aside. A title is an instance option: autosaved, never confirmed.
-      await target.locator('[data-sb-edit]').click();
-      const sheet = page.locator('[data-larger-window="sb-panel"]');
-      await expect(sheet).toBeVisible();
-      await expect(sheet.locator('[data-sb-panel="staff"][data-sb-panel-variant="sheet"]')).toBeVisible();
-      await sheet.getByLabel('Section title').fill(`Our crew ${stamp}`);
-      await awaitDraftSaved(page);
-      await page.keyboard.press('Escape');
-      await expect(sheet).toBeHidden();
-      await expect(target).toContainText(`Our crew ${stamp}`);
-      // The hero's words live in its panel too; an unsaved headline asks before closing.
-      await rows.first().locator('[data-sb-edit]').click();
-      await expect(sheet.locator('[data-sb-panel="hero"]')).toBeVisible();
-      await sheet.getByLabel('Headline').fill(`Hello ${stamp}`);
-      await page.keyboard.press('Escape');
-      const discard = page.getByText('Discard changes?', { exact: true }).locator('..').locator('..');
-      await expect(discard).toBeVisible();
-      await discard.getByRole('button', { name: 'Cancel' }).click();
-      await expect(sheet.locator('[data-sb-panel="hero"]')).toBeVisible();
-      await page.keyboard.press('Escape');
-      await discard.getByRole('button', { name: 'Discard', exact: true }).click();
-      await expect(sheet).toBeHidden();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-      // Theme on a phone: the same panel as a sheet; Save writes the tokens.
-      await page.getByRole('button', { name: 'Theme', exact: true }).click();
-      const themeSheet = page.locator('[data-larger-window="sb-theme"]');
-      await expect(themeSheet).toBeVisible();
-      await expect(themeSheet.locator('[data-sb-theme-panel][data-sb-panel-variant="sheet"]')).toBeVisible();
-      await themeSheet.getByLabel('Accent colour', { exact: true }).fill('#1d4ed8');
-      await themeSheet.getByRole('button', { name: 'Save theme' }).click();
-      await expect(themeSheet).toBeHidden({ timeout: 15_000 });
-      const themed = (await (await ownerApi.get(`/api/leagues/${leagueId}/site`)).json()) as { site: { theme_token_set: { accent?: string } } };
-      expect(themed.site.theme_token_set.accent).toBe('#1d4ed8');
-
-      // Publish from the phone header; the public page renders the list's
-      // order (module instance ids) and the resized tile's column span.
-      await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
-      await expect(page.getByRole('status').filter({ hasText: 'Changes published' })).toBeVisible({ timeout: 15_000 });
+      const page = await wide.newPage();
+      await page.goto(`/org/${slug}`);
+      const nav = page.getByRole('navigation', { name: 'Site navigation' });
+      await expect(nav).toBeVisible({ timeout: 30_000 });
+      const row = nav.locator(':scope > div > a');
+      await expect(row).toHaveCount(7);
+      expect((await row.allTextContents()).map(t => t.trim()).slice(0, 5)).toEqual(['Home', 'Rounds & events', 'Season standings', 'This week', 'Leaders']);
+      const more = nav.locator('[data-site-more-menu]');
+      const folded = more.locator('a');
+      expect(await folded.count()).toBeGreaterThanOrEqual(2);
+      await expect(folded.first()).toBeHidden();
+      await more.locator('summary').click();
+      await expect(folded.first()).toBeVisible();      const box = await more.locator('div').boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= 1280, 'the More panel is inside the screen').toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+      const target = await folded.last().getAttribute('href');
+      await folded.last().click();
+      await expect(page).toHaveURL(new RegExp(`${target}$`), { timeout: 30_000 });
     } finally {
-      await ctx.close();
+      await wide.close();
     }
-    const published = (await (await ownerApi.get(`/api/leagues/${leagueId}/site/canvas`)).json()) as Canvas;
-    const moduleIds = reading(published).map(w => w.id);
-    expect(published.layout.widgets.find(w => w.id === 'legacy:staff')!.w).toBe(6);
-    const anon = await browser.newContext({ storageState: 'e2e/.auth/anon.json' });
+
+    // A phone: one Menu, every link in it, no More, nothing wider than the screen.
+    const phone = await browser.newContext({ viewport: { width: 375, height: 812 } });
     try {
-      // ISR settles on the STAFF tile carrying its new span (the style attribute
-      // precedes the data attributes on the tile).
-      const staffTile = /<[^>]*style="[^"]*--sb-w:\s*6\b[^"]*"[^>]*data-widget-id="legacy:staff"/;
-      const html = await pollUntil(async () => (await anon.request.get(`/org/${subdomain}`)).text(), body => staffTile.test(body), { attempts: 12, label: 'the public staff tile spans six columns' });
-      expect(html, 'the retitled staff heading reached the public page').toContain(`Our crew ${stamp}`);
-      const publicIds = [...html.matchAll(/data-widget-id="([^"]+)"/g)].map(m => m[1]);
-      // Empty widgets never render publicly: the public sequence is a subsequence of the layout's reading order.
-      const kept = moduleIds.filter(id => publicIds.includes(id));
-      expect(kept.length).toBeGreaterThanOrEqual(2);
-      expect(publicIds.filter(id => kept.includes(id))).toEqual(kept);
+      const page = await phone.newPage();
+      await page.goto(`/org/${slug}`);
+      await page.locator('[data-site-menu] > summary').click({ timeout: 20_000 });
+      const menu = page.getByRole('navigation', { name: 'Site menu' });
+      await expect(menu.getByRole('link', { name: 'Rounds & events' })).toBeVisible();
+      expect(await menu.getByRole('link').count()).toBeGreaterThanOrEqual(9);
+      await expect(page.locator('[data-site-more-menu]')).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     } finally {
-      await anon.close();
+      await phone.close();
     }
-    // The desktop half lives in org-site-editor.spec.ts (the panel's Size control).
-    await publishSite(ownerApi, 'league', leagueId, 'Sections');
   } finally {
     await ownerApi.dispose();
-    await deleteQaOrgs(admin, [leagueId]);
+    await admin.from('org_sites').delete().eq('org_id', clubId);
+    await deleteQaOrgs(admin, [clubId]);
   }
 });

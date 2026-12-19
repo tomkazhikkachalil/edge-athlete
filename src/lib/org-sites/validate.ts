@@ -803,6 +803,12 @@ export const SitePatchSchema = z.discriminatedUnion('action', [
     mode: z.enum(GALLERY_MODES).optional(),
   }),
   z.object({ action: z.literal('reset_order') }),
+  // Dec 19 2026 (website setup, step 2): the section list's order. Only the
+  // rows' order moves; the labels and the pages' places in the header stay.
+  z.object({
+    action: z.literal('set_module_order'),
+    keys: z.array(z.enum(TOGGLEABLE_MODULE_KEYS)).min(1).max(TOGGLEABLE_MODULE_KEYS.length),
+  }),
   z.object({
     action: z.literal('set_nav'),
     items: z

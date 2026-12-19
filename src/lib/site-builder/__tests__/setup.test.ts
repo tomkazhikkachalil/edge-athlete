@@ -138,6 +138,16 @@ describe('what Create my site writes', () => {
     expect(after.modules.register.enabled).toBe(true);
   });
 
+  it('puts the modules in the section list’s order, and leaves the header’s labels alone', () => {
+    const order = Object.keys(after.modules).sort((a, b) => after.modules[a].sortOrder - after.modules[b].sortOrder);
+    expect(order.slice(0, 12)).toEqual(['schedule', 'standings', 'leaders', 'divisions', 'gallery', 'news', 'members', 'courses', 'venues', 'sponsors', 'register', 'contact']);
+    // The modules golf has no section for follow, in the order they had.
+    expect(new Set(order.slice(12))).toEqual(new Set(GOLF_SETUP_OFF_MODULES));
+    const labelled: SiteSnapshot = { ...blank, nav: [{ key: 'standings', label: 'Order of merit' }] };
+    const moved = applySiteAction(labelled, { action: 'set_module_order', keys: ['schedule', 'standings'] }, { side: 'league', sportKey: 'golf' });
+    expect(moved.nav).toEqual(labelled.nav);
+  });
+
   it('stores both colours and the background, and keeps what it does not name', () => {
     const tokens = parseThemeTokens(after.theme);
     expect(tokens.accent).toBe('#2e8b57');

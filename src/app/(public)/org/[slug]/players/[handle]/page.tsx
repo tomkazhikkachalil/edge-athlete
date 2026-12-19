@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { getCachedPlayerPage, getCachedSite } from '@/lib/org-sites/cached';
 import { formatDateRange } from '@/lib/competitions/golf-weeks';
 import { appBaseUrl, siteAbsoluteUrl, siteBasePath } from '@/lib/org-sites/urls';
-import { requireSiteModule } from '../../_components/require-module';
+import { requireAnySiteModule } from '../../_components/require-module';
 
 // ── /org/[slug]/players/[handle] — a PLAYER page (phase 8 P2) ──────────────
 // The Tour-site shape: one member's season on this org's boards — rank,
@@ -86,9 +86,11 @@ function ordinal(n: number): string {
 
 export default async function OrgSitePlayerPage({ params }: PageParams) {
   const { slug, handle } = await params;
-  const site = await requireSiteModule(slug, 'standings');
+  // Dec 19 2026: the Player page is shared by Stats and Members; it exists
+  // while either is on, and wears the audience of the one that is.
+  const { site, key: gateKey } = await requireAnySiteModule(slug, ['standings', 'members']);
   // Phase 9 V4: a private club renders the members-only panel here.
-  if (isMembersOnly(site, 'standings')) return <MembersOnlyPage site={site} title={'Players'} what={'A player’s page'} />;
+  if (isMembersOnly(site, gateKey)) return <MembersOnlyPage site={site} title={'Players'} what={'A player’s page'} />;
   if (!HANDLE_RE.test(handle)) notFound();
   const player = await getCachedPlayerPage(slug, site.side, site.orgId, handle);
   if (!player) notFound();

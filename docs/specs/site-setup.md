@@ -9,7 +9,7 @@
 | Step | What | State |
 | --- | --- | --- |
 | 1 | The five-step setup for golf, the phone notice | **built Dec 19 2026** (below) |
-| 2 | Sections as the only layout control: the home page built from the sections that are on, in list order; the drag-and-resize editor parked | not started |
+| 2 | Sections as the only layout control: the home page built from the sections that are on, in list order; the drag-and-resize editor parked | **first part built Dec 19 2026** (below); the editor is still open |
 | 3 | Address: the new rule, suggestions, an old address forwards for 12 months | not started (migration) |
 | 4 | Forms and entries; Site admin Home, Registrations, Forms; the notification settings of setup step 5 | not started (migration) |
 | 5 | Team and permissions (nine switches, role presets, a log) | not started (migration) |
@@ -67,6 +67,17 @@ A section is on when its FIRST module is. The setup turns off the modules golf h
 - **The preview is a sketch** of the arrangement in the chosen colours. It draws no player, score or date.
 - **The address rule is today's** (it must carry the organization's own identity). Dropping the city is step 3 and is still Tom's open decision.
 
+## Step 2, first part: the site follows the section list (Dec 19 2026, zero DDL)
+
+- **Order.** The setup writes one more draft action, `set_module_order` (new; `snapshot.ts`, `validate.ts`): the modules take the section list's order (a section's modules stay together), every other module follows in the order it had, the hero stays first. Only the rows' order moves: the header's labels and the custom pages' places are untouched. A site that was never arranged in the editor renders its home page from the rows (`seeds.ts seedLayout`), so its home blocks and its menu are both in list order. A site WITH a stored arrangement keeps that arrangement on Home; its menu takes the list order.
+- **More.** On a sport that is on the section model (`setupReadyFor`), the md+ link row shows Home and six links and folds the rest under More (`src/lib/org-sites/nav-more.ts`, pure; `SiteNav.tsx`). One link is never folded alone. The phone menu lists every link, as before. Every other sport's row is unchanged.
+- **The Player page is shared.** `/players/[handle]` exists while Stats (`standings`) OR Members is on (`require-module.ts requireAnySiteModule`); before, turning Stats off took the Player page away from a Members-only site.
+- **The doors.** On a golf site "Edit site" (the setup) is the first door and "Open the editor →" the second.
+
+**Not done in step 2, and why.** The editor is not closed. It is still the only place to write the cover's words, news posts, sponsors, documents and custom pages; closing it before the site admin of step 4 exists would leave those with no door. A site already arranged in the editor keeps its arrangement until Tom says what should happen to it. The public names of two sections still differ from the setup's ("Gallery" and "Courses" on the site, "Photos" and "Where we play" in the setup).
+
 ### Tests
+
+`src/lib/org-sites/__tests__/nav-more.test.ts`; the order in `setup.test.ts`; `e2e/org-site-sections.spec.ts` (`@mobile`: the setup through its API with every section on, the draft's order, then the live site at 1280 px — Home and six, More opens inside the screen and its link works — and at 375 px, the whole list in the Menu).
 
 `src/lib/site-builder/__tests__/setup.test.ts` (the list, the count, the colours against the readability rule, the actions through the real reducer and schema, the second colour's carry-over). `e2e/org-site-start.spec.ts`: a golf club on a phone (`@mobile`: the welcome card, the notice once, Edit site, Save, the draft's modules and theme, nothing live) and a golf club with no site on a laptop (the console door, side by side, Reserved refused, the tree's count, Create my site, the draft site). They replace the two golf welcome-gallery tests.
