@@ -6,6 +6,7 @@ import { useMessages } from '@/lib/messages';
 import type { AggregatedReaction, Message, ParticipantProfile } from '@/types/messages';
 import { EVENT_READ_LIMIT, dropPending, markFailed, markSending, mergeMessage, messageFromEvent } from '@/lib/messages/pending';
 import { postPendingMessage } from '@/lib/messages/send-client';
+import { useChatNotices } from '@/components/messages/useChatNotices';
 
 const NO_MEMBERS: readonly ParticipantProfile[] = [];
 
@@ -33,7 +34,12 @@ export function useMiniThread(
   /** The chat's active members: an incoming text message is drawn with its sender from here. */
   members: readonly ParticipantProfile[] = NO_MEMBERS
 ) {
-  const { markConversationRead, addOptimisticMessage } = useMessages();
+  const { markConversationRead, addOptimisticMessage, fetchConversations } = useMessages();
+  // The notices (349). The dock draws the conversation from the list, so a
+  // live notice (a rename, a picture, a person) refreshes the list.
+  const { notices, addNotices } = useChatNotices(conversationId, 'docknotices', () => {
+    void fetchConversations();
+  });
   const membersRef = useRef(members);
   useEffect(() => {
     membersRef.current = members;
@@ -70,6 +76,7 @@ export function useMiniThread(
         const d = await res.json();
         if (cancelled) return;
         setMessages(d.messages || []);
+        addNotices(d.events);
         setHasMore(d.has_more ?? false);
         setNextCursor(d.next_cursor ?? null);
         if (!minimizedRef.current) markConversationRead(conversationId);
@@ -156,6 +163,7 @@ export function useMiniThread(
       if (res.ok) {
         const d = await res.json();
         setMessages(prev => [...prev, ...(d.messages || [])]);
+        addNotices(d.events);
         setHasMore(d.has_more ?? false);
         setNextCursor(d.next_cursor ?? null);
       }
@@ -164,7 +172,7 @@ export function useMiniThread(
     } finally {
       setLoadingMore(false);
     }
-  }, [conversationId, nextCursor, loadingMore]);
+  }, [conversationId, nextCursor, loadingMore, addNotices]);
 
   const synthesizeReplyTo = (message: Message, parent: Message): Message => {
     const senderName = parent.sender
@@ -325,6 +333,7 @@ export function useMiniThread(
 
   return {
     messages,
+    notices,
     loading,
     hasMore,
     loadingMore,

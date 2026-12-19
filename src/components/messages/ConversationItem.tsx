@@ -44,6 +44,8 @@ export function getLastMessagePreview(conversation: Conversation, currentUserId:
   }
 }
 
+import GroupFaces from './GroupFaces';
+
 function getConversationAvatar(conversation: Conversation, currentUserId: string) {
   if (conversation.type === 'group') {
     return { url: conversation.avatar_url, name: coChatHeader(conversation, conversation.participants ?? [], currentUserId)?.title ?? (conversation.name || 'Group') };
@@ -88,9 +90,16 @@ export default function ConversationItem({ conversation, currentUserId, isActive
             height={48}
           />
         ) : (
-          <div className="w-12 h-12 rounded-full bg-violet-500 flex items-center justify-center text-white font-semibold text-sm shrink-0">
-            {getInitials(avatarName)}
-          </div>
+          <GroupFaces
+            conversation={conversation}
+            viewerId={currentUserId}
+            className="w-12 h-12 text-sm"
+            fallback={
+              <div className="w-12 h-12 rounded-full bg-violet-500 flex items-center justify-center text-white font-semibold text-sm shrink-0">
+                {getInitials(avatarName)}
+              </div>
+            }
+          />
         )}
         {conversation.type === 'group' && (
           <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-gray-200 dark:bg-stone-800 rounded-full flex items-center justify-center">

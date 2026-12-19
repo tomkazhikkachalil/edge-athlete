@@ -73,6 +73,15 @@ export async function DELETE(
     const { afterLeave } = await import('@/lib/family/cochat-server');
     await afterLeave(supabase, conversationId, profileId);
 
+    // The notice (349): "left" for yourself, "removed" (naming the admin) for someone else. Quiet. Ordinary groups only.
+    {
+      const { hasNotices, recordConversationEvents } = await import('@/lib/messages/events-server');
+      const { data: kind } = await supabase.from('conversations').select('type, cochat_for').eq('id', conversationId).maybeSingle();
+      if (hasNotices(kind)) {
+        await recordConversationEvents(supabase, conversationId, user.id, [isSelf ? { kind: 'left' as const } : { kind: 'removed' as const, targetId: profileId }]);
+      }
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     if (error instanceof Response) return error;

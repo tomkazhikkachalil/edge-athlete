@@ -119,6 +119,14 @@ export async function POST(
     const { holdAthletesInGroup } = await import('@/lib/family/cochat-server');
     await holdAthletesInGroup(supabase, conversationId, user.id);
 
+    // The notices (349): one "added" line per person, quiet — and the ONE
+    // bell a notice rings: the person added is told (Tom, Dec 18 2026), after
+    // the hold above so a chat held from them is not announced to them.
+    const { recordConversationEvents, notifyAdded } = await import('@/lib/messages/events-server');
+    const addedIds = newParticipants.map(p => p.profile_id);
+    await recordConversationEvents(supabase, conversationId, user.id, addedIds.map(id => ({ kind: 'added' as const, targetId: id })));
+    await notifyAdded(supabase, { conversationId, actorId: user.id, addedIds });
+
     return NextResponse.json({ success: true, added: newParticipants.length });
   } catch (error) {
     if (error instanceof Response) return error;

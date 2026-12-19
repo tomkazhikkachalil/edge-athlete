@@ -19,6 +19,9 @@ import { faUpRightAndDownLeftFromCenter } from '@/lib/icons/fa/up-right-and-down
 import { faXmark } from '@/lib/icons/fa/xmark';
 import { faShieldHalved } from '@/lib/icons/fa/shield-halved';
 import { useShowGuardian } from '@/components/messages/useShowGuardian';
+import GroupFaces from '@/components/messages/GroupFaces';
+import ChatNoticeLine from '@/components/messages/ChatNoticeLine';
+import { chatTimeline } from '@/lib/messages/notices';
 
 // A fully working conversation in miniature: the same MessageBubble /
 // MessageInput / TypingIndicator the full page uses, the same endpoints,
@@ -86,9 +89,16 @@ export default function MiniChatWindow({
             {avatarUrl ? (
               <LazyImage src={avatarUrl} alt={title} className="w-full h-full object-cover" />
             ) : (
-              <span className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-white">
-                {initials}
-              </span>
+              <GroupFaces
+                conversation={conversation}
+                viewerId={currentUserId}
+                className="w-full h-full text-[10px]"
+                fallback={
+                  <span className="w-full h-full flex items-center justify-center text-[10px] font-semibold text-white">
+                    {initials}
+                  </span>
+                }
+              />
             )}
           </span>
           {online && (
@@ -146,11 +156,17 @@ export default function MiniChatWindow({
           <div className="flex justify-center py-8">
             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-brand"></div>
           </div>
-        ) : thread.messages.length === 0 ? (
+        ) : thread.messages.length === 0 && thread.notices.length === 0 ? (
           <p className="text-xs text-faint text-center py-8">Say hi 👋</p>
         ) : (
           <>
-            {thread.messages.map(message => (
+            {/* Newest first (the column is reversed): the timeline, turned over. */}
+            {chatTimeline(thread.messages, thread.notices).reverse().map(item => {
+              if (item.kind === 'notice') {
+                return <ChatNoticeLine key={`notice-${item.notice.id}`} notice={item.notice} viewerId={currentUserId} />;
+              }
+              const message = item.message;
+              return (
               <MessageBubble
                 key={message.id}
                 message={message}
@@ -166,7 +182,8 @@ export default function MiniChatWindow({
                 participants={activeParticipantProfiles}
                 roleLabel={bubbleRole((conversation.participants ?? []).find(p => p.profile_id === message.sender_id))}
               />
-            ))}
+              );
+            })}
             {thread.hasMore && (
               <button
                 type="button"
