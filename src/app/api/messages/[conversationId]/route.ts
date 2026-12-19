@@ -4,6 +4,8 @@ import { requireAuth, getSupabaseAdmin } from '@/lib/auth-server';
 import { toProxyUrl } from '@/lib/media/proxy-url';
 import { reportRouteError } from '@/lib/observability/report';
 import { FEATURE_FLAGS } from '@/lib/features';
+import { sharedPostSummary } from '@/lib/messages/shared-post-summary';
+import type { GolfRoundSummaryInput } from '@/lib/sports/stats-summary';
 
 // ── GET /api/messages/[conversationId] ───────────────────────────────────────
 // Returns conversation details + cursor-paginated messages (50/page, newest first).
@@ -210,14 +212,17 @@ export async function GET(
     const sharedPostIds = [...new Set(live.filter(m => m.type === 'shared_post' && m.shared_post_id).map(m => m.shared_post_id as string))];
     const sharedProfileIds = [...new Set(live.filter(m => m.type === 'shared_profile' && m.shared_profile_id).map(m => m.shared_profile_id as string))];
     type SharedMedia = { media_url: string; media_type: string; thumbnail_url?: string | null };
-    type SharedPostRow = { id: string; caption: string | null; visibility: string | null; created_at: string; profile: { id?: string } | { id?: string }[] | null; media: SharedMedia[] | null };
+    type SharedPostRow = { id: string; caption: string | null; visibility: string | null; created_at: string; sport_key?: string | null; stats_data?: Record<string, unknown> | null; golf_round?: GolfRoundSummaryInput | GolfRoundSummaryInput[] | null; profile: { id?: string } | { id?: string }[] | null; media: SharedMedia[] | null };
     type SharedProfileRow = { id: string };
     const [sharedPostsResult, sharedProfilesResult] = await Promise.all([
       sharedPostIds.length > 0
         ? supabase
             .from('posts')
             .select(`
-              id, caption, visibility, created_at,
+              id, caption, visibility, created_at, sport_key, stats_data,
+              golf_round:round_id (
+                course, gross_score, par, holes, gir_percentage, fir_percentage, total_putts
+              ),
               profile:profiles!posts_profile_id_fkey (
                 id, first_name, last_name, full_name, avatar_url, handle
               ),
@@ -271,6 +276,10 @@ export async function GET(
       return profileOk && postOk ? post : null;
     };
 
+    // What a shared post's card says about its stats (Dec 19 2026): two lines
+    // of words made in the map below. A golf post's round rides the posts read
+    // above (no extra trip); `stats_data` and the round never leave the server.
+
     // Enrich shared content for non-deleted messages — no reads in here.
     const enrichedMessages = messages.map((msg) => {
       if (msg.deleted_at) {
@@ -288,9 +297,11 @@ export async function GET(
         const viewable = viewableSharedPost(sharedPosts.get(msg.shared_post_id));
         // The shared original's media is post media — proxied under the
         // original post's id (its own visibility governs it).
+        const { stats_data: sharedStats, golf_round: sharedRound, ...sharedRest } = viewable ?? ({} as SharedPostRow);
         const shared_post = viewable
           ? {
-              ...viewable,
+              ...sharedRest,
+              summary: sharedPostSummary({ statsData: sharedStats, golfRound: (Array.isArray(sharedRound) ? sharedRound[0] : sharedRound) ?? null }),
               media: (viewable.media || []).map((m: SharedMedia) => ({
                 ...m,
                 media_url: toProxyUrl(m.media_url, { type: 'post', id: viewable.id }),

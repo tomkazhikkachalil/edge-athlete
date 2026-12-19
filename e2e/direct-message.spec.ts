@@ -129,6 +129,86 @@ test('a thread with shared posts and profiles: the owner sees the cards, a non-f
   }
 });
 
+// Dec 19 2026 (Tom: "best practice on the rest"). On a phone too: a send that
+// fails part-way keeps that chat chosen and Send tries it again; and a shared
+// post's card in the chat says what was scored (two lines of words made on the
+// server; the post's stats never travel with a message).
+test('share on a phone: a send that fails part-way is tried again; the card in the chat says the stats @mobile', async ({ page }) => {
+  test.setTimeout(120_000);
+  const userB = loadQaUser('user-b.json');
+  const stamp = Date.now().toString(36);
+  const apiA = await apiAs('state.json');
+  let postId: string | null = null;
+  let groupId = '';
+  try {
+    const post = await apiA.post('/api/posts', {
+      data: { postType: 'ice_hockey', caption: `qa-share-stats-${stamp}`, visibility: 'public', stats_data: { type: 'stat_line', sport_key: 'ice_hockey', date: '2026-12-01', opponent: 'Rivals', stats: { goals: 2, assists: 1 } } },
+    });
+    expect(post.ok(), await readErrorBody(post)).toBe(true);
+    const created = (await post.json()) as { post?: { id: string }; id?: string };
+    postId = created.post?.id ?? created.id ?? null;
+    const convRes = await apiA.post('/api/messages', { data: { type: 'direct', participantId: userB.id } });
+    expect(convRes.ok(), await readErrorBody(convRes)).toBe(true);
+    const conversationId = (await convRes.json()).conversationId as string;
+    const groupRes = await apiA.post('/api/messages', { data: { type: 'group', name: `qa-share-fail-${stamp}`, participantIds: [userB.id] } });
+    expect(groupRes.ok(), await readErrorBody(groupRes)).toBe(true);
+    groupId = (await groupRes.json()).conversationId as string;
+
+    await page.goto('/feed');
+    const card = page.locator('[data-testid="post-card"]').filter({ hasText: `qa-share-stats-${stamp}` }).first();
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await card.locator('[data-post-share]').click();
+    const share = page.locator('[data-share-post]');
+    await share.locator(`[data-share-row="${conversationId}"]`).click();
+    await share.locator(`[data-share-row="${groupId}"]`).click();
+    const send = share.locator('[data-share-send]');
+    await expect(send).toHaveText('Send to 2');
+    // The Send button is in view and a full touch target at this width.
+    const box = (await send.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+
+    // The group's send fails once.
+    const groupSend = `**/api/messages/${groupId}/messages`;
+    await page.route(groupSend, route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Internal server error"}' }));
+    await send.click();
+    await expect(share.locator('[data-share-outcome]')).toHaveText('Sent to 1 chat. 1 did not send: try again.');
+    await expect(share.locator('[data-share-chip]')).toHaveCount(1);
+    await expect(share.locator(`[data-share-chip="${groupId}"]`)).toBeVisible();
+    await expect(share.locator(`[data-share-row="${conversationId}"]`)).toContainText('Sent');
+    await expect(send).toHaveText('Send');
+    // Send again: only the one that failed goes.
+    await page.unroute(groupSend);
+    const again: string[] = [];
+    page.on('request', r => { if (r.method() === 'POST' && /\/api\/messages\/[^/]+\/messages$/.test(new URL(r.url()).pathname)) again.push(new URL(r.url()).pathname); });
+    await send.click();
+    await expect(share.locator('[data-share-outcome]')).toHaveText('Sent to 1 chat.');
+    expect(again).toEqual([`/api/messages/${groupId}/messages`]);
+    await share.locator('[data-share-done]').click();
+    await expect(share).toHaveCount(0);
+
+    // What the chat is sent: the two lines, never the post's stats.
+    const thread = await (await apiA.get(`/api/messages/${conversationId}`)).json() as { messages: Array<{ shared_post_id?: string | null; shared_post?: Record<string, unknown> | null }> };
+    const shared = thread.messages.find(m => m.shared_post_id === postId)?.shared_post;
+    expect(shared?.summary).toBeTruthy();
+    expect(shared).not.toHaveProperty('stats_data');
+    expect(shared).not.toHaveProperty('golf_round');
+
+    // In the chat the card says what was scored, and a tap opens the post over the whole screen.
+    await page.goto(`/messages?c=${conversationId}`);
+    const sharedCard = page.locator('button', { hasText: 'Shared post' }).filter({ hasText: `qa-share-stats-${stamp}` }).last();
+    await expect(sharedCard.locator('[data-shared-post-summary]')).toContainText('2', { timeout: 30_000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (process.env.EA_SHOTS) await page.screenshot({ path: `${process.env.EA_SHOTS}/share-card-${test.info().project.name}.png` });
+    await sharedCard.click();
+    await expect(page.locator('[data-post-detail] [data-testid="post-card"]').filter({ hasText: `qa-share-stats-${stamp}` })).toBeVisible({ timeout: 20_000 });
+  } finally {
+    if (postId) await apiA.delete(`/api/posts/${postId}`).catch(() => undefined);
+    if (groupId) await adminClient().from('conversations').delete().eq('id', groupId);
+    await apiA.dispose();
+  }
+});
+
 // Dec 18 2026 (Tom): sharing a post to a conversation can carry a message.
 // The share window has one message box; its words ride the same message as
 // the post and are drawn above the post in the chat. Words typed and sent to
