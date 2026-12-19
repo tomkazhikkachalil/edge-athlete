@@ -38,7 +38,9 @@ The fifth and last pull request of Tom's Dec 18 list. Migration 349 (one new tab
 
 **Also proven here (owed from earlier today).** #1813's workout keys on production at `684d5b7f`: `workout-muscles` and `feed-post-open` passed on mobile. #1815 (chat speed) merged as `5a9cdafe`, `/api/health` showed it, and on production `e2e/chat-speed.spec.ts` passed on mobile and desktop; the smoke set on desktop: 15 passed, 1 skipped, 2 failed (`landing`, `org-site`, the known launch-gate failures).
 
-**Owed.** Tom runs 349 on production, then this is merged by hand and probed. The production fill-in of older workout posts (#1814: 23 posts to fill by the count-only run) waits for Tom's backup and his go.
+**Live (21:52).** Tom ran 349 on production (the expected row); `check:schema:prod` exit 0. #1816 merged by hand as `fe6a3568`, `/api/health` showed it. On production `e2e/group-picture-notices.spec.ts` passed on mobile; on desktop it failed once and passed on the retry. The failure was the test's: it counted the other member's bells right after the first message, and that message's own bell is written after the send is answered (chat speed), so it landed after the count. The test now counts only bells that are not for a message, and passed on production desktop with no retries. The smoke set was not run again on production for this merge.
+
+**Owed.** The production fill-in of older workout posts (#1814: 23 posts to fill by the count-only run) waits for Tom's backup and his go.
 
 ## December 18, 2026 (20:34) — Chats: a message on screen at once, an incoming message without a read, a thread that opens in half the time
 
