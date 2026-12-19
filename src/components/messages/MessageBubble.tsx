@@ -48,6 +48,10 @@ interface Props {
   onReply: (message: Message) => void;
   onScrollToMessage?: (messageId: string) => void;
   onMessageEdited?: (messageId: string, content: string, edited_at: string) => void;
+  /** A failed send (Dec 18 2026): send the same message again. */
+  onRetry?: (message: Message) => void;
+  /** A failed send: take the bubble away (it was never stored). */
+  onDropPending?: (messageId: string) => void;
   /** Active members, for @mention rendering + the action sheet replica. */
   participants?: ParticipantProfile[];
   /** Co-chat (326): the small word after the sender's name ("Guardian"). */
@@ -75,6 +79,8 @@ export default function MessageBubble({
   onReply,
   onScrollToMessage,
   onMessageEdited,
+  onRetry,
+  onDropPending,
   participants,
   roleLabel,
 }: Props) {
@@ -107,7 +113,8 @@ export default function MessageBubble({
   // editing: the sheet's replica would show stale non-editing content over
   // the live textarea.
   const handleTouchStart = useCallback(() => {
-    if (editing) return;
+    // A message the server does not hold yet has nothing to react to, reply to or delete.
+    if (editing || message.pending) return;
     longPressTimer.current = setTimeout(() => {
       longPressTimer.current = null;
       // Armed for the ghost click the press-release synthesizes; expires on
@@ -126,7 +133,7 @@ export default function MessageBubble({
         setSheetOpen(true);
       }
     }, 400);
-  }, [editing]);
+  }, [editing, message.pending]);
 
   // Also wired to onTouchMove: a scroll that starts with a finger on a
   // bubble must cancel the press, not open the sheet 400ms into the
@@ -294,7 +301,7 @@ export default function MessageBubble({
           <div
             className={`absolute z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${
               isOwn ? 'right-0' : 'left-0'
-            } bottom-full mb-1`}
+            } bottom-full mb-1 ${message.pending ? 'hidden' : ''}`}
           >
             <div className="hidden sm:pointer-fine:flex items-center gap-0.5 bg-surface border border-border rounded-full shadow-lg px-1.5 py-1">
               {QUICK_EMOJIS.map((emoji) => (
@@ -431,14 +438,29 @@ export default function MessageBubble({
       )}
 
       {/* Timestamp + edited indicator */}
-      <span className={`text-xs text-faint mt-0.5 px-1 ${isOwn ? 'text-right' : 'text-left'}`}>
-        {getRelativeTime(message.created_at)}
-        {message.edited_at && (
-          <span className="ml-1 italic" title={`Edited ${new Date(message.edited_at).toLocaleString()}`}>
-            · edited
-          </span>
-        )}
-      </span>
+      {message.pending === 'failed' ? (
+        // The send failed: the words stay, and the same message can be sent again or taken away.
+        <span className="mt-0.5 flex items-center gap-1 px-1 text-xs text-red-600 dark:text-red-400" role="status" data-message-pending="failed">
+          Not sent
+          <button type="button" onClick={() => onRetry?.(message)} className="-my-3 inline-flex min-h-[44px] items-center px-2 font-semibold underline underline-offset-2" data-message-retry="">
+            Retry
+          </button>
+          <button type="button" onClick={() => onDropPending?.(message.id)} className="-my-3 inline-flex min-h-[44px] items-center px-2 text-faint underline underline-offset-2" data-message-remove="">
+            Remove
+          </button>
+        </span>
+      ) : message.pending === 'sending' ? (
+        <span className="mt-0.5 px-1 text-xs text-faint" data-message-pending="sending">Sending…</span>
+      ) : (
+        <span className={`text-xs text-faint mt-0.5 px-1 ${isOwn ? 'text-right' : 'text-left'}`}>
+          {getRelativeTime(message.created_at)}
+          {message.edited_at && (
+            <span className="ml-1 italic" title={`Edited ${new Date(message.edited_at).toLocaleString()}`}>
+              · edited
+            </span>
+          )}
+        </span>
+      )}
 
       {showReportModal && (
         <ReportMessageModal

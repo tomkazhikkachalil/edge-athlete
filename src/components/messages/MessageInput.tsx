@@ -27,6 +27,7 @@ import {
 } from './composer-layout';
 import GifPicker from '@/components/GifPicker';
 import { uploadPostMedia } from '@/lib/media/upload';
+import { draftTextMessage, ownProfile, postPendingMessage } from '@/lib/messages/send-client';
 import type { EditedMedia, EditorConfig, MediaAsset } from '@/lib/media/types';
 import { MAX_UPLOAD_BYTES } from '@/lib/media/upload-rules';
 import FaIcon from '@/components/FaIcon';
@@ -43,7 +44,10 @@ import { faXmark } from '@/lib/icons/fa/xmark';
 interface Props {
   conversationId: string;
   currentUserId: string;
+  /** Called with the sender's pending bubble at once, then again with the stored message (the same id). Media messages come once, stored. */
   onSend: (message: Message) => void;
+  /** A pending text message's send failed: the host marks its bubble (Retry lives there). */
+  onSendFailed?: (messageId: string, error: string) => void;
   disabled?: boolean;
   replyingTo?: Message | null;
   onCancelReply?: () => void;
@@ -75,7 +79,7 @@ const MESSAGE_EDITOR_CONFIG: EditorConfig = {
 
 const MAX_FILE_SIZE = MAX_UPLOAD_BYTES;
 
-export default function MessageInput({ conversationId, currentUserId, onSend, disabled = false, replyingTo, onCancelReply, initialText, onTextChange, participants, autoFocus = false, placeholder }: Props) {
+export default function MessageInput({ conversationId, currentUserId, onSend, onSendFailed, disabled = false, replyingTo, onCancelReply, initialText, onTextChange, participants, autoFocus = false, placeholder }: Props) {
   const [text, setText] = useState(initialText ?? '');
   // iMessage-style leading cluster. One-way latch: typing collapses it,
   // emptying the field does NOT re-expand (see composer-layout for why).
@@ -312,8 +316,30 @@ export default function MessageInput({ conversationId, currentUserId, onSend, di
   };
 
   const handleSend = async () => {
-    if (sending || disabled) return;
+    if (disabled) return;
     if (!text.trim() && !attachedFile && !gifUrl) return;
+
+    // A text message is on screen NOW (chat speed, Dec 18 2026): the bubble
+    // is drawn "sending" with the id this device chose, the POST runs behind
+    // it, and the next message can be sent before this one is answered. A
+    // failure marks the bubble (Retry there); the words never come back
+    // into the field, because they never left the screen.
+    if (!attachedFile && !gifUrl) {
+      const draft = draftTextMessage({ conversationId, sender: ownProfile(participants, currentUserId), content: text.trim(), parentId: replyingTo?.id ?? null });
+      setError('');
+      setText('');
+      dispatchLeading({ type: 'SENT' });
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      // The host reads the reply target to build the preview: tell it before the reply is cancelled.
+      onSend(draft);
+      onCancelReply?.();
+      const result = await postPendingMessage(conversationId, draft);
+      if (result.ok) onSend(result.message);
+      else onSendFailed?.(draft.id, result.error);
+      return;
+    }
+
+    if (sending) return;
 
     setSending(true);
     setError('');

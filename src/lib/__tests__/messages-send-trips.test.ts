@@ -42,6 +42,22 @@ describe('POST /api/messages/[id]/messages: one pass over the rows every rule re
     ]) expect(route).toContain(copy);
     // Eight reads/writes in the file: profiles, participants, follows, blocks ×2, messages ×2 (parent, insert), notifications.
     // (333) plus message_holds: only written when a managed member's quiet hours hold the message.
-    expect(route.match(/\.from\('/g)?.length).toBe(9);
+    // (Dec 18 2026) plus one more messages read, made ONLY when the sender's id is already stored (a Retry).
+    expect(route.match(/\.from\('/g)?.length).toBe(10);
+  });
+  it('chat speed (Dec 18 2026): the sender names the id, a Retry is the same message, and the bells ring after the answer', () => {
+    expect(route).toContain("if (clientId !== null && (typeof clientId !== 'string' || !UUID_RE.test(clientId))) {");
+    expect(route).toContain('...(clientId ? { id: clientId } : {}),');
+    // A taken id answers with the stored message only when it is THIS sender's, in THIS conversation.
+    expect(route).toContain("if (clientId && msgError?.code === '23505') {");
+    expect(route).toContain(".eq('id', clientId).eq('conversation_id', conversationId).eq('sender_id', user.id).maybeSingle()");
+    expect(route).toContain('already_sent: true');
+    // The notifications run inside one function handed to waitUntil; the holds are written before it (they decide who sees the message).
+    const notify = route.slice(route.indexOf('const notifyEveryone = async () => {'), route.indexOf('waitUntil(notifyEveryone()'));
+    expect(notify).toContain(".from('notifications').insert(notifications)");
+    expect(notify).toContain('await notifyChatMentions(supabase, {');
+    expect(notify).not.toContain("from('message_holds')");
+    expect(route.indexOf("from('message_holds')")).toBeLessThan(route.indexOf('const notifyEveryone = async () => {'));
+    expect(route.indexOf('waitUntil(notifyEveryone()')).toBeLessThan(route.indexOf('return NextResponse.json({ message: responseMessage }, { status: 201 });'));
   });
 });

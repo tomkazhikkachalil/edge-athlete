@@ -15,7 +15,7 @@ describe('the audit rows are bounded', () => {
     expect(read('src/app/api/achievements/route.ts')).toMatch(/\.from\('athlete_achievements'\)[\s\S]*?\.limit\(500\);/);
   });
   it("a message page's reactions: bounded by the ids it asked for", () => {
-    expect(read('src/app/api/messages/[conversationId]/route.ts')).toMatch(/\.from\('message_reactions'\)[\s\S]*?\.in\('message_id', messageIds\)[\s\S]*?\.limit\(messageIds\.length \* 24\)/);
+    expect(read('src/app/api/messages/[conversationId]/route.ts')).toMatch(/\.from\('message_reactions'\)[\s\S]*?\.in\('message_id', pageLiveIds\)[\s\S]*?\.limit\(pageLiveIds\.length \* 24\)/);
   });
   it('the calendar overlay: every posts read bounded (the id list, or the range cap)', () => {
     const src = read('src/lib/calendar/activity-overlay.ts');

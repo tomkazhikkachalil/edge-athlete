@@ -43,3 +43,17 @@ Rules: `docs/specs/family-console.md`, "Phase 4". What messaging code must know:
 - `conversation_participants.seat_for` marks a guardian's seat. An admin cannot remove it; nobody is added to a co-chat; a co-chat is not renamed.
 - `get_conversation_list` (re-declared in 326) and `GET /api/messages/[id]` return `cochat_for`, `paused_at`, `closed_at` and each participant's `seat_for`.
 - Only `src/lib/family/cochat-server.ts` writes these four columns.
+
+## A message on screen at once; a message that arrives without a read (chat speed, Dec 18 2026, zero DDL)
+
+Measured on staging before: a send answered in about 0.9 s and the bubble waited for it; each incoming message made every open chat read the thread again (about 1 s); opening a thread took about 1 s. The rules are in `src/lib/messages/pending.ts` (pure); the chat window and the dock's mini thread only hold the list.
+
+- **The sender names the message's id** (`body.id`, a UUID; optional). The bubble on screen, the route's answer and the live event are then ONE message by id (`mergeMessage`). A taken id is a Retry of a send whose answer was lost: the route answers 200 with the stored message (`already_sent`) when it is that sender's in that conversation, 409 otherwise, and writes nothing again.
+- **A text message is drawn "Sending…" before the server answers**, and the next one can be typed and sent at once. Media, GIF and shared messages are unchanged (they wait for their upload).
+- **One conversation's sends leave in the order typed** (`postPendingMessage` in `send-client.ts`): two POSTs in flight together would be stored in either order, and everyone else would read them reversed.
+- **A failed send stays, marked "Not sent", with Retry and Remove.** The words never go back into the field and are never lost. Retry sends the same id. A pending bubble has no reactions, reply, edit or delete.
+- **The bells ring after the answer.** The message is stored and its quiet-hours holds are written, the sender is answered, and the block read, the notification rows and the mentions run behind `waitUntil`. The holds stay before the answer: they decide who sees the message.
+- **A plain incoming text message is drawn from the live event** and the members the chat already holds: no read. Only a message that needs more asks the server (`messageFromEvent`): media (proxied per reader), a shared post (privacy-checked) or profile, a reply (its preview), a GIF reaction, or a sender the chat does not hold. That read asks for the newest 5, not 1 (two quick messages each read "the newest one").
+- **`GET /api/messages/[id]` reads in stages, not in a line:** the viewer's own row (the guard), the conversation, the members and the viewer's holds together; then the page; then the page's shared content, reactions, reply parents and the unread count together. Nothing is answered before the guard.
+
+After, on staging: a thread opens in about 0.55 s; a plain incoming message costs no read; the sender's bubble does not wait. Pinned by `src/lib/messages/__tests__/pending.test.ts`, `messages-send-trips.test.ts`, `e2e/chat-speed.spec.ts`.

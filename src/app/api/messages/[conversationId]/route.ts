@@ -25,56 +25,60 @@ export async function GET(
     const rawLimit = parseInt(searchParams.get('limit') || '50', 10);
     const limit = Number.isNaN(rawLimit) ? 50 : Math.min(Math.max(rawLimit, 1), 50);
 
-    // Guard: verify user is an active participant
-    const { data: myParticipant } = await supabase
-      .from('conversation_participants')
-      .select('id, role, last_read_at, is_muted, joined_at, left_at')
-      .eq('conversation_id', conversationId)
-      .eq('profile_id', user.id)
-      .is('left_at', null)
-      .is('held_at', null)
-      .maybeSingle();
+    // ONE stage for the four reads nothing else waits on (chat speed, Dec 18
+    // 2026 — they ran one after another): the viewer's own row (the guard),
+    // the conversation, its active members, and the viewer's group holds
+    // (333). Nothing is answered from the other three unless the guard
+    // passes: the 404 below comes first.
+    const serverNow = new Date().toISOString();
+    const [{ data: myParticipant }, { data: conv, error: convError }, { data: participants }, { data: holds }] = await Promise.all([
+      supabase
+        .from('conversation_participants')
+        .select('id, role, last_read_at, is_muted, joined_at, left_at')
+        .eq('conversation_id', conversationId)
+        .eq('profile_id', user.id)
+        .is('left_at', null)
+        .is('held_at', null)
+        .maybeSingle(),
+      supabase
+        .from('conversations')
+        .select('id, type, name, avatar_url, created_by, created_at, updated_at, cochat_for, paused_at, closed_at')
+        .eq('id', conversationId)
+        .maybeSingle(),
+      supabase
+        .from('conversation_participants')
+        .select(`
+          id,
+          conversation_id,
+          profile_id,
+          role,
+          last_read_at,
+          is_muted,
+          joined_at,
+          left_at,
+          held_at,
+          seat_for,
+          profile:profiles (
+            id,
+            first_name,
+            last_name,
+            full_name,
+            avatar_url,
+            handle
+          )
+        `)
+        .eq('conversation_id', conversationId)
+        .is('left_at', null),
+      supabase.from('message_holds').select('message_id').eq('profile_id', user.id).gt('deliver_after', serverNow).limit(500),
+    ]);
 
+    // Guard: the viewer is an active, unheld participant.
     if (!myParticipant) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
-
-    // Fetch conversation details
-    const { data: conv, error: convError } = await supabase
-      .from('conversations')
-      .select('id, type, name, avatar_url, created_by, created_at, updated_at, cochat_for, paused_at, closed_at')
-      .eq('id', conversationId)
-      .single();
-
     if (convError || !conv) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
-
-    // Fetch all active participants with profiles
-    const { data: participants } = await supabase
-      .from('conversation_participants')
-      .select(`
-        id,
-        conversation_id,
-        profile_id,
-        role,
-        last_read_at,
-        is_muted,
-        joined_at,
-        left_at,
-        held_at,
-        seat_for,
-        profile:profiles (
-          id,
-          first_name,
-          last_name,
-          full_name,
-          avatar_url,
-          handle
-        )
-      `)
-      .eq('conversation_id', conversationId)
-      .is('left_at', null);
 
     // Fetch messages (cursor-based, newest first)
     // Exclude gif_reactions from top-level list — they'll be nested under parent.
@@ -118,10 +122,9 @@ export async function GET(
     // Quiet hours (328): a message waiting for THIS viewer is not here yet.
     // NOT behind the redesign's switch (Dec 8 2026): a hold that exists is
     // honoured by every build, as the read policy and the two lists do.
-    const quietFilter = `quiet_for.is.null,quiet_for.neq.${user.id},deliver_after.lte.${new Date().toISOString()}`;
+    const quietFilter = `quiet_for.is.null,quiet_for.neq.${user.id},deliver_after.lte.${serverNow}`;
     msgQuery = msgQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
-    // 333: a group message held for this viewer alone (message_holds).
-    const { data: holds } = await supabase.from('message_holds').select('message_id').eq('profile_id', user.id).gt('deliver_after', new Date().toISOString()).limit(500);
+    // 333: a group message held for this viewer alone (message_holds, read in the first stage).
     const heldIds = (holds ?? []).map(h => h.message_id as string);
     {
       if (heldIds.length > 0) msgQuery = msgQuery.not('id', 'in', `(${heldIds.join(',')})`);  // hardening-ok: UUIDs read from our own table
@@ -143,6 +146,49 @@ export async function GET(
     const nextCursor = hasMore && messages.length > 0
       ? messages[messages.length - 1].created_at
       : null;
+
+    // The page is known: its reactions, its replies' parents and the unread
+    // count depend on nothing but the page, so they START here and are
+    // awaited where they are used (chat speed, Dec 18 2026 — each waited for
+    // the one before it). A Supabase read answers with `{ error }`; it does
+    // not reject, so a promise left running is never an unhandled rejection.
+    const pageLiveIds = messages.filter(m => !m.deleted_at).map(m => m.id);
+    const pageParentIds = [...new Set(messages.filter(m => m.parent_message_id && !m.deleted_at).map(m => m.parent_message_id as string))];
+    const reactionsPending = pageLiveIds.length > 0
+      ? supabase
+          .from('message_reactions')
+          .select('message_id, emoji, profile_id')
+          .in('message_id', pageLiveIds)
+          // Bounded (SCALE_AUDIT §1.3, Nov 2026): a page of messages carries at most
+          // this many reactions back; PostgREST would otherwise cut at 1,000 silently.
+          .limit(pageLiveIds.length * 24)
+          .then(r => r)
+      : Promise.resolve({ data: [] as Array<{ message_id: string; emoji: string; profile_id: string }> });
+    const parentsPending = pageParentIds.length > 0
+      ? supabase
+          .from('messages')
+          .select(`
+            id, sender_id, type, content, media_url, deleted_at,
+            shared_post_id, shared_profile_id,
+            sender:profiles!messages_sender_id_fkey (
+              first_name, last_name, full_name
+            )
+          `)
+          .in('id', pageParentIds)
+          .then(r => r)
+      : null;
+    let unreadQuery = supabase
+      .from('messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('conversation_id', conversationId)
+      .neq('sender_id', user.id)
+      .is('deleted_at', null);
+    unreadQuery = unreadQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
+    if (heldIds.length > 0) unreadQuery = unreadQuery.not('id', 'in', `(${heldIds.join(',')})`);  // hardening-ok: UUIDs read from our own table
+    if (myParticipant.last_read_at) {
+      unreadQuery = unreadQuery.gt('created_at', myParticipant.last_read_at);
+    }
+    const unreadPending = unreadQuery.then(r => r);
 
     // Shared content for the page's non-deleted messages — the shared posts,
     // the shared profiles, then the post owners' visibility and the viewer's
@@ -256,21 +302,10 @@ export async function GET(
     // ordinary messages with parent_message_id, surfaced through the same
     // reply_to pipeline as text replies. The separate gif_reactions array is
     // no longer needed.
-    const messageIds = enrichedMessages
-      .filter(m => !m.deleted_at)
-      .map(m => m.id);
-
     // Reactor profiles are fetched separately below to avoid coupling this
     // query to a specific FK constraint name in the schema cache.
-    const emojiReactionsResult = messageIds.length > 0
-      ? await supabase
-          .from('message_reactions')
-          .select('message_id, emoji, profile_id')
-          .in('message_id', messageIds)
-          // Bounded (SCALE_AUDIT §1.3, Nov 2026): a page of messages carries at most
-          // this many reactions back; PostgREST would otherwise cut at 1,000 silently.
-          .limit(messageIds.length * 24)
-      : { data: [] };
+    // (The read itself started when the page was known.)
+    const emojiReactionsResult = await reactionsPending;
 
     // Aggregate emoji reactions per message, tracking reactor profiles per emoji.
     type ReactorProfile = {
@@ -327,26 +362,11 @@ export async function GET(
     // Fetch parent messages for replies. Now that GIF reactions are part of
     // enrichedMessages they are included here automatically — both text
     // replies and GIF reactions get their reply_to populated below.
-    const replyParentIds = enrichedMessages
-      .filter(m => m.parent_message_id && !m.deleted_at)
-      .map(m => m.parent_message_id as string);
-
-    const uniqueParentIds = [...new Set(replyParentIds)];
-
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const parentMessagesMap = new Map<string, { id: string; sender_id: string; type: string; content: string | null; media_url: string | null; deleted_at: string | null; sender_name: string; shared_post?: any; shared_profile?: any }>();
 
-    if (uniqueParentIds.length > 0) {
-      const { data: parentMsgs } = await supabase
-        .from('messages')
-        .select(`
-          id, sender_id, type, content, media_url, deleted_at,
-          shared_post_id, shared_profile_id,
-          sender:profiles!messages_sender_id_fkey (
-            first_name, last_name, full_name
-          )
-        `)
-        .in('id', uniqueParentIds);
+    if (parentsPending) {
+      const { data: parentMsgs } = await parentsPending;
 
       for (const pm of parentMsgs || []) {
         const rawSender = pm.sender as unknown;
@@ -448,20 +468,8 @@ export async function GET(
 
     // Compute unread count. GIF reactions count as replies (same treatment
     // as text replies) — they're real messages in the chat stream.
-    let unreadQuery = supabase
-      .from('messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('conversation_id', conversationId)
-      .neq('sender_id', user.id)
-      .is('deleted_at', null);
-    unreadQuery = unreadQuery.or(quietFilter);  // hardening-ok: session UUID + a server clock value
-    if (heldIds.length > 0) unreadQuery = unreadQuery.not('id', 'in', `(${heldIds.join(',')})`);  // hardening-ok: UUIDs read from our own table
-
-    if (myParticipant.last_read_at) {
-      unreadQuery = unreadQuery.gt('created_at', myParticipant.last_read_at);
-    }
-
-    const { count: unreadCount } = await unreadQuery;
+    // (Started when the page was known.)
+    const { count: unreadCount } = await unreadPending;
 
     // Club-verified adults (328): in a co-chat, the adult who is staff at a
     // club whose roster the athlete is on carries the mark ("Coach").
