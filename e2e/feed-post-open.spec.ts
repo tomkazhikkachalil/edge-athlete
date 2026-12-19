@@ -78,6 +78,10 @@ async function feedPostOpen(browser: Browser, phone: boolean) {
       await page.waitForTimeout(500);
     }
 
+    // ── This post carries no muscles: it says so, and has only the Sets key (Dec 18 2026). ──
+    await expect(workout.locator('[data-post-no-muscles]')).toHaveText('No muscle data');
+    await expect(workout.locator('[data-post-workout-keys] button')).toHaveText(['Sets']);
+
     // ── A button inside the stats block keeps its own job. ──
     await workout.locator('[data-post-sets-toggle]').click();
     await expect(workout.locator('[data-post-sets-toggle]')).toHaveAttribute('data-post-sets-toggle', 'open');

@@ -455,3 +455,10 @@ Finish used to record everything up to the tap, so a workout left open over a we
 - **Leaving the screen is not activity:** the keepalive save runs only when the sets differ from what the server holds (`syncedRef`). It used to run on every lock of the phone and moved `last_activity_at`.
 - The 7-day rule (Convention 41) is unchanged: an open workout waits seven days, then is finished as it stands.
 - Pinned by `workout-check-in.test.ts` and `e2e/workout-check-in.spec.ts`.
+
+## Dec 18 2026 — the workout post's three keys, and "No muscle data" (Tom)
+
+- **Three keys under the strip, each with an arrow: Map, All muscles, Sets.** They are drawn keys (`.ea-gym-key`, 36 px inside a 44 px target), not underlined words, and an open key wears the selected ring. Each opens and closes its OWN section; they are never one at a time, because the figure and the sets are read together. The word on a key never changes (the old "Less" is gone); the arrow turns.
+- **The muscle figure is shown by default**; "Map" closes it. "All muscles" and "Sets" stay closed by default, as they were.
+- **A post that carries no muscles says "No muscle data"** in the figure's place and has only the "Sets" key. That is an older post (shared before Dec 9 2026), or a session of cardio, mobility or exercises with no muscles set.
+- Pinned by `workout-muscles.test.ts`, `workout-collage.test.ts`, `e2e/workout-muscles.spec.ts`, `e2e/feed-post-open.spec.ts`.
