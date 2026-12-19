@@ -130,15 +130,24 @@ export default function MessageBubbleContent({ message, isOwn, onViewPost, parti
         </div>
       )}
 
-      {message.type === 'shared_post' && message.shared_post && (
+      {/* A shared post, with the sender's words above it when they wrote some (the share window's message box,
+          Dec 18 2026). The words stay when the post itself can no longer be shown to this reader. */}
+      {message.type === 'shared_post' && (message.shared_post || message.content) && (
         <div className="max-w-xs">
-          <SharedPostPreview
-            post={message.shared_post}
-            onClick={message.shared_post_id && onViewPost
-              ? () => onViewPost(message.shared_post_id!)
-              : undefined
-            }
-          />
+          {message.content && (
+            <div className={`px-4 py-2.5 ${bubbleBase} max-w-full ${message.shared_post ? 'mb-1' : ''}`} data-message-share-note="">
+              <p className="text-sm whitespace-pre-wrap break-words">{renderText(message.content)}</p>
+            </div>
+          )}
+          {message.shared_post && (
+            <SharedPostPreview
+              post={message.shared_post}
+              onClick={message.shared_post_id && onViewPost
+                ? () => onViewPost(message.shared_post_id!)
+                : undefined
+              }
+            />
+          )}
         </div>
       )}
 

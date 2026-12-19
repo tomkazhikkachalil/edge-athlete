@@ -12,6 +12,10 @@ import { faMagnifyingGlass } from '@/lib/icons/fa/magnifying-glass';
 import { faPaperPlane } from '@/lib/icons/fa/paper-plane';
 import { faShareNodes } from '@/lib/icons/fa/share-nodes';
 import { faXmark } from '@/lib/icons/fa/xmark';
+import { useDirtyClose } from '@/hooks/useDirtyClose';
+import ConfirmModal from '@/components/ConfirmModal';
+import { COPY } from '@/lib/copy';
+import { SHARE_NOTE_MAX, shareNoteDirty, shareNoteOf } from '@/lib/posts/share-note';
 
 interface SharePostModalProps {
   isOpen: boolean;
@@ -35,6 +39,12 @@ export default function SharePostModal({
   const [sent, setSent] = useState<Set<string>>(new Set()); // conversation IDs already sent
   const [search, setSearch] = useState('');
   const [copySuccess, setCopySuccess] = useState(false);
+  // A message that goes with the post (Tom, Dec 18 2026): typed once, sent with the post to every conversation
+  // tapped. `sentNote` is the text the last send carried: words typed and not yet sent to anyone ask before closing.
+  const [note, setNote] = useState('');
+  const [sentNote, setSentNote] = useState<string | null>(null);
+  const [sendFailed, setSendFailed] = useState(false);
+  const { requestClose, confirmOpen, confirmDiscard, cancelDiscard } = useDirtyClose(() => isOpen && shareNoteDirty(note, sentNote), onClose);
 
   useBodyScrollLock(isOpen);
 
@@ -48,6 +58,9 @@ export default function SharePostModal({
       setSent(new Set());
       setSearch('');
       setCopySuccess(false);
+      setNote('');
+      setSentNote(null);
+      setSendFailed(false);
       setLoading(true);
       try {
         const response = await fetch('/api/messages');
@@ -124,6 +137,8 @@ export default function SharePostModal({
     if (sending || sent.has(conversationId)) return;
 
     setSending(conversationId);
+    setSendFailed(false);
+    const words = shareNoteOf(note);
     try {
       const response = await fetch(`/api/messages/${conversationId}/messages`, {
         method: 'POST',
@@ -131,14 +146,18 @@ export default function SharePostModal({
         body: JSON.stringify({
           type: 'shared_post',
           shared_post_id: postId,
+          ...(words ? { content: words } : {}),
         }),
       });
 
       if (!response.ok) throw new Error('Failed to send');
 
       setSent(prev => new Set(prev).add(conversationId));
+      setSentNote(note);
     } catch (e) {
       console.error('Failed to send shared post to conversation:', e);
+      // It used to fail in silence: the row simply went back to "Send".
+      setSendFailed(true);
     } finally {
       setSending(null);
     }
@@ -183,7 +202,7 @@ export default function SharePostModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50" onClick={requestClose} data-share-post="">
       <div
         className="bg-surface-raised rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-modal flex flex-col overflow-hidden modal-sheet-bottom"
         onClick={(e) => e.stopPropagation()}
@@ -192,12 +211,29 @@ export default function SharePostModal({
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <h2 className="text-lg font-bold text-primary">Share Post</h2>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close"
             className="ea-icon-btn inline-flex items-center justify-center shrink-0"
           >
             <FaIcon icon={faXmark} className="text-lg" />
           </button>
+        </div>
+
+        {/* The message that goes with the post: above the list, so it is written before a row's Send is tapped.
+            16 px text: a smaller field makes an iPhone zoom the page on focus. */}
+        <div className="px-4 pt-3">
+          <label htmlFor={`share-note-${postId}`} className="sr-only">Add a message</label>
+          <textarea
+            id={`share-note-${postId}`}
+            value={note}
+            onChange={e => setNote(e.target.value.slice(0, SHARE_NOTE_MAX))}
+            maxLength={SHARE_NOTE_MAX}
+            rows={2}
+            placeholder="Add a message (optional)"
+            className="w-full resize-none rounded-lg bg-surface-sunken px-3 py-2 text-base text-primary placeholder:text-muted"
+            data-share-note=""
+          />
+          {sendFailed && <p className="mt-1 text-sm text-red-600 dark:text-red-400" role="alert" data-share-failed="">That did not send. Try again.</p>}
         </div>
 
         {/* Search */}
@@ -365,6 +401,10 @@ export default function SharePostModal({
             )}
           </div>
         </div>
+      </div>
+      {/* Words typed and sent to nobody: closing asks first. Its clicks stop here, not at the backdrop's close. */}
+      <div onClick={e => e.stopPropagation()}>
+        <ConfirmModal isOpen={confirmOpen} title={COPY.FORMS.DISCARD_TITLE} message="Your message has not been sent to anyone. If you close now, it will be lost." confirmText={COPY.FORMS.DISCARD_ACTION} onConfirm={confirmDiscard} onCancel={cancelDiscard} />
       </div>
     </div>
   );

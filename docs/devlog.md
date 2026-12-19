@@ -1,5 +1,19 @@
 # Development Log
 
+## December 18, 2026 (19:35) — The post card's action row: a like you can see, who liked, Save beside Share, a message with a share
+
+Tom's list of eleven items (posts, workout posts, group chats), in five pull requests; this is the first, the five post items. His plan decisions for the others are in the plan he approved: the workout buttons open independently, old workout posts are filled in (a backup, a test run and a count first), a group's picture is its admins', chat notices are quiet except for a person who is added.
+
+**Found.** The like was hard to see because the heart was the FILLED glyph in both states: since the icons round the old `fas` / `far` classes mean nothing to the sprite, so only the colour changed. The bookmark had the same fault. Save sat under the views count on a phone because it followed it in the row. The Saved Posts page existed, behind the avatar menu (desktop) and the phone menu only. The send route already took words with a shared post; the share window had no box and the chat did not draw them.
+
+**Changed (zero DDL).** The heart and the bookmark are outlines until liked or saved. The like count is its own control and opens the list of who liked (`GET /api/posts/[id]/likes`: whoever may read the post, blocked people left out, 30 a page). Save is the last control of the row, beside Share; the views count is a line of its own under the controls at every width. The share window has a message box; the words go with the post and are drawn above it in the chat; unsent words ask before the window closes; a failed send says so. The person's own profile has a "Saved" door in its stats row. The rules are in `docs/specs/feed-and-posts.md`, "The card's action row".
+
+**Mine, not asked for.** The views count under the controls on a wide screen too (it was inline there); the failed-send line in the share window; the count disabled at zero.
+
+**Proof.** `npm run verify` exit 0 (775 files, 7,931 tests, the build, the syntax floor; its first run caught an `autoFocus` in the new lazy window, removed); `npm audit --omit=dev`, `scripts/hardening-guardrails.sh`, `npm run check:blocklists`, `npm run check:schema`, `check:schema:prod`: exit 0. Staging, local build: `e2e/likes.spec.ts` on desktop, mobile and webkit-mobile (the outline and the filled heart, the list from the feed and over the post window, Save's place, the Saved door); `e2e/direct-message.spec.ts` on desktop (the share message end to end); `feed-post-open` (desktop, mobile), `post-views`, `perf-feed` (desktop). The row, the Likes list and the profile were looked at in screenshots at 375 px.
+
+**Not run.** The share window was not looked at in a screenshot, and its test ran on desktop only. android, brave-android, firefox-mobile, tablets; a real phone; dark. The list of likes with more than one page, and with a blocked person in it, is proven by the unit rule and the shared block filter, not by a browser test.
+
 ## December 18, 2026 (18:35) — The feed's post popup is live (`33e39a2e`), production proof
 
 **On production.** #1810 merged as `33e39a2e` with verify, smoke and guardrails green; `/api/health` showed it. `e2e/feed-post-open.spec.ts` passed there on mobile and on desktop (the popup from the photo and from the stats, a workout and a sport post, the next photo held ready, Back closes it). Smoke on desktop: 15 passed and 1 skipped; the two failures (`landing`, `org-site`) are the launch gate's.
