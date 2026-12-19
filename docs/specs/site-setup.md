@@ -99,11 +99,21 @@ A section is on when its FIRST module is. The setup turns off the modules golf h
 - **Roles.** The screen reads each list through the route the console uses, so every gate is the existing one; a list the viewer may not read is absent. The site read is the door (`manage_site`): without it the screen says who it is for.
 - **Calls.** Seven reads on open, in parallel; each act is the one existing write.
 
-**Not done, and why.** The left menu (Registrations, Forms, Emails, Team, People, Sections): only Home exists, so there is no menu yet. The Registrations table with filters and Download, the Forms screen (questions with switches, "Your own question", open or closed, "I approve each sign up") and a Volunteer form: these need Tom's answer first — new tables as written, or the existing three lists extended. `/club-name/admin` does not forward here. "Guest joined: Check" waits for guests (step 6). Emails wait for the sending domain.
+### Step 4, second part: Lists (Dec 19 2026, zero DDL)
+
+Tom, asked whether to add the spec's two tables or extend the lists that exist: "keep going". I took that as the recommended option, the lists that exist; he has not said so in words.
+
+- **The frame.** `SiteAdminFrame.tsx` holds the door, the top bar and the menu (Home, Lists, Console); Home and Lists sit inside it.
+- **Lists,** `/app/org/[side]/[id]/site/admin/lists` (`SiteAdminLists.tsx`): one tab per list the viewer may read — Messages, Requests to join, Sign ups. Rows are stacked blocks, not a wide table, so one layout serves 390 px and a laptop.
+- **Messages:** chips All / New / Read / Archived with counts; Mark read, Archive, Restore (the existing PATCH); the sender's address is a mail link; the retention line is shown. **Requests to join:** Approve, Decline (asks first). **Sign ups:** chips All / New / Being looked at / Placed / Left; "Open" goes to the console, where a player is placed on a team. No date of birth is shown.
+- **Download list:** Messages are written in the browser from what the admin is looking at (`lists.ts messagesCsv`); a cell a spreadsheet would run as a formula gets a leading apostrophe, because strangers typed these words into a public form. Sign ups use the existing registrar download.
+- The filters, counts and the download are pure (`src/lib/site-admin/lists.ts`, pinned by its test).
+
+**Not done, and why.** The spec's menu items Forms, Emails, Team, People and Sections have no screen yet. The Forms screen (questions with switches, "Your own question", open or closed, "I approve each sign up") and a Volunteer form: these need Tom's answer first — new tables as written, or the existing three lists extended. `/club-name/admin` does not forward here. "Guest joined: Check" waits for guests (step 6). Emails wait for the sending domain.
 
 ### Tests
 
-`src/lib/site-admin/__tests__/needs-you.test.ts`; `e2e/org-site-admin.spec.ts` (`@mobile`, 390 px: the console door, the bar, the tiles, Read, Decline backed out of, Approve and the member row, nothing waiting after a reload, Edit site, a member who does not run the site refused).
+`src/lib/site-admin/__tests__/needs-you.test.ts`; `e2e/org-site-admin.spec.ts` (`@mobile`, 390 px: the console door, the bar, the tiles, Read, Decline backed out of, Approve and the member row, nothing waiting after a reload, Edit site, a member who does not run the site refused; and the Lists tab: the chips' counts, Mark read, Archive, Restore, the downloaded file's lines). `src/lib/site-admin/__tests__/lists.test.ts`.
 
 `src/lib/org-sites/__tests__/address-change.test.ts`; `e2e/org-site-address-change.spec.ts` (the Address step at 1280 px and 390 px, the row, the forward and its status, another club refused on the ideas and on create, going back, the same address twice, a stranger refused).
 
